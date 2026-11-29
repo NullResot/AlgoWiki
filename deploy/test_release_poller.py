@@ -63,8 +63,9 @@ class ReleasePollerTests(unittest.TestCase):
             poller.latest_successful_push([valid], "test", "2026-09-17T05:00:00Z")
         )
 
-    def test_production_approval_requires_github_actions_and_latest_success_status(self):
+    def test_production_approval_requires_github_actions_run_id_and_environment_url(self):
         deployment_revision = "b" * 40
+        run_id = 654321
         deployment = {
             "id": 123,
             "sha": deployment_revision,
@@ -73,25 +74,125 @@ class ReleasePollerTests(unittest.TestCase):
             "created_at": "2026-09-17T04:00:00Z",
             "performed_via_github_app": {"slug": "github-actions"},
         }
+        valid_status = {
+            "state": "success",
+            "log_url": f"https://github.com/NullResot/AlgoWiki/actions/runs/{run_id}/job/9876",
+            "environment_url": "https://www.algowiki.cn",
+        }
 
         with mock.patch.object(
             poller,
             "api_get",
-            side_effect=[[deployment], [{"state": "success"}]],
+            side_effect=[[deployment], [valid_status]],
         ):
             self.assertTrue(
                 poller.approved_production_deployment(
-                    deployment_revision, "2026-09-17T03:00:00Z"
+                    deployment_revision, run_id, "2026-09-17T03:00:00Z"
                 )
             )
+
+        # Trailing slash on canonical production URL is also valid.
+        trailing_slash_status = {**valid_status, "environment_url": "https://www.algowiki.cn/"}
+        with mock.patch.object(
+            poller,
+            "api_get",
+            side_effect=[[deployment], [trailing_slash_status]],
+        ):
+            self.assertTrue(
+                poller.approved_production_deployment(
+                    deployment_revision, run_id, "2026-09-17T03:00:00Z"
+                )
+            )
+
+        # Mismatched workflow run_id in log_url must be rejected.
+        wrong_run_status = {
+            **valid_status,
+            "log_url": "https://github.com/NullResot/AlgoWiki/actions/runs/999999/job/9876",
+        }
+        with mock.patch.object(
+            poller,
+            "api_get",
+            side_effect=[[deployment], [wrong_run_status]],
+        ):
+            self.assertFalse(
+                poller.approved_production_deployment(
+                    deployment_revision, run_id, "2026-09-17T03:00:00Z"
+                )
+            )
+
+        # Missing or mismatched environment_url must be rejected.
+        for bad_env_url in (
+            "",
+            "http://www.algowiki.cn",
+            "https://attacker.example",
+            "https://test.algowiki.cn",
+            "https://www.algowiki.cn/unexpected",
+            "https://www.algowiki.cn?foo=bar",
+        ):
+            bad_env_status = {**valid_status, "environment_url": bad_env_url}
+            with mock.patch.object(
+                poller,
+                "api_get",
+                side_effect=[[deployment], [bad_env_status]],
+            ):
+                self.assertFalse(
+                    poller.approved_production_deployment(
+                        deployment_revision, run_id, "2026-09-17T03:00:00Z"
+                    ),
+                    f"Expected rejection for environment_url={bad_env_url!r}",
+                )
+
+        # Invalid run IDs fail closed.
+        for bad_run_id in (None, 0, -5, True, "654321"):
+            with self.assertRaisesRegex(RuntimeError, "invalid run ID"):
+                poller.approved_production_deployment(
+                    deployment_revision, bad_run_id, "2026-09-17T03:00:00Z"
+                )
 
         deployment["performed_via_github_app"] = None
         with mock.patch.object(poller, "api_get", return_value=[deployment]):
             self.assertFalse(
                 poller.approved_production_deployment(
-                    deployment_revision, "2026-09-17T03:00:00Z"
+                    deployment_revision, run_id, "2026-09-17T03:00:00Z"
                 )
             )
+
+    def test_deploy_production_binds_approval_check_to_run_id(self):
+        deployment_revision = "b" * 40
+        source_revision = "d" * 40
+        production_run = self.run_payload(
+            id=777888,
+            head_branch="main",
+            head_sha=deployment_revision,
+        )
+
+        with (
+            mock.patch.object(poller, "read_state", return_value={}),
+            mock.patch.object(poller, "current_branch_sha", return_value=deployment_revision),
+            mock.patch.object(
+                poller, "approved_production_deployment", return_value=True
+            ) as approved_mock,
+            mock.patch.object(
+                poller, "production_source_revision", return_value=source_revision
+            ),
+            mock.patch.object(poller.subprocess, "run") as run_mock,
+        ):
+            poller.deploy_production(production_run, "2026-09-17T03:00:00Z")
+
+        approved_mock.assert_called_once_with(
+            deployment_revision, 777888, "2026-09-17T03:00:00Z"
+        )
+        run_mock.assert_called_once_with(
+            [
+                "/usr/local/sbin/algowiki-ci-deploy-production",
+                "--source-revision",
+                source_revision,
+                "--deployment-revision",
+                deployment_revision,
+            ],
+            check=True,
+            timeout=1800,
+        )
 
     def test_test_authorization_carries_the_exact_immutable_image_digest(self):
         source_revision = "a" * 40

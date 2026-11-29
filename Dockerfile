@@ -38,16 +38,26 @@ WORKDIR /app
 COPY backend/requirements.txt /tmp/requirements.txt
 RUN pip install --upgrade pip \
     && if [ -n "${PYPI_TRUSTED_HOST}" ]; then pip config set global.trusted-host "${PYPI_TRUSTED_HOST}"; fi \
-    && pip install -r /tmp/requirements.txt
+    && pip install -r /tmp/requirements.txt \
+    && rm -f /tmp/requirements.txt
+
+RUN groupadd --gid 10001 --system algowiki \
+    && useradd --uid 10001 --gid 10001 --system --home-dir /app --shell /usr/sbin/nologin algowiki
 
 COPY backend/ /app/backend/
 COPY deploy/docker-entrypoint.sh /app/deploy/docker-entrypoint.sh
 COPY --from=frontend-build /app/frontend/dist /app/frontend/dist
 
-RUN chmod +x /app/deploy/docker-entrypoint.sh \
-    && mkdir -p /app/storage /app/backend/media /app/backend/staticfiles
+RUN chmod 0755 /app/deploy/docker-entrypoint.sh \
+    && mkdir -p /app/storage /app/storage/logs /app/backend/media /app/backend/staticfiles \
+    && cd /app/backend \
+    && DJANGO_DEBUG=1 DB_ENGINE=sqlite SQLITE_NAME=/tmp/collectstatic.sqlite3 DJANGO_LOG_DIR=/tmp/collectstatic-logs python manage.py collectstatic --noinput \
+    && rm -rf /tmp/collectstatic.sqlite3 /tmp/collectstatic-logs \
+    && chown -R algowiki:algowiki /app/storage /app/backend/media /app/backend/staticfiles
 
 WORKDIR /app/backend
+
+USER algowiki
 
 EXPOSE 8001
 

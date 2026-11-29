@@ -175,10 +175,64 @@ ensure_env_value() {
   fi
 }
 
+generate_secret_hex() {
+  if command -v python3 >/dev/null 2>&1; then
+    python3 -c 'import secrets; print(secrets.token_hex(24))'
+  elif command -v openssl >/dev/null 2>&1; then
+    openssl rand -hex 24
+  else
+    od -An -N24 -tx1 /dev/urandom | tr -d ' \n'
+    printf '\n'
+  fi
+}
+
+ensure_redis_auth_env() {
+  local file="$1"
+  local db_index="$2"
+  local expected_url="redis://:\${REDIS_PASSWORD}@redis:6379/${db_index}"
+  local legacy_url="redis://redis:6379/${db_index}"
+  local current_url=""
+  local staged_file=""
+  local redis_password=""
+
+  [[ -f "$file" ]] || return 0
+
+  if ! grep -Eq '^[[:space:]]*REDIS_PASSWORD[[:space:]]*=' "$file"; then
+    redis_password="$(generate_secret_hex)"
+    printf '\nREDIS_PASSWORD=%s\n' "$redis_password" >>"$file"
+  fi
+
+  if ! grep -Eq '^[[:space:]]*REDIS_URL[[:space:]]*=' "$file"; then
+    printf '\nREDIS_URL=%s\n' "$expected_url" >>"$file"
+    return 0
+  fi
+
+  current_url="$(sed -n -E 's/^[[:space:]]*REDIS_URL[[:space:]]*=[[:space:]]*(.*)[[:space:]]*$/\1/p' "$file" | tail -n 1)"
+  current_url="${current_url%$'\r'}"
+  if [[ "$current_url" == "$legacy_url" || "$current_url" == "\"$legacy_url\"" || "$current_url" == "'$legacy_url'" ]]; then
+    staged_file="$(mktemp "${file}.tmp.XXXXXX")"
+    AWK_VAL="$expected_url" awk '
+      BEGIN { updated = 0; val = ENVIRON["AWK_VAL"] }
+      /^[[:space:]]*REDIS_URL[[:space:]]*=/ {
+        if (!updated) { print "REDIS_URL=" val; updated = 1 }
+        next
+      }
+      { print }
+      END {
+        if (!updated) print "REDIS_URL=" val
+      }
+    ' "$file" >"$staged_file"
+    chown root:root "$staged_file"
+    chmod 0600 "$staged_file"
+    mv -f -- "$staged_file" "$file"
+  fi
+}
+
 production_env="${PROJECT_DIR}/deploy/.env.production"
 ensure_env_value "$production_env" APP_LOG_DIR /srv/algowiki/storage/logs
 ensure_env_value "$production_env" DJANGO_LOG_DIR /app/storage/logs
 ensure_env_value "$production_env" REDIS_IMAGE ghcr.io/nullresot/algowiki-redis@sha256:ff02b58f971e7d7d156a1267e283fcbbeee91773b6aa36c49dac28ecfe28eadf
+ensure_redis_auth_env "$production_env" 0
 ensure_env_value "$production_env" REDIS_MAXMEMORY 96mb
 ensure_env_value "$production_env" REDIS_MEMORY_LIMIT 128m
 ensure_env_value "$production_env" REDIS_CPU_LIMIT 0.15
@@ -194,6 +248,7 @@ test_env="${PROJECT_DIR}/deploy/.env.test"
 ensure_env_value "$test_env" APP_LOG_DIR /srv/algowiki/storage/logs/test
 ensure_env_value "$test_env" DJANGO_LOG_DIR /app/storage/logs
 ensure_env_value "$test_env" REDIS_IMAGE ghcr.io/nullresot/algowiki-redis@sha256:ff02b58f971e7d7d156a1267e283fcbbeee91773b6aa36c49dac28ecfe28eadf
+ensure_redis_auth_env "$test_env" 1
 ensure_env_value "$test_env" REDIS_MAXMEMORY 64mb
 ensure_env_value "$test_env" REDIS_MEMORY_LIMIT 96m
 ensure_env_value "$test_env" REDIS_CPU_LIMIT 0.10
@@ -205,13 +260,15 @@ ensure_env_value "$test_env" WORKER_MEMORY_LIMIT 192m
 ensure_env_value "$test_env" WORKER_CPU_LIMIT 0.20
 ensure_env_value "$test_env" WORKER_PIDS_LIMIT 96
 
-find "${PROJECT_DIR}/deploy" -maxdepth 1 -type f -exec chown root:"$DEPLOY_GROUP" {} +
-find "${PROJECT_DIR}/deploy" -maxdepth 1 -type f -name '*.sh' -exec chmod 0750 {} +
-find "${PROJECT_DIR}/deploy" -maxdepth 1 -type f ! -name '*.sh' -exec chmod 0640 {} +
+find "${PROJECT_DIR}/deploy" -maxdepth 1 -type f ! -name '.env*' -exec chown root:"$DEPLOY_GROUP" {} +
+find "${PROJECT_DIR}/deploy" -maxdepth 1 -type f ! -name '.env*' -name '*.sh' -exec chmod 0750 {} +
+find "${PROJECT_DIR}/deploy" -maxdepth 1 -type f ! -name '.env*' ! -name '*.sh' -exec chmod 0640 {} +
 find "${PROJECT_DIR}/deploy" -maxdepth 1 -type f -name '.env*' -exec chown root:root {} +
 find "${PROJECT_DIR}/deploy" -maxdepth 1 -type f -name '.env*' -exec chmod 0600 {} +
-install -d -o root -g root -m 0700 /var/lib/algowiki/deployments /var/backups/algowiki/db
-install -d -o root -g adm -m 0750 "${PROJECT_DIR}/storage" "${PROJECT_DIR}/storage/logs" "${PROJECT_DIR}/storage/logs/test"
+install -d -o root -g root -m 0700 /run/algowiki /var/lib/algowiki/deployments /var/backups/algowiki/db
+install -d -o root -g adm -m 0750 "${PROJECT_DIR}/storage"
+install -d -o 10001 -g adm -m 0750 "${PROJECT_DIR}/storage/logs" "${PROJECT_DIR}/storage/logs/test"
+find "${PROJECT_DIR}/storage/logs" -maxdepth 2 -type f \( -name 'algowiki.log*' -o -name 'security.log*' \) -exec chown 10001:adm {} +
 
 for deploy_user in "$TEST_USER" "$PRODUCTION_USER"; do
   if id -nG "$deploy_user" | tr ' ' '\n' | grep -Fxq docker; then

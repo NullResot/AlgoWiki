@@ -7,7 +7,8 @@ PROJECT_DIR="/srv/algowiki"
 COMPOSE_FILE="${PROJECT_DIR}/docker-compose.server.yml"
 BACKUP_COMMAND="/usr/local/sbin/algowiki-db-backup"
 STATE_ROOT="/var/lib/algowiki/deployments"
-LOCK_FILE="/run/lock/algowiki-ci-deploy.lock"
+LOCK_DIR="/run/algowiki"
+LOCK_FILE="${LOCK_DIR}/ci-deploy.lock"
 PINNED_REDIS_IMAGE="ghcr.io/nullresot/algowiki-redis@sha256:ff02b58f971e7d7d156a1267e283fcbbeee91773b6aa36c49dac28ecfe28eadf"
 
 environment=""
@@ -104,6 +105,11 @@ for required_command in docker curl flock; do
   fi
 done
 
+install -d -o root -g root -m 0700 "$LOCK_DIR"
+if [[ -L "$LOCK_FILE" ]]; then
+  echo "Refusing symlink lock file: $LOCK_FILE" >&2
+  exit 1
+fi
 exec 9>"$LOCK_FILE"
 if ! flock -w 900 9; then
   echo "Timed out waiting for another AlgoWiki deployment to finish." >&2

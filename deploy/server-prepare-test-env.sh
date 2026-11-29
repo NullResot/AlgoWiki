@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
+umask 077
 
 template_env="deploy/env.test.example"
 production_env="deploy/.env.production"
@@ -38,6 +39,7 @@ get_env_value() {
     return 1
   fi
 
+  line="${line%$'\r'}"
   printf '%s\n' "${line#*=}"
 }
 
@@ -45,12 +47,31 @@ set_env_value() {
   local key="$1"
   local value="$2"
   local file="$3"
+  local staged_file
 
-  if grep -q -E "^${key}=" "${file}"; then
-    sed -i "s#^${key}=.*#${key}=${value}#" "${file}"
-  else
-    printf '\n%s=%s\n' "${key}" "${value}" >> "${file}"
+  if [[ ! "${key}" =~ ^[A-Za-z_][A-Za-z0-9_]*$ ]]; then
+    echo "Invalid environment key: ${key}" >&2
+    return 1
   fi
+  if [[ "${value}" == *$'\n'* || "${value}" == *$'\r'* ]]; then
+    echo "Environment value for ${key} must not contain newlines." >&2
+    return 1
+  fi
+
+  staged_file="$(mktemp "${file}.tmp.XXXXXX")"
+  AWK_KEY="${key}" AWK_VAL="${value}" awk '
+    BEGIN { updated = 0; key = ENVIRON["AWK_KEY"]; val = ENVIRON["AWK_VAL"] }
+    index($0, key "=") == 1 {
+      if (!updated) { print key "=" val; updated = 1 }
+      next
+    }
+    { print }
+    END {
+      if (!updated) print key "=" val
+    }
+  ' "${file}" >"${staged_file}"
+  chmod 0600 "${staged_file}"
+  mv -f -- "${staged_file}" "${file}"
 }
 
 assert_test_credentials_are_isolated() {
@@ -58,6 +79,7 @@ assert_test_credentials_are_isolated() {
   local sensitive_keys=(
     DJANGO_SECRET_KEY
     AI_ASSISTANT_ENCRYPTION_KEY
+    REDIS_PASSWORD
     DB_NAME
     DB_USER
     DB_PASSWORD
@@ -165,6 +187,27 @@ while [[ $# -gt 0 ]]; do
   esac
 done
 
+if [[ ! "${test_domain}" =~ ^[A-Za-z0-9.-]+$ ]]; then
+  echo "Invalid test domain: ${test_domain}" >&2
+  exit 1
+fi
+if [[ ! "${test_port}" =~ ^[0-9]+$ ]] || (( test_port < 1 || test_port > 65535 )); then
+  echo "Invalid test port: ${test_port}" >&2
+  exit 1
+fi
+if [[ ! "${test_db_name}" =~ ^[A-Za-z0-9_]+$ ]]; then
+  echo "Invalid database name (must match ^[A-Za-z0-9_]+$): ${test_db_name}" >&2
+  exit 1
+fi
+if [[ ! "${test_image_repository}" =~ ^[A-Za-z0-9._:/-]+$ ]]; then
+  echo "Invalid image repository reference: ${test_image_repository}" >&2
+  exit 1
+fi
+if [[ ! "${github_repository}" =~ ^[A-Za-z0-9._-]+/[A-Za-z0-9._-]+$ ]]; then
+  echo "Invalid GitHub repository slug: ${github_repository}" >&2
+  exit 1
+fi
+
 if [[ ! -f "${template_env}" ]]; then
   echo "Test env template not found: ${template_env}" >&2
   exit 1
@@ -172,13 +215,13 @@ fi
 
 if [[ -f "${test_env}" ]]; then
   backup_path="${test_env}.bak.$(date +%Y%m%d-%H%M%S)"
-  cp "${test_env}" "${backup_path}"
+  install -m 0600 "${test_env}" "${backup_path}"
   echo "Existing test env backup saved to: ${backup_path}"
   assert_test_credentials_are_isolated
 else
-  cp "${template_env}" "${test_env}"
+  install -m 0600 "${template_env}" "${test_env}"
 fi
-chmod 600 "${test_env}" || true
+chmod 0600 "${test_env}"
 
 set_env_value "APP_ENV_FILE" "${test_env}" "${test_env}"
 set_env_value "COMPOSE_PROJECT_NAME" "algowiki_test" "${test_env}"
@@ -197,6 +240,15 @@ set_env_value "SITE_NAME" "AlgoWiki Test" "${test_env}"
 set_env_value "PUBLIC_SITE_URL" "https://${test_domain}" "${test_env}"
 set_env_value "MEDIA_ROOT" "/srv/algowiki-test/media" "${test_env}"
 set_env_value "FRONTEND_DIST_DIR" "/srv/algowiki-test/frontend/dist" "${test_env}"
+
+existing_redis_password="$(get_env_value "REDIS_PASSWORD" "${test_env}" || true)"
+if [[ -z "${existing_redis_password}" ]]; then
+  set_env_value "REDIS_PASSWORD" "<TEST_REDIS_PASSWORD>" "${test_env}"
+fi
+existing_redis_url="$(get_env_value "REDIS_URL" "${test_env}" || true)"
+if [[ -z "${existing_redis_url}" || "${existing_redis_url}" == "redis://redis:6379/1" ]]; then
+  set_env_value "REDIS_URL" 'redis://:${REDIS_PASSWORD}@redis:6379/1' "${test_env}"
+fi
 
 echo "Prepared ${test_env}"
 echo "Domain: ${test_domain}"
@@ -224,11 +276,27 @@ db_user="$(get_env_value "DB_USER" "${test_env}")"
 db_password="$(get_env_value "DB_PASSWORD" "${test_env}")"
 db_charset="$(get_env_value "DB_CHARSET" "${test_env}" || true)"
 db_charset="${db_charset:-utf8mb4}"
+db_ssl_ca="$(get_env_value "DB_SSL_CA" "${test_env}" || true)"
 
-MYSQL_PWD="${db_password}" mysql \
-  -h "${db_host}" \
-  -P "${db_port}" \
-  -u "${db_user}" \
+if [[ ! "${db_port}" =~ ^[0-9]+$ ]] || (( db_port < 1 || db_port > 65535 )); then
+  echo "Invalid DB_PORT in ${test_env}: ${db_port}" >&2
+  exit 1
+fi
+if [[ ! "${db_charset}" =~ ^[A-Za-z0-9_]+$ ]]; then
+  echo "Invalid DB_CHARSET in ${test_env}: ${db_charset}" >&2
+  exit 1
+fi
+
+mysql_args=(
+  -h "${db_host}"
+  -P "${db_port}"
+  -u "${db_user}"
+)
+if [[ -n "${db_ssl_ca}" ]]; then
+  mysql_args+=(--ssl-ca "${db_ssl_ca}")
+fi
+
+MYSQL_PWD="${db_password}" mysql "${mysql_args[@]}" \
   -e "CREATE DATABASE IF NOT EXISTS \`${test_db_name}\` CHARACTER SET ${db_charset} COLLATE ${db_charset}_unicode_ci;"
 
 echo "Database is ready: ${test_db_name}"
