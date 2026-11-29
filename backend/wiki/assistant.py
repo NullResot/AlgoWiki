@@ -34,7 +34,13 @@ from .models import (
     TrickEntry,
 )
 from .visibility import public_competition_notices, public_competition_schedules
-from .security import get_client_ip
+from .security import (
+    MAX_AI_PROVIDER_RESPONSE_BYTES,
+    OutboundAIRequestError,
+    build_no_redirect_opener,
+    get_client_ip,
+    validate_outbound_ai_base_url,
+)
 
 DEFAULT_ASSISTANT_WELCOME = (
     "\u54fc\uff0c\u5e08\u5144\uff0c\u53c8\u6709\u4e0d\u4f1a\u7684\u4e1c\u897f\u8981\u6765\u95ee\u6211\u5417\uff1f"
@@ -1628,6 +1634,14 @@ def invoke_assistant_completion(*, config: AssistantProviderConfig, message: str
     api_key = config.get_api_key()
     if not api_key:
         raise AssistantProviderError("AI assistant API key is not configured.", status_code=503)
+    try:
+        base_url = validate_outbound_ai_base_url(config.base_url)
+    except OutboundAIRequestError as exc:
+        raise AssistantProviderError(
+            exc.public_detail,
+            status_code=exc.status_code,
+            preserve_token_reservation=False,
+        ) from exc
 
     payload = {
         "model": config.model_name,
@@ -1637,7 +1651,7 @@ def invoke_assistant_completion(*, config: AssistantProviderConfig, message: str
         "stream": False,
     }
     request = urllib.request.Request(
-        f"{str(config.base_url or '').rstrip('/')}/chat/completions",
+        f"{base_url}/chat/completions",
         data=json.dumps(payload).encode("utf-8"),
         headers={
             "Authorization": f"Bearer {api_key}",
@@ -1646,12 +1660,25 @@ def invoke_assistant_completion(*, config: AssistantProviderConfig, message: str
         },
         method="POST",
     )
+    opener = build_no_redirect_opener()
     try:
-        with urllib.request.urlopen(request, timeout=max(5, int(config.request_timeout_seconds or 30))) as response:
-            raw = response.read().decode("utf-8")
+        with opener.open(request, timeout=max(5, int(config.request_timeout_seconds or 30))) as response:
+            raw_bytes = response.read(MAX_AI_PROVIDER_RESPONSE_BYTES + 1)
+            if len(raw_bytes) > MAX_AI_PROVIDER_RESPONSE_BYTES:
+                raise AssistantProviderError(
+                    "Provider response exceeded maximum allowed size.",
+                    status_code=502,
+                    preserve_token_reservation=True,
+                )
+            raw = raw_bytes.decode("utf-8")
+    except AssistantProviderError:
+        raise
     except urllib.error.HTTPError as exc:
         try:
-            exc.read()
+            try:
+                exc.read(65536)
+            except TypeError:
+                exc.read()
         except (http.client.HTTPException, OSError, UnicodeError) as read_exc:
             raise AssistantProviderError(
                 f"Provider error response could not be read (HTTP {exc.code}).",

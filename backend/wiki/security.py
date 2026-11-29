@@ -1,6 +1,10 @@
 import logging
 import ipaddress
+import socket
+import urllib.error
+import urllib.request
 from datetime import timedelta
+from urllib.parse import urlparse
 
 from django.conf import settings
 from django.contrib.auth.hashers import check_password
@@ -217,3 +221,162 @@ def record_password_history(user):
     )
     if stale_ids:
         PasswordHistory.objects.filter(id__in=stale_ids).delete()
+
+
+MAX_AI_PROVIDER_RESPONSE_BYTES = 2 * 1024 * 1024
+_CGNAT_NETWORK = ipaddress.ip_network("100.64.0.0/10")
+
+
+class OutboundAIRequestError(ValueError):
+    def __init__(self, message: str, *, status_code: int = 400, is_dns_error: bool = False):
+        super().__init__(message)
+        self.public_detail = message
+        self.status_code = status_code
+        self.is_dns_error = is_dns_error
+
+
+def get_url_origin(url: str) -> tuple[str, str, int | None]:
+    parsed = urlparse(str(url or "").strip())
+    scheme = (parsed.scheme or "").lower()
+    host = (parsed.hostname or "").lower().rstrip(".")
+    try:
+        port = parsed.port
+    except ValueError:
+        port = None
+    if port is None:
+        if scheme == "https":
+            port = 443
+        elif scheme == "http":
+            port = 80
+    return scheme, host, port
+
+
+def _is_forbidden_outbound_ip(ip_obj) -> bool:
+    if isinstance(ip_obj, ipaddress.IPv6Address) and ip_obj.ipv4_mapped is not None:
+        ip_obj = ip_obj.ipv4_mapped
+    if (
+        ip_obj.is_private
+        or ip_obj.is_loopback
+        or ip_obj.is_link_local
+        or ip_obj.is_multicast
+        or ip_obj.is_reserved
+        or ip_obj.is_unspecified
+        or not ip_obj.is_global
+    ):
+        return True
+    if isinstance(ip_obj, ipaddress.IPv4Address) and ip_obj in _CGNAT_NETWORK:
+        return True
+    return False
+
+
+def validate_outbound_ai_base_url(url: str) -> str:
+    value = str(url or "").strip()
+    if not value:
+        raise OutboundAIRequestError("Base URL is required.")
+    if "\\" in value or any(ch.isspace() or ord(ch) < 32 or ord(ch) == 127 for ch in value):
+        raise OutboundAIRequestError("AI provider base_url contains invalid characters.")
+
+    parsed = urlparse(value)
+    scheme = (parsed.scheme or "").lower()
+    if scheme != "https":
+        raise OutboundAIRequestError("AI provider base_url must use https://.")
+    if parsed.username is not None or parsed.password is not None or "@" in parsed.netloc:
+        raise OutboundAIRequestError("AI provider base_url must not contain credentials.")
+    if parsed.query or parsed.fragment:
+        raise OutboundAIRequestError("AI provider base_url must not contain query parameters or fragments.")
+
+    hostname = (parsed.hostname or "").strip().lower().rstrip(".")
+    if not hostname:
+        raise OutboundAIRequestError("AI provider base_url must include a valid host.")
+    if hostname in {"localhost", "localhost.localdomain"} or hostname.endswith(
+        (".localhost", ".local")
+    ):
+        raise OutboundAIRequestError("AI provider base_url cannot target local hostnames.")
+
+    try:
+        port = parsed.port
+    except ValueError as exc:
+        raise OutboundAIRequestError("AI provider base_url contains an invalid port.") from exc
+    if port is not None and not (1 <= port <= 65535):
+        raise OutboundAIRequestError("AI provider base_url contains an invalid port.")
+
+    try:
+        ip_literal = ipaddress.ip_address(hostname)
+    except ValueError:
+        ip_literal = None
+
+    if ip_literal is not None:
+        if _is_forbidden_outbound_ip(ip_literal):
+            raise OutboundAIRequestError(
+                "AI provider base_url cannot target private, loopback, link-local, or reserved IP addresses."
+            )
+    else:
+        try:
+            addr_info = socket.getaddrinfo(
+                hostname,
+                port or 443,
+                type=socket.SOCK_STREAM,
+            )
+        except (socket.gaierror, OSError) as exc:
+            raise OutboundAIRequestError(
+                "AI provider hostname could not be resolved.",
+                status_code=502,
+                is_dns_error=True,
+            ) from exc
+
+        resolved_ips = []
+        for entry in addr_info:
+            sockaddr = entry[4]
+            if not sockaddr:
+                continue
+            raw_ip = str(sockaddr[0]).split("%", 1)[0]
+            try:
+                resolved_ips.append(ipaddress.ip_address(raw_ip))
+            except ValueError:
+                continue
+        if not resolved_ips:
+            raise OutboundAIRequestError(
+                "AI provider hostname could not be resolved.",
+                status_code=502,
+                is_dns_error=True,
+            )
+        for ip_obj in resolved_ips:
+            if _is_forbidden_outbound_ip(ip_obj):
+                raise OutboundAIRequestError(
+                    "AI provider base_url resolves to a forbidden private, loopback, link-local, or reserved IP address."
+                )
+
+    return value.rstrip("/")
+
+
+class NoRedirectHandler(urllib.request.HTTPRedirectHandler):
+    def _reject_redirect(self, req, fp, code, msg, headers):
+        raise urllib.error.HTTPError(
+            req.full_url,
+            code,
+            f"Redirects are not allowed for outbound AI requests (HTTP {code}).",
+            headers,
+            fp,
+        )
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return self._reject_redirect(req, fp, code, msg, headers)
+
+    def http_error_301(self, req, fp, code, msg, headers):
+        return self._reject_redirect(req, fp, code, msg, headers)
+
+    def http_error_302(self, req, fp, code, msg, headers):
+        return self._reject_redirect(req, fp, code, msg, headers)
+
+    def http_error_303(self, req, fp, code, msg, headers):
+        return self._reject_redirect(req, fp, code, msg, headers)
+
+    def http_error_307(self, req, fp, code, msg, headers):
+        return self._reject_redirect(req, fp, code, msg, headers)
+
+    def http_error_308(self, req, fp, code, msg, headers):
+        return self._reject_redirect(req, fp, code, msg, headers)
+
+
+def build_no_redirect_opener():
+    return urllib.request.build_opener(NoRedirectHandler())

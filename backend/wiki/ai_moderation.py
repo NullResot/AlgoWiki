@@ -1,4 +1,5 @@
 import hashlib
+import http.client
 import json
 import re
 import time
@@ -19,9 +20,16 @@ from .models import (
     IssueTicket,
     Moment,
     MomentComment,
+    MomentImage,
     PulseTopicProposal,
     Question,
     UserNotification,
+)
+from .security import (
+    MAX_AI_PROVIDER_RESPONSE_BYTES,
+    OutboundAIRequestError,
+    build_no_redirect_opener,
+    validate_outbound_ai_base_url,
 )
 
 
@@ -475,6 +483,11 @@ def invoke_ai_moderation_completion(*, config, messages):
     api_key = config.get_api_key()
     if not api_key:
         raise AIModerationProviderError("AI 审核 API Key 未配置。", status_code=503)
+    try:
+        base_url = validate_outbound_ai_base_url(config.base_url)
+    except OutboundAIRequestError as exc:
+        raise AIModerationProviderError(exc.public_detail, status_code=exc.status_code) from exc
+
     request_payload = {
         "model": config.model_name,
         "messages": messages,
@@ -483,7 +496,7 @@ def invoke_ai_moderation_completion(*, config, messages):
         "stream": False,
     }
     request = urllib.request.Request(
-        f"{str(config.base_url or '').rstrip('/')}/chat/completions",
+        f"{base_url}/chat/completions",
         data=json.dumps(request_payload).encode("utf-8"),
         headers={
             "Authorization": f"Bearer {api_key}",
@@ -492,11 +505,17 @@ def invoke_ai_moderation_completion(*, config, messages):
         },
         method="POST",
     )
+    opener = build_no_redirect_opener()
     try:
-        with urllib.request.urlopen(
+        with opener.open(
             request, timeout=max(5, int(config.request_timeout_seconds or 20))
         ) as response:
-            raw = response.read().decode("utf-8")
+            raw_bytes = response.read(MAX_AI_PROVIDER_RESPONSE_BYTES + 1)
+            if len(raw_bytes) > MAX_AI_PROVIDER_RESPONSE_BYTES:
+                raise AIModerationProviderError("AI 审核服务响应过大。", status_code=502)
+            raw = raw_bytes.decode("utf-8")
+    except AIModerationProviderError:
+        raise
     except urllib.error.HTTPError as exc:
         raise AIModerationProviderError(
             f"AI 审核服务请求失败（上游 HTTP {exc.code}）。",
@@ -505,6 +524,8 @@ def invoke_ai_moderation_completion(*, config, messages):
         ) from exc
     except urllib.error.URLError as exc:
         raise AIModerationProviderError("AI 审核服务连接失败。", status_code=502) from exc
+    except (http.client.HTTPException, OSError, UnicodeError) as exc:
+        raise AIModerationProviderError("AI 审核服务响应读取失败。", status_code=502) from exc
 
     try:
         response_payload = json.loads(raw)
@@ -721,7 +742,13 @@ def _apply_record_decision(record, instance, target_type):
             update_fields.append("resolution_note")
         instance.save(update_fields=update_fields)
     elif target_type == AIModerationRecord.TargetType.MOMENT:
-        if approved and instance.images.exists() and not _is_manager_user(instance.author):
+        has_unapproved_images = instance.images.filter(
+            status__in=[MomentImage.Status.PENDING, MomentImage.Status.REJECTED]
+        ).exists()
+        if approved and (
+            has_unapproved_images
+            or (instance.images.exists() and not _is_manager_user(instance.author))
+        ):
             instance.status = Moment.Status.PENDING
             instance.review_note = f"{note}；含图片，需管理员复核图片后发布。"
             instance.reviewed_at = now

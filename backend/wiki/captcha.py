@@ -204,7 +204,8 @@ class CaptchaFailureLimiter:
         if getattr(request.user, "is_authenticated", False):
             yield "user", str(request.user.id)
         if target and target.target_value and target.target_type in self.RULES:
-            yield target.target_type, target.target_value
+            ip_scope = hash_text(ip or "unknown")
+            yield target.target_type, f"{ip_scope}:{target.target_value}"
 
     def _lock_key(self, scope, value):
         return f"captcha:fail-lock:{scope}:{hash_text(value)}"

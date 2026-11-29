@@ -1,77 +1,105 @@
 from rest_framework.throttling import AnonRateThrottle, UserRateThrottle
 
+from .security import get_client_ip
 
-class LoginRateThrottle(AnonRateThrottle):
+
+class TrustedClientIpThrottleMixin:
+    def get_ident(self, request):
+        client_ip = get_client_ip(request)
+        if client_ip:
+            return client_ip
+        return str(request.META.get("REMOTE_ADDR", "") or "").strip() or "unknown"
+
+
+class TrustedAnonRateThrottle(TrustedClientIpThrottleMixin, AnonRateThrottle):
+    pass
+
+
+class TrustedUserRateThrottle(TrustedClientIpThrottleMixin, UserRateThrottle):
+    pass
+
+
+class LoginRateThrottle(TrustedAnonRateThrottle):
     scope = "login"
 
 
-class RegisterRateThrottle(AnonRateThrottle):
+class RegisterRateThrottle(TrustedAnonRateThrottle):
     scope = "register"
 
 
-class RegisterVerifyRateThrottle(AnonRateThrottle):
+class RegisterVerifyRateThrottle(TrustedAnonRateThrottle):
     scope = "register_verify"
 
 
-class PasswordResetRequestRateThrottle(AnonRateThrottle):
+class PasswordResetRequestRateThrottle(TrustedAnonRateThrottle):
     scope = "password_reset_request"
 
 
-class PasswordResetConfirmRateThrottle(AnonRateThrottle):
+class PasswordResetConfirmRateThrottle(TrustedAnonRateThrottle):
     scope = "password_reset_confirm"
 
 
-class PasswordChangeRateThrottle(UserRateThrottle):
+class PasswordChangeRateThrottle(TrustedUserRateThrottle):
     scope = "password_change"
 
 
-class PasswordChangeRequestRateThrottle(UserRateThrottle):
+class PasswordChangeRequestRateThrottle(TrustedUserRateThrottle):
     scope = "password_change_request"
 
 
-class PasswordChangeConfirmRateThrottle(UserRateThrottle):
+class PasswordChangeConfirmRateThrottle(TrustedUserRateThrottle):
     scope = "password_change_confirm"
 
 
-class ProfileUpdateRateThrottle(UserRateThrottle):
+class ProfileUpdateRateThrottle(TrustedUserRateThrottle):
     scope = "profile_update"
 
 
-class EmailChangeRequestRateThrottle(UserRateThrottle):
+class EmailChangeRequestRateThrottle(TrustedUserRateThrottle):
     scope = "email_change_request"
 
 
-class EmailChangeConfirmRateThrottle(UserRateThrottle):
+class EmailChangeConfirmRateThrottle(TrustedUserRateThrottle):
     scope = "email_change_confirm"
 
 
-class ContentCreateRateThrottle(UserRateThrottle):
+class ContentCreateRateThrottle(TrustedUserRateThrottle):
     scope = "content_create"
 
 
-class ContentUpdateRateThrottle(UserRateThrottle):
+class ContentUpdateRateThrottle(TrustedUserRateThrottle):
     scope = "content_update"
 
 
-class ContentDeleteRateThrottle(UserRateThrottle):
+class ContentDeleteRateThrottle(TrustedUserRateThrottle):
     scope = "content_delete"
 
 
-class AssistantAnonRateThrottle(AnonRateThrottle):
+class AssistantAnonRateThrottle(TrustedAnonRateThrottle):
     scope = "assistant_anon"
 
 
-class AssistantUserRateThrottle(UserRateThrottle):
+class AssistantUserRateThrottle(TrustedUserRateThrottle):
     scope = "assistant_user"
 
 
-class GlobalSearchAnonRateThrottle(AnonRateThrottle):
+class GlobalSearchAnonRateThrottle(TrustedAnonRateThrottle):
     scope = "global_search_anon"
 
 
-class GlobalSearchUserRateThrottle(UserRateThrottle):
+class GlobalSearchUserRateThrottle(TrustedUserRateThrottle):
     scope = "global_search_user"
 
 
-class PulseCodeforcesRateThrottle(UserRateThrottle):
+class PulseCodeforcesRateThrottle(TrustedUserRateThrottle):
     scope = "pulse_codeforces"
+
+
+class RealNameCallbackRateThrottle(TrustedAnonRateThrottle):
+    scope = "real_name_callback"
+
+    def get_cache_key(self, request, view):
+        return self.cache_format % {
+            "scope": self.scope,
+            "ident": self.get_ident(request),
+        }
