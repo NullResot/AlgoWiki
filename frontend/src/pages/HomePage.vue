@@ -87,17 +87,22 @@
 
             <SkeletonBlock v-if="loadingTeam && !teamMembers.length" :lines="2" :line-height="44" label="团队成员加载中" />
             <div v-else class="team-grid">
-              <a
-                v-for="member in displayTeamMembers"
-                :key="member.id"
-                :href="member.profile_url"
-                target="_blank"
-                rel="noopener noreferrer"
-                class="team-member-card"
-              >
-                <img class="team-avatar" :src="resolveAvatar(member.avatar_url)" :alt="member.display_id" />
-                <span class="team-id">{{ member.display_id }}</span>
-              </a>
+              <template v-for="member in displayTeamMembers" :key="member.id">
+                <a
+                  v-if="safeExternalHref(member.profile_url)"
+                  :href="safeExternalHref(member.profile_url)"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  class="team-member-card"
+                >
+                  <img class="team-avatar" :src="resolveAvatar(member.avatar_url)" :alt="member.display_id" />
+                  <span class="team-id">{{ member.display_id }}</span>
+                </a>
+                <div v-else class="team-member-card">
+                  <img class="team-avatar" :src="resolveAvatar(member.avatar_url)" :alt="member.display_id" />
+                  <span class="team-id">{{ member.display_id }}</span>
+                </div>
+              </template>
             </div>
           </article>
 
@@ -110,7 +115,7 @@
             <p>如果它帮到了你，欢迎到 GitHub 给项目点一个 Star，支持持续更新与维护。</p>
             <a
               class="support-btn"
-              :href="starRepoUrl"
+              :href="safeExternalHref(starRepoUrl) || undefined"
               target="_blank"
               rel="noopener noreferrer"
             >
@@ -203,6 +208,7 @@ import { useAuthStore } from "../stores/auth";
 import { usePulseStore } from "../stores/pulse";
 import { useUiStore } from "../stores/ui";
 import { extractApiError, formatDateTime } from "../utils/format";
+import { sanitizeHref } from "../utils/url";
 
 const router = useRouter();
 const auth = useAuthStore();
@@ -343,19 +349,18 @@ function getAuthor(item) {
   return item?.created_by?.username || "官方发布";
 }
 
+function safeExternalHref(value) {
+  return sanitizeHref(value, { allowRelative: false });
+}
+
 function resolveAvatar(value) {
-  const source = String(value || "").trim();
+  const source = sanitizeHref(value, { allowRelative: true });
   if (!source) return "/wiki-assets/resot.png";
   return source;
 }
 
 function isHttpUrl(value) {
-  try {
-    const parsed = new URL(String(value || "").trim());
-    return parsed.protocol === "http:" || parsed.protocol === "https:";
-  } catch {
-    return false;
-  }
+  return Boolean(sanitizeHref(value, { allowRelative: false }));
 }
 
 function getErrorText(error, fallback = "操作失败") {
@@ -401,7 +406,7 @@ async function submitMyTeamMember() {
     ui.error("主页链接格式不正确，请使用 http:// 或 https:// 开头的完整链接。");
     return;
   }
-  if (payload.avatar_url && !isHttpUrl(payload.avatar_url) && !payload.avatar_url.startsWith("/")) {
+  if (payload.avatar_url && !sanitizeHref(payload.avatar_url, { allowRelative: true })) {
     ui.error("头像链接格式不正确，请使用完整链接，或通过上传头像按钮获取地址。");
     return;
   }

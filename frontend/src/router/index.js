@@ -3,6 +3,7 @@ import { createRouter, createWebHistory } from "vue-router";
 import HomePage from "../pages/HomePage.vue";
 import api from "../services/api";
 import { useAuthStore } from "../stores/auth";
+import { resolveSafeRedirect } from "../utils/format";
 import { safeScrollBehavior } from "../utils/motion";
 
 const AnnouncementsPage = () => import("../pages/AnnouncementsPage.vue");
@@ -73,7 +74,7 @@ const manageSections = [
   { path: "captcha", name: "manage-captcha", section: "captcha" },
   { path: "invitations", name: "manage-invitations", section: "invitations" },
   { path: "pulse", name: "manage-pulse", section: "pulse" },
-  { path: "site-visits", name: "manage-site-visits", section: "site-visits" },
+  { path: "site-visits", name: "manage-site-visits", section: "site-visits", requiresSuperAdmin: true },
   { path: "events", name: "manage-events", section: "events" },
   { path: "security", name: "manage-security", section: "security" },
 ];
@@ -204,7 +205,10 @@ const routes = [
     name: item.name,
     component: AdminPage,
     props: { section: item.section },
-    meta: { requiresManager: true },
+    meta: {
+      requiresManager: true,
+      ...(item.requiresSuperAdmin ? { requiresSuperAdmin: true } : {}),
+    },
   })),
   {
     path: "/manage/:legacySection",
@@ -298,19 +302,32 @@ router.beforeEach(async (to) => {
     return { name: "competitions", query: { tab: "calendar" } };
   }
 
-  if (auth.token && !auth.user) {
+  const requiresProtected = Boolean(
+    to.meta.requiresAuth || to.meta.requiresManager || to.meta.requiresSuperAdmin,
+  );
+
+  if (auth.token && (!auth.user || (!auth.sessionVerified && requiresProtected))) {
     try {
-      await auth.fetchMe();
+      await auth.verifySession();
     } catch {
       auth.clearAuth();
     }
+  } else if (auth.token && !auth.sessionVerified) {
+    auth.verifySession().catch(() => {
+      auth.clearAuth();
+    });
   }
 
-  if (to.meta.requiresAuth && !auth.isAuthenticated) {
+  if (requiresProtected && !auth.isAuthenticated) {
+    const safeRedirect = resolveSafeRedirect(to.fullPath);
     return {
       name: "auth",
-      query: to.fullPath && to.fullPath !== "/auth" ? { redirect: to.fullPath } : undefined,
+      query: safeRedirect ? { redirect: safeRedirect } : undefined,
     };
+  }
+
+  if (to.meta.requiresSuperAdmin && !auth.isSuperAdmin) {
+    return { name: "home" };
   }
 
   if (to.meta.requiresManager && !auth.isManager) {
@@ -328,8 +345,9 @@ router.afterEach((to, from, failure) => {
   if (!isInitialNavigation && to.fullPath === from.fullPath) {
     return;
   }
+  const safePath = String(to.path || "/").split(/[?#]/, 1)[0] || "/";
   api.post("/site-visits/track/", {
-    path: to.fullPath,
+    path: safePath,
   }).catch(() => {});
 });
 

@@ -605,7 +605,7 @@
           <p v-if="auth.isManager" class="meta danger-note">管理员账号请先完成权限移交，再执行注销。</p>
         </section>
 
-        <section v-show="activeTab === 'admin' && auth.isManager" class="section-block" id="profile-admin">
+        <section v-if="activeTab === 'admin' && auth.isManager" class="section-block" id="profile-admin">
           <h3>管理员入口</h3>
           <p class="meta">用于快速跳转到审核、举报、删除归档和系统管理页面。</p>
           <div class="admin-link-grid">

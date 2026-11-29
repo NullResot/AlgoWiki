@@ -88,6 +88,7 @@
         >
           <div class="name-col">
             <a
+              v-if="normalizeUrl(item.url)"
               class="friendly-anchor"
               :href="normalizeUrl(item.url)"
               target="_blank"
@@ -96,6 +97,10 @@
               <h3>{{ item.name }}</h3>
               <p class="friendly-anchor-domain">{{ formatDomain(item.url) }}</p>
             </a>
+            <div v-else class="friendly-anchor">
+              <h3>{{ item.name }}</h3>
+              <p class="friendly-anchor-domain">{{ formatDomain(item.url) }}</p>
+            </div>
           </div>
           <div class="desc-col">
             <section class="desc-markdown markdown" v-html="item._renderedDescription"></section>
@@ -131,6 +136,7 @@ import { useAuthStore } from "../stores/auth";
 import { useUiStore } from "../stores/ui";
 import { extractApiError } from "../utils/format";
 import { safeScrollIntoView } from "../utils/motion";
+import { normalizeExternalHttpUrl } from "../utils/url";
 
 const auth = useAuthStore();
 const ui = useUiStore();
@@ -169,10 +175,7 @@ const previewHtml = computed(() =>
 );
 
 function normalizeUrl(url) {
-  const value = String(url || "").trim();
-  if (!value) return "";
-  if (/^[a-z][a-z\d+\-.]*:\/\//i.test(value)) return value;
-  return `https://${value}`;
+  return normalizeExternalHttpUrl(url);
 }
 
 function resetForm() {
@@ -219,11 +222,13 @@ function startEdit(item) {
 }
 
 function formatDomain(url) {
+  const normalized = normalizeUrl(url);
+  if (!normalized) return "-";
   try {
-    const parsed = new URL(normalizeUrl(url));
+    const parsed = new URL(normalized);
     return parsed.host;
   } catch {
-    return url || "-";
+    return "-";
   }
 }
 
@@ -290,12 +295,17 @@ async function submitLink() {
     ui.info("请填写名称、主要作用和链接");
     return;
   }
+  const safeUrl = normalizeUrl(form.url);
+  if (!safeUrl) {
+    ui.error("跳转链接格式无效，仅支持 http:// 或 https:// 网址");
+    return;
+  }
   saving.value = true;
   try {
     const payload = {
       name: form.name,
       description: form.description,
-      url: normalizeUrl(form.url),
+      url: safeUrl,
       order: Number.isFinite(Number(form.order)) ? Number(form.order) : 0,
       is_enabled: Boolean(form.is_enabled),
     };

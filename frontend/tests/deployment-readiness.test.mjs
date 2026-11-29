@@ -145,7 +145,7 @@ test("the server pull agent pins branch heads and production approval evidence",
   assert.match(poller, /actions\/runs\/\{run_id\}\/job/);
   assert.match(poller, /parsed\.netloc != "test\.algowiki\.cn"/);
   assert.doesNotMatch(poller, /IMAGE_REPOSITORY}:sha-/);
-  assert.match(poller, /approved_production_deployment\(deployment_revision, not_before\)/);
+  assert.match(poller, /approved_production_deployment\(deployment_revision,(?:\s*run_id,)?\s*not_before\)/);
   assert.match(poller, /performed_via_github_app/);
   assert.match(installer, /python3 -m py_compile "\$POLLER_SOURCE"/);
   assert.match(installer, /RuntimeDirectory=algowiki-release-poller/);
@@ -170,7 +170,7 @@ test("production nginx normalizes the CDN client address for forwarding and rate
     "utf8",
   );
 
-  assert.match(nginx, /map \$http_ali_cdn_real_ip \$algowiki_cdn_client_ip/);
+  assert.match(nginx, /map (?:"\$algowiki_trusted_cdn:)?\$http_ali_cdn_real_ip"? \$algowiki_cdn_client_ip/);
   assert.match(nginx, /limit_req_zone \$algowiki_client_ip zone=algowiki_auth/);
   assert.match(nginx, /proxy_set_header X-Forwarded-For \$algowiki_client_ip/);
   assert.doesNotMatch(nginx, /proxy_set_header X-Forwarded-For \$remote_addr/);

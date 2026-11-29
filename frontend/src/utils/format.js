@@ -1,3 +1,5 @@
+import { sanitizeInternalPath } from "./url.js";
+
 function pad2(value) {
   return String(value).padStart(2, "0");
 }
@@ -69,11 +71,11 @@ export function extractApiError(error, fallback = "操作失败，请稍后重�
 }
 
 export function resolveSafeRedirect(raw) {
-  const value = String(raw || "").trim();
-  if (!value.startsWith("/") || value.startsWith("//")) {
+  const value = sanitizeInternalPath(raw);
+  if (!value) {
     return null;
   }
-  if (value.startsWith("/auth")) {
+  if (/^\/auth(?:[/?#]|$)/.test(value)) {
     return null;
   }
   return value;

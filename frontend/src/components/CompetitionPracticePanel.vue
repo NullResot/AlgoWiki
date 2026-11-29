@@ -73,7 +73,7 @@
         <strong>数据源</strong>
         <a
           class="practice-source-link"
-          :href="practiceSourceUrl"
+          :href="safeExternalHref(practiceSourceUrl) || undefined"
           target="_blank"
           rel="noopener noreferrer"
         >
@@ -225,7 +225,13 @@
             <td data-label="赛事类型">{{ labelOf(stageOptions, row.stage) }}</td>
             <td class="practice-short-name-cell" data-label="简称">{{ row.short_name || "-" }}</td>
             <td class="practice-official-cell" data-label="官方名称">
-              <a v-if="row.official_url" :href="row.official_url" target="_blank" rel="noopener noreferrer" class="table-link">
+              <a
+                v-if="safeExternalHref(row.official_url)"
+                :href="safeExternalHref(row.official_url)"
+                target="_blank"
+                rel="noopener noreferrer"
+                class="table-link"
+              >
                 {{ row.official_name || row.official_url }}
               </a>
               <span v-else>{{ row.official_name || "-" }}</span>
@@ -234,16 +240,18 @@
             <td data-label="承办">{{ row.organizer || "-" }}</td>
             <td data-label="补题链接">
               <div v-if="Array.isArray(row.practice_links) && row.practice_links.length" class="practice-links">
-                <a
-                  v-for="(link, index) in row.practice_links"
-                  :key="`${row.id}-link-${index}`"
-                  :href="link.url"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  class="table-link"
-                >
-                  {{ link.label || link.url }}
-                </a>
+                <template v-for="(link, index) in row.practice_links" :key="`${row.id}-link-${index}`">
+                  <a
+                    v-if="safeExternalHref(link.url)"
+                    :href="safeExternalHref(link.url)"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    class="table-link"
+                  >
+                    {{ link.label || link.url }}
+                  </a>
+                  <span v-else>{{ link.label || link.url }}</span>
+                </template>
               </div>
               <span v-else>-</span>
             </td>
@@ -285,6 +293,11 @@ import { useUiStore } from "../stores/ui";
 import { aggregateCreatorContributors } from "../utils/contributors";
 import { extractApiError, formatDate } from "../utils/format";
 import { safeScrollIntoView } from "../utils/motion";
+import { sanitizeHref } from "../utils/url";
+
+function safeExternalHref(url) {
+  return sanitizeHref(url, { allowRelative: false });
+}
 
 const auth = useAuthStore();
 const ui = useUiStore();

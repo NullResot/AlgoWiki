@@ -54,6 +54,7 @@ import { useScrollGradientTheme } from "./composables/useScrollGradientTheme";
 import { useAuthStore } from "./stores/auth";
 import { useThemeStore } from "./stores/theme";
 import { useUiStore } from "./stores/ui";
+import { resolveSafeRedirect } from "./utils/format";
 
 const route = useRoute();
 const router = useRouter();
@@ -92,8 +93,8 @@ function handleInvalidToken() {
   auth.clearAuth();
   if (!wasAuthenticated) return;
   ui.info("登录状态已过期，请重新登录。", "登录提醒");
-  if (route.meta?.requiresAuth || route.meta?.requiresManager) {
-    const redirect = route.fullPath && route.fullPath !== "/auth" ? route.fullPath : undefined;
+  if (route.meta?.requiresAuth || route.meta?.requiresManager || route.meta?.requiresSuperAdmin) {
+    const redirect = resolveSafeRedirect(route.fullPath);
     router.push({ name: "auth", query: redirect ? { redirect } : undefined });
   }
 }

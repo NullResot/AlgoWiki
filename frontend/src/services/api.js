@@ -1,4 +1,4 @@
-import axios from "axios";
+import axios, { AxiosHeaders } from "axios";
 
 const METHOD_OVERRIDE_HEADER = "X-HTTP-Method-Override";
 const OVERRIDDEN_METHODS = new Set(["put", "patch", "delete"]);
@@ -95,22 +95,21 @@ function normalizeRateLimitError(error) {
 }
 
 api.interceptors.request.use((config) => {
+  const headers = AxiosHeaders.from(config.headers);
   const method = String(config.method || "get").toLowerCase();
   if (OVERRIDDEN_METHODS.has(method)) {
-    config.headers = {
-      ...(config.headers || {}),
-      [METHOD_OVERRIDE_HEADER]: method.toUpperCase(),
-    };
+    headers.set(METHOD_OVERRIDE_HEADER, method.toUpperCase());
     config.method = "post";
   }
 
-  const token = localStorage.getItem("algowiki_token");
-  if (token) {
-    config.headers = {
-      ...(config.headers || {}),
-    };
-    config.headers.Authorization = `Token ${token}`;
+  const token =
+    typeof localStorage !== "undefined" ? localStorage.getItem("algowiki_token") : "";
+  if (token && !config.__retryWithoutAuth) {
+    headers.set("Authorization", `Token ${token}`);
+  } else {
+    headers.delete("Authorization");
   }
+  config.headers = headers;
   return config;
 });
 
@@ -131,23 +130,34 @@ api.interceptors.response.use(
     const method = (config.method || "get").toLowerCase();
 
     if (status === 401) {
-      const hasToken = Boolean(localStorage.getItem("algowiki_token"));
-      if (hasToken) {
+      const hasStoredToken =
+        typeof localStorage !== "undefined" && Boolean(localStorage.getItem("algowiki_token"));
+      const requestHeaders = AxiosHeaders.from(config.headers);
+      const sentAuthHeader = Boolean(requestHeaders.get("Authorization"));
+      const hadAuthContext = hasStoredToken || sentAuthHeader;
+
+      if (hasStoredToken && typeof localStorage !== "undefined") {
         localStorage.removeItem("algowiki_token");
         localStorage.removeItem("algowiki_user");
+      }
+      if (hadAuthContext && typeof window !== "undefined") {
         window.dispatchEvent(new CustomEvent("algowiki:auth-invalid"));
       }
 
       // Public GET endpoints should recover after dropping stale token.
-      if (method === "get" && hasToken && !config.__retryWithoutAuth) {
+      if (
+        method === "get" &&
+        hadAuthContext &&
+        !config.__retryWithoutAuth &&
+        !config.__skipAuthRetry
+      ) {
+        const retryHeaders = AxiosHeaders.from(config.headers);
+        retryHeaders.delete("Authorization");
         const retryConfig = {
           ...config,
           __retryWithoutAuth: true,
-          headers: { ...(config.headers || {}) },
+          headers: retryHeaders,
         };
-        if (retryConfig.headers.Authorization) {
-          delete retryConfig.headers.Authorization;
-        }
         return api.request(retryConfig);
       }
       throw normalizeServerError(error);
