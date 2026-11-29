@@ -3,6 +3,7 @@ import { createPinia } from "pinia";
 
 import App from "./App.vue";
 import router from "./router";
+import { initAuthStorageSync } from "./stores/auth";
 import "../node_modules/katex/dist/katex.min.css";
 import "./assets/theme.css";
 import "./assets/motion.css";
@@ -32,4 +33,5 @@ if (typeof window !== "undefined") {
 const app = createApp(App);
 app.use(createPinia());
 app.use(router);
+initAuthStorageSync(router);
 app.mount("#app");

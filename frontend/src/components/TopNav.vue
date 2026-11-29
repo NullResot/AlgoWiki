@@ -349,6 +349,8 @@ import SiteLogo from "./SiteLogo.vue";
 import PulseHeaderEntry from "./pulse-demo/PulseHeaderEntry.vue";
 import { useAuthStore } from "../stores/auth";
 import { useThemeStore } from "../stores/theme";
+import { resolveSafeRedirect } from "../utils/format";
+import { sanitizeInternalPath } from "../utils/url";
 
 const route = useRoute();
 const router = useRouter();
@@ -379,15 +381,14 @@ let previousBodyOverflow = "";
 const themeOptions = computed(() => theme.options);
 const activeThemeLabel = computed(() => theme.activeTheme?.label || "Theme");
 const authRouteTarget = computed(() => {
-  const path = String(route.fullPath || "").trim();
-  if (!path || path === "/" || path.startsWith("/auth")) {
+  const safePath = resolveSafeRedirect(route.fullPath);
+  if (!safePath || safePath === "/") {
     return { name: "auth" };
   }
-  return { name: "auth", query: { redirect: path } };
+  return { name: "auth", query: { redirect: safePath } };
 });
 const notificationDetailLink = computed(() => {
-  const value = selectedNotification.value?.link;
-  return typeof value === "string" ? value.trim() : "";
+  return sanitizeInternalPath(selectedNotification.value?.link);
 });
 
 useOverlayA11y(() => Boolean(selectedNotification.value), closeNotificationDetail);

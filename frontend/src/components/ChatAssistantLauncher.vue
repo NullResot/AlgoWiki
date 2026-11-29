@@ -83,7 +83,7 @@
                   v-for="source in getCompactSources(item)"
                   :key="`${item.id}-${source.url}-${source.title}`"
                   class="assistant-source"
-                  :href="source.url"
+                  :href="sanitizeHref(source.url, { allowRelative: true }) || undefined"
                   :target="isInternalSourceUrl(source.url) ? undefined : '_blank'"
                   rel="noopener noreferrer"
                   :title="source.title"
@@ -191,12 +191,16 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 
+import { captchaErrorMessage, getCaptchaProof, isCaptchaCanceled } from "../composables/useCaptcha";
 import api from "../services/api";
 import { renderMarkdown } from "../services/markdown";
+import { useAuthStore } from "../stores/auth";
 import { useUiStore } from "../stores/ui";
+import { sanitizeHref, sanitizeInternalPath } from "../utils/url";
 
 const route = useRoute();
 const router = useRouter();
+const auth = useAuthStore();
 const ui = useUiStore();
 const assistantPortraitUrl = "/assistant-junior-sister.jpg";
 
@@ -260,7 +264,7 @@ const showTeaser = ref(false);
 const suppressNextClick = ref(false);
 const inputRef = ref(null);
 const messageListRef = ref(null);
-const sessionId = ref(getOrCreateSessionId());
+const sessionId = ref("");
 const teaserText = computed(
   () =>
     String(config.teaser_message || "").trim() ||
@@ -510,9 +514,13 @@ function seedWelcomeMessage() {
 
 function normalizeErrorText(error, fallback = "助手暂时不可用，请稍后再试。") {
   const payload = error?.response?.data;
-  if (!payload) return fallback;
+  if (payload?.code && String(payload.code).startsWith("CAPTCHA_")) {
+    return captchaErrorMessage(error, fallback);
+  }
+  if (!payload) return String(error?.message || "").trim() || fallback;
   if (typeof payload === "string") return payload;
   if (typeof payload.detail === "string") return payload.detail;
+  if (typeof payload.message === "string") return payload.message;
   return fallback;
 }
 
@@ -549,8 +557,11 @@ function getCurrentPageTitle() {
 }
 
 function buildPageContextPayload() {
-  const currentPath = String(route.fullPath || "").trim().slice(0, 255);
-  const currentTitle = getCurrentPageTitle().slice(0, 120);
+  const rawPath = String(route.path || route.fullPath || "").trim();
+  const currentPath = rawPath.split(/[?#]/, 1)[0].trim().slice(0, 255);
+  const isSensitiveRoute =
+    currentPath.startsWith("/manage") || currentPath.startsWith("/review");
+  const currentTitle = isSensitiveRoute ? "" : getCurrentPageTitle().slice(0, 120);
   return {
     current_path: currentPath,
     current_title: currentTitle,
@@ -568,7 +579,7 @@ function getUniqueSources(item) {
   const seen = new Set();
   for (const source of Array.isArray(item?.sources) ? item.sources : []) {
     const title = normalizeSourceTitle(source);
-    const url = String(source?.url || "").trim();
+    const url = sanitizeHref(source?.url, { allowRelative: true });
     if (!title || !url) continue;
     const key = `${url}::${title}`;
     if (seen.has(key)) continue;
@@ -591,12 +602,15 @@ function getOverflowSourceCount(item) {
 }
 
 function isInternalSourceUrl(value) {
-  const url = String(value || "").trim();
-  return url.startsWith("/") && !url.startsWith("//");
+  return Boolean(sanitizeInternalPath(value));
 }
 
 async function handleSourceClick(source, event) {
-  const url = String(source?.url || "").trim();
+  const url = sanitizeHref(source?.url, { allowRelative: true });
+  if (!url) {
+    event.preventDefault();
+    return;
+  }
   if (!isInternalSourceUrl(url)) return;
   event.preventDefault();
   closePanel();
@@ -605,7 +619,12 @@ async function handleSourceClick(source, event) {
     window.setTimeout(() => {
       const hash = url.split("#", 2)[1] || "";
       const anchorId = decodeURIComponent(hash.split("?", 1)[0] || "");
-      document.getElementById(anchorId)?.scrollIntoView({ behavior: "smooth", block: "start" });
+      if (!anchorId) return;
+      const target =
+        document.getElementById(anchorId) ||
+        document.getElementById(`user-content-heading-${anchorId.replace(/^heading-/, "")}`) ||
+        document.getElementById(`user-content-${anchorId}`);
+      target?.scrollIntoView({ behavior: "smooth", block: "start" });
     }, 120);
   }
 }
@@ -807,6 +826,22 @@ async function submitMessage(nextMessage = "") {
   const message = String(nextMessage || draft.value || "").trim();
   if (!message || loading.value || !config.enabled) return;
 
+  loading.value = true;
+  let captcha = null;
+  try {
+    captcha = await getCaptchaProof("assistant_chat");
+  } catch (error) {
+    loading.value = false;
+    if (isCaptchaCanceled(error)) {
+      ui.info(captchaErrorMessage(error));
+      return;
+    }
+    ui.error(captchaErrorMessage(error, "人机验证未完成，请稍后重试。"));
+    return;
+  }
+
+  const activeSessionId = sessionId.value || getOrCreateSessionId();
+  sessionId.value = activeSessionId;
   const history = buildHistoryPayload();
   messages.value.push({
     id: messageSeed++,
@@ -816,7 +851,6 @@ async function submitMessage(nextMessage = "") {
     isWelcome: false,
   });
   draft.value = "";
-  loading.value = true;
   await nextTick();
   adjustComposerHeight();
   await scrollToBottom();
@@ -825,7 +859,8 @@ async function submitMessage(nextMessage = "") {
     const { data } = await api.post("/assistant/chat/", {
       message,
       history,
-      session_id: sessionId.value,
+      session_id: activeSessionId,
+      captcha,
       ...buildPageContextPayload(),
     });
     messages.value.push({
@@ -899,6 +934,16 @@ watch(
   async () => {
     await nextTick();
     adjustComposerHeight();
+  }
+);
+
+watch(
+  () => `${auth.isAuthenticated ? "auth" : "anon"}:${auth.user?.id || ""}`,
+  (nextIdentity, prevIdentity) => {
+    if (prevIdentity === undefined || nextIdentity === prevIdentity) return;
+    sessionId.value = "";
+    draft.value = "";
+    seedWelcomeMessage();
   }
 );
 

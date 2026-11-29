@@ -549,6 +549,7 @@ import { aggregateCreatorContributors } from "../utils/contributors";
 import { extractApiError } from "../utils/format";
 import { safeScrollIntoView } from "../utils/motion";
 import { sortScheduleRows } from "../utils/scheduleSort";
+import { sanitizeHref } from "../utils/url";
 import CompetitionCalendarPage from "./CompetitionCalendarPage.vue";
 import ExtraPage from "./ExtraPage.vue";
 
@@ -883,8 +884,8 @@ function getScheduleTags(row) {
 function getScheduleContactHref(value) {
   const raw = String(value || "").trim();
   if (!raw) return "";
-  if (/^https?:\/\//i.test(raw)) return raw;
-  if (/^www\./i.test(raw)) return `https://${raw}`;
+  if (/^https?:\/\//i.test(raw)) return sanitizeHref(raw, { allowRelative: false });
+  if (/^www\./i.test(raw)) return sanitizeHref(`https://${raw}`, { allowRelative: false });
   return "";
 }
 function formatDateTime(value) {

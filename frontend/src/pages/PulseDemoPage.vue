@@ -127,7 +127,13 @@
               </div>
               <p>{{ challengeView.note }}</p>
               <div class="signal-tags"><span># {{ pulse.currentChallenge.mode === "A" ? "未 AC" : "整场 VP" }}</span><span># 公开提交验证</span></div>
-              <a class="challenge-link" :href="challengeView.url" target="_blank" rel="noopener">在 Codeforces 打开目标 ↗</a>
+              <a
+                v-if="challengeView.url"
+                class="challenge-link"
+                :href="challengeView.url"
+                target="_blank"
+                rel="noopener noreferrer"
+              >在 Codeforces 打开目标 ↗</a>
               <div v-if="pulse.currentChallenge.status !== 'completed'" class="challenge-actions">
                 <button class="secondary-action" type="button" :disabled="!pulse.canReroll || Boolean(pulse.activeAction)" @click="rerollChallenge">{{ pulse.activeAction === "reroll" ? "正在重新抽取…" : "⌁ 同模式换签" }}</button>
                 <button class="primary-action" type="button" :disabled="Boolean(pulse.activeAction)" @click="completeChallenge">{{ pulse.activeAction === "check" ? "读取 Codeforces" : "检测完成状态" }}</button>
@@ -204,6 +210,7 @@ import { getRatingBand, getShanghaiDateKey } from "../features/pulse/pulseState"
 import { useAuthStore } from "../stores/auth";
 import { usePulseStore } from "../stores/pulse";
 import { useUiStore } from "../stores/ui";
+import { sanitizeHref } from "../utils/url";
 
 const pulse = usePulseStore();
 const auth = useAuthStore();
@@ -232,13 +239,14 @@ const challengeView = computed(() => {
   const assignment = pulse.currentChallenge;
   const target = assignment?.target || {};
   if (!assignment) return {};
+  const safeUrl = sanitizeHref(target.url, { allowRelative: false });
   if (assignment.mode === "A") {
     return {
       code: `CF ${target.contest_id || ""}${target.index || ""}`,
       title: target.name || assignment.target_key,
       rating: target.rating,
       note: `按 Rating ${assignment.rating_snapshot} 抽取，目标档位 ${target.requested_rating || target.rating}。`,
-      url: target.url,
+      url: safeUrl,
     };
   }
   return {
@@ -247,7 +255,7 @@ const challengeView = computed(() => {
     tasks: target.problem_count,
     target: target.required_solved,
     note: "该场比赛此前没有任何提交，必须使用 Codeforces Virtual 参赛并完成达标题数。",
-    url: target.url,
+    url: safeUrl,
   };
 });
 const deadlineLabel = computed(() => {
