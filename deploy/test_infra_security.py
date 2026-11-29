@@ -1,10 +1,26 @@
 import re
+import shutil
+import subprocess
+import tempfile
 import unittest
 from pathlib import Path
 
 
 DEPLOY_DIR = Path(__file__).resolve().parent
 REPO_ROOT = DEPLOY_DIR.parent
+
+
+def _find_bash() -> str | None:
+    for candidate in (
+        shutil.which("bash"),
+        r"C:\Program Files\Git\bin\bash.exe",
+    ):
+        if candidate and Path(candidate).is_file():
+            # Avoid broken WSL shim on Windows when Git Bash is available.
+            if candidate.lower().endswith(r"\system32\bash.exe"):
+                continue
+            return candidate
+    return None
 
 
 class InfraSecurityBaselineTests(unittest.TestCase):
@@ -157,6 +173,185 @@ class InfraSecurityBaselineTests(unittest.TestCase):
         self.assertIn("cancel-in-progress: ${{ github.event_name == 'pull_request' }}", workflow)
         self.assertIn("scope=pr", workflow)
         self.assertIn("scope=test", workflow)
+
+        # Verify volume & log ownership migration for non-root UID 10001 upgrades.
+        ci_deploy = (DEPLOY_DIR / "server-ci-deploy.sh").read_text(encoding="utf-8")
+        self.assertIn("ensure_runtime_permissions", ci_deploy)
+        self.assertIn("10001:10001", ci_deploy)
+        self.assertIn("10001:adm", ci_deploy)
+        self.assertIn("ensure_docker_volume_ownership", installer)
+        self.assertIn("10001:10001", installer)
+
+        # Verify location = /admin proxies when allow-listed (no 404, no rewrite-phase bypass).
+        for conf_name in ("nginx.algowiki.conf", "nginx.test.algowiki.conf"):
+            conf = (DEPLOY_DIR / conf_name).read_text(encoding="utf-8")
+            match = re.search(r"location = /admin \{([^}]*)\}", conf, re.S)
+            self.assertIsNotNone(match, conf_name)
+            block = match.group(1)
+            self.assertIn("deny all;", block, conf_name)
+            self.assertIn("proxy_pass http://127.0.0.1:", block, conf_name)
+            self.assertNotIn("return 301", block, conf_name)
+
+    def test_upgraded_legacy_env_places_redis_password_before_redis_url_and_expands(self):
+        bash = _find_bash()
+        if not bash:
+            self.skipTest("bash not available for shell integration test")
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            tmp_path = Path(tmpdir)
+            legacy_test_env = tmp_path / ".env.test"
+            legacy_test_env.write_text(
+                "\n".join(
+                    [
+                        "COMPOSE_PROJECT_NAME=algowiki_test",
+                        "REDIS_URL=redis://redis:6379/1",
+                        "DB_HOST=127.0.0.1",
+                        "DB_USER=testuser",
+                        "DB_PASSWORD=testpass",
+                    ]
+                )
+                + "\n",
+                encoding="utf-8",
+            )
+
+            prep_script = DEPLOY_DIR / "server-prepare-test-env.sh"
+            template_env = DEPLOY_DIR / "env.test.example"
+            subprocess.run(
+                [
+                    bash,
+                    prep_script.as_posix(),
+                    "--template-env",
+                    template_env.as_posix(),
+                    "--test-env",
+                    legacy_test_env.as_posix(),
+                    "--skip-network",
+                ],
+                check=True,
+                capture_output=True,
+                text=True,
+                cwd=str(REPO_ROOT),
+            )
+
+            lines = legacy_test_env.read_text(encoding="utf-8").splitlines()
+            pass_indices = [i for i, l in enumerate(lines) if l.startswith("REDIS_PASSWORD=")]
+            url_indices = [i for i, l in enumerate(lines) if l.startswith("REDIS_URL=")]
+            self.assertEqual(len(pass_indices), 1, lines)
+            self.assertEqual(len(url_indices), 1, lines)
+            self.assertLess(pass_indices[0], url_indices[0], lines)
+            self.assertEqual(
+                lines[url_indices[0]],
+                "REDIS_URL=redis://:${REDIS_PASSWORD}@redis:6379/1",
+            )
+
+            # Verify two-pass export_compose_env expands REDIS_URL even if REDIS_PASSWORD is at EOF.
+            out_of_order_env = tmp_path / ".env.out_of_order"
+            out_of_order_env.write_text(
+                "\n".join(
+                    [
+                        "REDIS_URL=redis://:${REDIS_PASSWORD}@redis:6379/0",
+                        "OTHER_VAR=hello",
+                        "REDIS_PASSWORD=sec&ret\\pass#42",
+                    ]
+                )
+                + "\n",
+                encoding="utf-8",
+            )
+            for script_name in (
+                "server-compose-up.sh",
+                "server-verify.sh",
+                "export-local-db.sh",
+            ):
+                script_src = (DEPLOY_DIR / script_name).read_text(encoding="utf-8")
+                func_match = re.search(
+                    r"export_compose_env\(\)\s*\{.*?\n\}", script_src, re.S
+                )
+                self.assertIsNotNone(func_match, script_name)
+                probe = (
+                    "set -euo pipefail\n"
+                    + func_match.group(0)
+                    + f'\nexport_compose_env "{out_of_order_env.as_posix()}"\n'
+                    + 'printf "%s" "$REDIS_URL"\n'
+                )
+                result = subprocess.run(
+                    [bash, "-s"],
+                    input=probe,
+                    check=True,
+                    capture_output=True,
+                    text=True,
+                )
+                self.assertEqual(
+                    result.stdout,
+                    "redis://:sec&ret\\pass#42@redis:6379/0",
+                    script_name,
+                )
+
+            # Verify server-install-ci-deploy.sh ensure_redis_auth_env places REDIS_PASSWORD before REDIS_URL.
+            installer_src = (DEPLOY_DIR / "server-install-ci-deploy.sh").read_text(
+                encoding="utf-8"
+            )
+            gen_match = re.search(
+                r"generate_secret_hex\(\)\s*\{.*?\n\}", installer_src, re.S
+            )
+            ensure_match = re.search(
+                r"ensure_redis_auth_env\(\)\s*\{.*?\n\}", installer_src, re.S
+            )
+            self.assertIsNotNone(gen_match)
+            self.assertIsNotNone(ensure_match)
+            legacy_prod_env = tmp_path / ".env.production"
+            legacy_prod_env.write_text(
+                "APP_PORT=8001\nREDIS_URL=redis://redis:6379/0\nDB_NAME=algowiki\n",
+                encoding="utf-8",
+            )
+            # Strip chown root:root when running unprivileged in unit tests.
+            ensure_fn = ensure_match.group(0).replace("chown root:root", "true")
+            probe = (
+                "set -euo pipefail\n"
+                + gen_match.group(0)
+                + "\n"
+                + ensure_fn
+                + f'\nensure_redis_auth_env "{legacy_prod_env.as_posix()}" 0\n'
+            )
+            subprocess.run([bash, "-s"], input=probe, check=True, capture_output=True, text=True)
+            prod_lines = legacy_prod_env.read_text(encoding="utf-8").splitlines()
+            p_idx = [i for i, l in enumerate(prod_lines) if l.startswith("REDIS_PASSWORD=")]
+            u_idx = [i for i, l in enumerate(prod_lines) if l.startswith("REDIS_URL=")]
+            self.assertEqual(len(p_idx), 1, prod_lines)
+            self.assertEqual(len(u_idx), 1, prod_lines)
+            self.assertLess(p_idx[0], u_idx[0], prod_lines)
+            self.assertRegex(prod_lines[p_idx[0]], r"^REDIS_PASSWORD=[0-9a-f]{48}$")
+            self.assertEqual(
+                prod_lines[u_idx[0]],
+                "REDIS_URL=redis://:${REDIS_PASSWORD}@redis:6379/0",
+            )
+
+            # Verify live docker compose interpolation on upgraded env if docker is available.
+            if shutil.which("docker"):
+                env_copy = dict(
+                    **__import__("os").environ,
+                    APP_ENV_FILE=legacy_prod_env.as_posix(),
+                )
+                compose_res = subprocess.run(
+                    [
+                        "docker",
+                        "compose",
+                        "--env-file",
+                        str(legacy_prod_env),
+                        "-f",
+                        str(REPO_ROOT / "docker-compose.server.yml"),
+                        "config",
+                    ],
+                    capture_output=True,
+                    text=True,
+                    env=env_copy,
+                    cwd=str(REPO_ROOT),
+                )
+                self.assertEqual(compose_res.returncode, 0, compose_res.stderr)
+                expected_pw = prod_lines[p_idx[0]].split("=", 1)[1]
+                self.assertIn(f"REDISCLI_AUTH: {expected_pw}", compose_res.stdout)
+                self.assertIn(
+                    f"REDIS_URL: redis://:{expected_pw}@redis:6379/0",
+                    compose_res.stdout,
+                )
 
 
 if __name__ == "__main__":

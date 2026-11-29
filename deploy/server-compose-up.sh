@@ -34,12 +34,41 @@ export_compose_env() {
     key="${key#"${key%%[![:space:]]*}"}"
     key="${key%"${key##*[![:space:]]}"}"
     [[ ! "${key}" =~ ^[A-Za-z_][A-Za-z0-9_]*$ ]] && continue
-    local redis_placeholder='${REDIS_PASSWORD}'
-    if [[ "${value}" == *"${redis_placeholder}"* && -n "${REDIS_PASSWORD:-}" ]]; then
-      value="${value%%"${redis_placeholder}"*}${REDIS_PASSWORD}${value#*"${redis_placeholder}"}"
+    if [[ ${#value} -ge 2 && "${value:0:1}" == "'" && "${value: -1}" == "'" ]]; then
+      value="${value:1:${#value}-2}"
+    elif [[ ${#value} -ge 2 && "${value:0:1}" == '"' && "${value: -1}" == '"' ]]; then
+      value="${value:1:${#value}-2}"
     fi
     export "${key}=${value}"
   done <"${env_source}"
+
+  # Second pass so ${REDIS_PASSWORD} in REDIS_URL expands regardless of line order.
+  local redis_placeholder='${REDIS_PASSWORD}'
+  if [[ "${REDIS_URL:-}" == *"${redis_placeholder}"* && -n "${REDIS_PASSWORD:-}" ]]; then
+    export "REDIS_URL=${REDIS_URL%%"${redis_placeholder}"*}${REDIS_PASSWORD}${REDIS_URL#*"${redis_placeholder}"}"
+  fi
+}
+
+ensure_runtime_permissions_if_root() {
+  [[ "${EUID}" -eq 0 ]] || return 0
+  local project="${COMPOSE_PROJECT_NAME:-algowiki}"
+  local app_log_dir="${APP_LOG_DIR:-/srv/algowiki/storage/logs}"
+  if [[ -d "$(dirname "${app_log_dir}")" || "${app_log_dir}" == /srv/algowiki/* ]]; then
+    install -d -o 10001 -g adm -m 0750 "${app_log_dir}"
+    find "${app_log_dir}" -maxdepth 1 -type f \( -name 'algowiki.log*' -o -name 'security.log*' \) -exec chown 10001:adm {} +
+  fi
+
+  local volume_suffix volume_name mountpoint
+  for volume_suffix in media_data storage_data; do
+    volume_name="${project}_${volume_suffix}"
+    if ! docker volume inspect "${volume_name}" >/dev/null 2>&1; then
+      continue
+    fi
+    mountpoint="$(docker volume inspect --format '{{ .Mountpoint }}' "${volume_name}" 2>/dev/null || true)"
+    if [[ -n "${mountpoint}" && -d "${mountpoint}" && "${mountpoint}" == */_data ]]; then
+      find "${mountpoint}" \( ! -uid 10001 -o ! -gid 10001 \) -exec chown 10001:10001 {} +
+    fi
+  done
 }
 
 prepare_legacy_env() {
@@ -116,6 +145,8 @@ fi
 if [[ -n "${profile}" ]]; then
   compose_cmd+=(--profile "${profile}")
 fi
+
+ensure_runtime_permissions_if_root
 
 "${compose_cmd[@]}" config >/dev/null
 "${compose_cmd[@]}" up -d --no-build

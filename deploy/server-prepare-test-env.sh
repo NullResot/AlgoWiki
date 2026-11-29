@@ -241,14 +241,60 @@ set_env_value "PUBLIC_SITE_URL" "https://${test_domain}" "${test_env}"
 set_env_value "MEDIA_ROOT" "/srv/algowiki-test/media" "${test_env}"
 set_env_value "FRONTEND_DIST_DIR" "/srv/algowiki-test/frontend/dist" "${test_env}"
 
-existing_redis_password="$(get_env_value "REDIS_PASSWORD" "${test_env}" || true)"
-if [[ -z "${existing_redis_password}" ]]; then
-  set_env_value "REDIS_PASSWORD" "<TEST_REDIS_PASSWORD>" "${test_env}"
-fi
-existing_redis_url="$(get_env_value "REDIS_URL" "${test_env}" || true)"
-if [[ -z "${existing_redis_url}" || "${existing_redis_url}" == "redis://redis:6379/1" ]]; then
-  set_env_value "REDIS_URL" 'redis://:${REDIS_PASSWORD}@redis:6379/1' "${test_env}"
-fi
+ensure_redis_auth_env() {
+  local file="$1"
+  local expected_url='redis://:${REDIS_PASSWORD}@redis:6379/1'
+  local legacy_url='redis://redis:6379/1'
+  local current_password=""
+  local current_url=""
+  local target_url=""
+  local staged_file=""
+
+  current_password="$(get_env_value "REDIS_PASSWORD" "${file}" || true)"
+  if [[ -z "${current_password}" ]]; then
+    current_password="<TEST_REDIS_PASSWORD>"
+  fi
+
+  current_url="$(get_env_value "REDIS_URL" "${file}" || true)"
+  if [[ -z "${current_url}" || "${current_url}" == "${legacy_url}" ]]; then
+    target_url="${expected_url}"
+  else
+    target_url="${current_url}"
+  fi
+
+  # Always place REDIS_PASSWORD immediately before REDIS_URL so Docker Compose
+  # sequential --env-file interpolation expands ${REDIS_PASSWORD} reliably.
+  staged_file="$(mktemp "${file}.tmp.XXXXXX")"
+  AWK_PASS="${current_password}" AWK_URL="${target_url}" awk '
+    BEGIN {
+      emitted = 0
+      pass = ENVIRON["AWK_PASS"]
+      url = ENVIRON["AWK_URL"]
+    }
+    /^[[:space:]]*REDIS_PASSWORD[[:space:]]*=/ {
+      next
+    }
+    /^[[:space:]]*REDIS_URL[[:space:]]*=/ {
+      if (!emitted) {
+        print "REDIS_PASSWORD=" pass
+        print "REDIS_URL=" url
+        emitted = 1
+      }
+      next
+    }
+    { print }
+    END {
+      if (!emitted) {
+        print "REDIS_PASSWORD=" pass
+        print "REDIS_URL=" url
+      }
+    }
+  ' "${file}" >"${staged_file}"
+  chmod 0600 "${staged_file}"
+  mv -f -- "${staged_file}" "${file}"
+}
+
+ensure_redis_auth_env "${test_env}"
 
 echo "Prepared ${test_env}"
 echo "Domain: ${test_domain}"
