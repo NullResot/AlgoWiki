@@ -4,7 +4,22 @@ set -euo pipefail
 env_file="deploy/.env.production"
 compose_file="docker-compose.server.yml"
 project=""
-command_line=""
+command_args=()
+
+resolve_compose_cmd() {
+  if docker compose version >/dev/null 2>&1; then
+    echo "docker compose"
+    return 0
+  fi
+
+  if command -v docker-compose >/dev/null 2>&1; then
+    echo "docker-compose"
+    return 0
+  fi
+
+  echo "Docker Compose is not available. Install 'docker compose' or 'docker-compose' first." >&2
+  exit 1
+}
 
 get_env_value() {
   local key="$1"
@@ -16,6 +31,7 @@ get_env_value() {
     return 1
   fi
 
+  line="${line%$'\r'}"
   printf '%s\n' "${line#*=}"
 }
 
@@ -41,7 +57,7 @@ while [[ $# -gt 0 ]]; do
       ;;
     --)
       shift
-      command_line="$*"
+      command_args=("$@")
       break
       ;;
     *)
@@ -51,7 +67,7 @@ while [[ $# -gt 0 ]]; do
   esac
 done
 
-if [[ -z "${command_line}" ]]; then
+if [[ ${#command_args[@]} -eq 0 ]]; then
   usage >&2
   exit 1
 fi
@@ -64,7 +80,15 @@ fi
 project="$(get_env_value "COMPOSE_PROJECT_NAME" "${env_file}" || true)"
 project="${project:-algowiki}"
 
-echo "Compose project: ${project}"
-echo "Command: ${command_line}"
+compose_runner="$(resolve_compose_cmd)"
 
-docker-compose -p "${project}" -f "${compose_file}" exec -T web sh -lc "${command_line}"
+echo "Compose project: ${project}"
+printf 'Command:'
+printf ' %q' "${command_args[@]}"
+printf '\n'
+
+if [[ "${compose_runner}" == "docker compose" ]]; then
+  docker compose -p "${project}" --env-file "${env_file}" -f "${compose_file}" exec -T web "${command_args[@]}"
+else
+  docker-compose -p "${project}" -f "${compose_file}" exec -T web "${command_args[@]}"
+fi

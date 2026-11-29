@@ -175,10 +175,106 @@ ensure_env_value() {
   fi
 }
 
+generate_secret_hex() {
+  if command -v python3 >/dev/null 2>&1; then
+    python3 -c 'import secrets; print(secrets.token_hex(24))'
+  elif command -v openssl >/dev/null 2>&1; then
+    openssl rand -hex 24
+  else
+    od -An -N24 -tx1 /dev/urandom | tr -d ' \n'
+    printf '\n'
+  fi
+}
+
+ensure_redis_auth_env() {
+  local file="$1"
+  local db_index="$2"
+  local expected_url="redis://:\${REDIS_PASSWORD}@redis:6379/${db_index}"
+  local legacy_url="redis://redis:6379/${db_index}"
+  local current_password=""
+  local current_url=""
+  local target_url=""
+  local staged_file=""
+
+  [[ -f "$file" ]] || return 0
+
+  current_password="$(sed -n -E 's/^[[:space:]]*REDIS_PASSWORD[[:space:]]*=[[:space:]]*(.*)[[:space:]]*$/\1/p' "$file" | tail -n 1)"
+  current_password="${current_password%$'\r'}"
+  if [[ ${#current_password} -ge 2 && "${current_password:0:1}" == '"' && "${current_password: -1}" == '"' ]]; then
+    current_password="${current_password:1:${#current_password}-2}"
+  elif [[ ${#current_password} -ge 2 && "${current_password:0:1}" == "'" && "${current_password: -1}" == "'" ]]; then
+    current_password="${current_password:1:${#current_password}-2}"
+  fi
+  if [[ -z "$current_password" ]]; then
+    current_password="$(generate_secret_hex)"
+  fi
+
+  current_url="$(sed -n -E 's/^[[:space:]]*REDIS_URL[[:space:]]*=[[:space:]]*(.*)[[:space:]]*$/\1/p' "$file" | tail -n 1)"
+  current_url="${current_url%$'\r'}"
+  if [[ ${#current_url} -ge 2 && "${current_url:0:1}" == '"' && "${current_url: -1}" == '"' ]]; then
+    current_url="${current_url:1:${#current_url}-2}"
+  elif [[ ${#current_url} -ge 2 && "${current_url:0:1}" == "'" && "${current_url: -1}" == "'" ]]; then
+    current_url="${current_url:1:${#current_url}-2}"
+  fi
+  if [[ -z "$current_url" || "$current_url" == "$legacy_url" ]]; then
+    target_url="$expected_url"
+  else
+    target_url="$current_url"
+  fi
+
+  # Rewrite atomically so REDIS_PASSWORD is always defined BEFORE REDIS_URL,
+  # matching Docker Compose's sequential top-to-bottom --env-file interpolation.
+  staged_file="$(mktemp "${file}.tmp.XXXXXX")"
+  AWK_PASS="$current_password" AWK_URL="$target_url" awk '
+    BEGIN {
+      emitted = 0
+      pass = ENVIRON["AWK_PASS"]
+      url = ENVIRON["AWK_URL"]
+    }
+    /^[[:space:]]*REDIS_PASSWORD[[:space:]]*=/ {
+      next
+    }
+    /^[[:space:]]*REDIS_URL[[:space:]]*=/ {
+      if (!emitted) {
+        print "REDIS_PASSWORD=" pass
+        print "REDIS_URL=" url
+        emitted = 1
+      }
+      next
+    }
+    { print }
+    END {
+      if (!emitted) {
+        print "REDIS_PASSWORD=" pass
+        print "REDIS_URL=" url
+      }
+    }
+  ' "$file" >"$staged_file"
+  chown root:root "$staged_file"
+  chmod 0600 "$staged_file"
+  mv -f -- "$staged_file" "$file"
+}
+
+ensure_docker_volume_ownership() {
+  local volume_name="$1"
+  local mountpoint=""
+
+  command -v docker >/dev/null 2>&1 || return 0
+  if ! docker volume inspect "$volume_name" >/dev/null 2>&1; then
+    return 0
+  fi
+
+  mountpoint="$(docker volume inspect --format '{{ .Mountpoint }}' "$volume_name" 2>/dev/null || true)"
+  if [[ -n "$mountpoint" && -d "$mountpoint" && "$mountpoint" == */_data ]]; then
+    find "$mountpoint" \( ! -uid 10001 -o ! -gid 10001 \) -exec chown 10001:10001 {} +
+  fi
+}
+
 production_env="${PROJECT_DIR}/deploy/.env.production"
 ensure_env_value "$production_env" APP_LOG_DIR /srv/algowiki/storage/logs
 ensure_env_value "$production_env" DJANGO_LOG_DIR /app/storage/logs
 ensure_env_value "$production_env" REDIS_IMAGE ghcr.io/nullresot/algowiki-redis@sha256:ff02b58f971e7d7d156a1267e283fcbbeee91773b6aa36c49dac28ecfe28eadf
+ensure_redis_auth_env "$production_env" 0
 ensure_env_value "$production_env" REDIS_MAXMEMORY 96mb
 ensure_env_value "$production_env" REDIS_MEMORY_LIMIT 128m
 ensure_env_value "$production_env" REDIS_CPU_LIMIT 0.15
@@ -194,6 +290,7 @@ test_env="${PROJECT_DIR}/deploy/.env.test"
 ensure_env_value "$test_env" APP_LOG_DIR /srv/algowiki/storage/logs/test
 ensure_env_value "$test_env" DJANGO_LOG_DIR /app/storage/logs
 ensure_env_value "$test_env" REDIS_IMAGE ghcr.io/nullresot/algowiki-redis@sha256:ff02b58f971e7d7d156a1267e283fcbbeee91773b6aa36c49dac28ecfe28eadf
+ensure_redis_auth_env "$test_env" 1
 ensure_env_value "$test_env" REDIS_MAXMEMORY 64mb
 ensure_env_value "$test_env" REDIS_MEMORY_LIMIT 96m
 ensure_env_value "$test_env" REDIS_CPU_LIMIT 0.10
@@ -205,13 +302,23 @@ ensure_env_value "$test_env" WORKER_MEMORY_LIMIT 192m
 ensure_env_value "$test_env" WORKER_CPU_LIMIT 0.20
 ensure_env_value "$test_env" WORKER_PIDS_LIMIT 96
 
-find "${PROJECT_DIR}/deploy" -maxdepth 1 -type f -exec chown root:"$DEPLOY_GROUP" {} +
-find "${PROJECT_DIR}/deploy" -maxdepth 1 -type f -name '*.sh' -exec chmod 0750 {} +
-find "${PROJECT_DIR}/deploy" -maxdepth 1 -type f ! -name '*.sh' -exec chmod 0640 {} +
+find "${PROJECT_DIR}/deploy" -maxdepth 1 -type f ! -name '.env*' -exec chown root:"$DEPLOY_GROUP" {} +
+find "${PROJECT_DIR}/deploy" -maxdepth 1 -type f ! -name '.env*' -name '*.sh' -exec chmod 0750 {} +
+find "${PROJECT_DIR}/deploy" -maxdepth 1 -type f ! -name '.env*' ! -name '*.sh' -exec chmod 0640 {} +
 find "${PROJECT_DIR}/deploy" -maxdepth 1 -type f -name '.env*' -exec chown root:root {} +
 find "${PROJECT_DIR}/deploy" -maxdepth 1 -type f -name '.env*' -exec chmod 0600 {} +
-install -d -o root -g root -m 0700 /var/lib/algowiki/deployments /var/backups/algowiki/db
-install -d -o root -g adm -m 0750 "${PROJECT_DIR}/storage" "${PROJECT_DIR}/storage/logs" "${PROJECT_DIR}/storage/logs/test"
+install -d -o root -g root -m 0700 /run/algowiki /var/lib/algowiki/deployments /var/backups/algowiki/db
+install -d -o root -g adm -m 0750 "${PROJECT_DIR}/storage"
+install -d -o 10001 -g adm -m 0750 "${PROJECT_DIR}/storage/logs" "${PROJECT_DIR}/storage/logs/test"
+find "${PROJECT_DIR}/storage/logs" -maxdepth 2 -type f \( -name 'algowiki.log*' -o -name 'security.log*' \) -exec chown 10001:adm {} +
+
+for project_volume in \
+  algowiki_media_data \
+  algowiki_storage_data \
+  algowiki_test_media_data \
+  algowiki_test_storage_data; do
+  ensure_docker_volume_ownership "$project_volume"
+done
 
 for deploy_user in "$TEST_USER" "$PRODUCTION_USER"; do
   if id -nG "$deploy_user" | tr ' ' '\n' | grep -Fxq docker; then

@@ -9,9 +9,10 @@ fi
 SWAP_MB="${SWAP_MB:-2048}"
 CONFIGURE_UFW="${CONFIGURE_UFW:-1}"
 INSTALL_NGINX="${INSTALL_NGINX:-0}"
+HARDEN_SSH="${HARDEN_SSH:-0}"
 
 apt-get update
-apt-get install -y ca-certificates curl gnupg lsb-release ufw default-mysql-client logrotate
+apt-get install -y ca-certificates curl gnupg lsb-release ufw default-mysql-client logrotate fail2ban unattended-upgrades
 
 install -m 0755 -d /etc/apt/keyrings
 
@@ -69,10 +70,62 @@ if [[ "${SWAP_MB}" -gt 0 ]] && ! swapon --show --noheadings | grep -q "/swapfile
 fi
 
 if [[ "${CONFIGURE_UFW}" == "1" ]]; then
+  ufw default deny incoming
+  ufw default allow outgoing
   ufw allow 22/tcp
   ufw allow 80/tcp
   ufw allow 443/tcp
   ufw --force enable
+fi
+
+cat >/etc/apt/apt.conf.d/20auto-upgrades <<'EOF'
+APT::Periodic::Update-Package-Lists "1";
+APT::Periodic::Unattended-Upgrade "1";
+EOF
+systemctl enable --now unattended-upgrades
+
+install -d -o root -g root -m 0755 /etc/fail2ban/jail.d
+if [[ ! -f /etc/fail2ban/jail.d/algowiki-sshd.local ]]; then
+  cat >/etc/fail2ban/jail.d/algowiki-sshd.local <<'EOF'
+[sshd]
+enabled = true
+maxretry = 5
+findtime = 10m
+bantime = 1h
+EOF
+fi
+systemctl enable --now fail2ban
+
+if [[ "${HARDEN_SSH}" == "1" ]]; then
+  has_authorized_keys=0
+  for key_file in /root/.ssh/authorized_keys /home/*/.ssh/authorized_keys; do
+    if [[ -s "${key_file}" ]]; then
+      has_authorized_keys=1
+      break
+    fi
+  done
+  if [[ "${has_authorized_keys}" -ne 1 ]]; then
+    echo "Refusing HARDEN_SSH=1: no non-empty authorized_keys file found (would lock out SSH)." >&2
+    exit 1
+  fi
+  install -d -o root -g root -m 0755 /etc/ssh/sshd_config.d
+  cat >/etc/ssh/sshd_config.d/99-algowiki-hardening.conf <<'EOF'
+PubkeyAuthentication yes
+PasswordAuthentication no
+KbdInteractiveAuthentication no
+ChallengeResponseAuthentication no
+PermitRootLogin prohibit-password
+EOF
+  chmod 0644 /etc/ssh/sshd_config.d/99-algowiki-hardening.conf
+  sshd -t
+  systemctl reload ssh || systemctl reload sshd
+  echo "Applied SSH key-only hardening drop-in (/etc/ssh/sshd_config.d/99-algowiki-hardening.conf)."
+else
+  echo "SSH hardening notice: once SSH key login is verified, rerun with HARDEN_SSH=1 or configure"
+  echo "  /etc/ssh/sshd_config.d/99-algowiki-hardening.conf (PasswordAuthentication no, PermitRootLogin prohibit-password)."
+  if command -v sshd >/dev/null 2>&1; then
+    sshd -T 2>/dev/null | grep -E '^(passwordauthentication|permitrootlogin|pubkeyauthentication) ' || true
+  fi
 fi
 
 docker --version

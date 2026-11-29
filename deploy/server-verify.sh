@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
+umask 077
 
 env_file="${1:-deploy/.env.production}"
 compose_file="${2:-docker-compose.server.yml}"
@@ -24,12 +25,29 @@ compose_runner="$(resolve_compose_cmd)"
 
 export_compose_env() {
   local env_source="$1"
+  local key value
   while IFS= read -r raw_line || [[ -n "${raw_line}" ]]; do
     raw_line="${raw_line%$'\r'}"
     [[ -z "${raw_line}" || "${raw_line}" =~ ^[[:space:]]*# ]] && continue
     [[ "${raw_line}" != *=* ]] && continue
-    export "${raw_line}"
+    key="${raw_line%%=*}"
+    value="${raw_line#*=}"
+    key="${key#"${key%%[![:space:]]*}"}"
+    key="${key%"${key##*[![:space:]]}"}"
+    [[ ! "${key}" =~ ^[A-Za-z_][A-Za-z0-9_]*$ ]] && continue
+    if [[ ${#value} -ge 2 && "${value:0:1}" == "'" && "${value: -1}" == "'" ]]; then
+      value="${value:1:${#value}-2}"
+    elif [[ ${#value} -ge 2 && "${value:0:1}" == '"' && "${value: -1}" == '"' ]]; then
+      value="${value:1:${#value}-2}"
+    fi
+    export "${key}=${value}"
   done <"${env_source}"
+
+  # Second pass so ${REDIS_PASSWORD} in REDIS_URL expands regardless of line order.
+  local redis_placeholder='${REDIS_PASSWORD}'
+  if [[ "${REDIS_URL:-}" == *"${redis_placeholder}"* && -n "${REDIS_PASSWORD:-}" ]]; then
+    export "REDIS_URL=${REDIS_URL%%"${redis_placeholder}"*}${REDIS_PASSWORD}${REDIS_URL#*"${redis_placeholder}"}"
+  fi
 }
 
 prepare_legacy_env() {
