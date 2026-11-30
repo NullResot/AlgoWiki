@@ -1,3 +1,5 @@
+# syntax=docker/dockerfile:1
+
 ARG FRONTEND_BASE_IMAGE=node:22-bookworm-slim
 ARG BACKEND_BASE_IMAGE=python:3.12-bookworm
 ARG PYPI_INDEX_URL=https://pypi.org/simple
@@ -18,7 +20,7 @@ ENV VITE_TURNSTILE_SITE_KEY=${VITE_TURNSTILE_SITE_KEY} \
 WORKDIR /app/frontend
 
 COPY frontend/package.json frontend/package-lock.json ./
-RUN npm ci
+RUN --mount=type=cache,target=/root/.npm npm ci
 
 COPY frontend/ ./
 RUN npm run build
@@ -30,15 +32,15 @@ ARG PYPI_TRUSTED_HOST=
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
-    PIP_NO_CACHE_DIR=1 \
+    PIP_DISABLE_PIP_VERSION_CHECK=1 \
     PIP_INDEX_URL=${PYPI_INDEX_URL}
 
 WORKDIR /app
 
 COPY backend/requirements.txt /tmp/requirements.txt
-RUN pip install --upgrade pip \
-    && if [ -n "${PYPI_TRUSTED_HOST}" ]; then pip config set global.trusted-host "${PYPI_TRUSTED_HOST}"; fi \
-    && pip install -r /tmp/requirements.txt \
+RUN --mount=type=cache,target=/root/.cache/pip \
+    if [ -n "${PYPI_TRUSTED_HOST}" ]; then pip config set global.trusted-host "${PYPI_TRUSTED_HOST}"; fi \
+    && pip install --cache-dir=/root/.cache/pip -r /tmp/requirements.txt \
     && rm -f /tmp/requirements.txt
 
 RUN groupadd --gid 10001 --system algowiki \

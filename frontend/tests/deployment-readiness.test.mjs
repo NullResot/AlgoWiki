@@ -48,16 +48,37 @@ test("CI retries GHCR mirror visibility without weakening the Redis digest lock"
   assert.match(workflow, /sleep "\$\(\(attempt \* 5\)\)"/);
 });
 
-test("develop is validated by pull requests without a duplicate push workflow", async () => {
+test("CI uses the streamlined two-branch test and main workflow with verified production promotion", async () => {
   const workflow = await readFile(
     new URL(".github/workflows/ci-delivery.yml", projectRoot),
     "utf8",
   );
-  const pushBranches = workflow.match(/push:\s*\n\s+branches:\s*\n([\s\S]*?)\n\s+workflow_dispatch:/)?.[1] || "";
+  const prBranches =
+    workflow.match(/pull_request:\r?\n\s+branches:\r?\n([\s\S]*?)\r?\n\s+push:/)?.[1] || "";
+  const pushBranches =
+    workflow.match(/push:\r?\n\s+branches:\r?\n([\s\S]*?)\r?\n\s+workflow_dispatch:/)?.[1] || "";
+  const policyJob =
+    workflow.split(/\r?\n  promotion-policy:/)[1]?.split(/\r?\n  backend-tests:/)[0] || "";
+  const verifyProdJob =
+    workflow.split(/\r?\n  verify-production-promotion:/)[1]?.split(/\r?\n  authorize-production-release:/)[0] || "";
+
+  assert.doesNotMatch(prBranches, /-\s*develop/);
+  assert.match(prBranches, /-\s*test/);
+  assert.match(prBranches, /-\s*main/);
 
   assert.doesNotMatch(pushBranches, /-\s*develop/);
   assert.match(pushBranches, /-\s*test/);
   assert.match(pushBranches, /-\s*main/);
+
+  assert.doesNotMatch(policyJob, /\bdevelop\)/);
+  assert.match(policyJob, /test\)[\s\S]*HEAD_BRANCH.*==.*"main"/);
+  assert.match(policyJob, /main\)[\s\S]*HEAD_BRANCH.*!=.*"test"[\s\S]*HEAD_REPOSITORY.*!=.*\$\{GITHUB_REPOSITORY\}/);
+
+  assert.doesNotMatch(verifyProdJob, /\n\s+needs:/);
+  assert.match(verifyProdJob, /deployments:\s*read/);
+  assert.match(verifyProdJob, /git diff --quiet "\$\{source_revision\}" "\$\{GITHUB_SHA\}"/);
+  assert.match(verifyProdJob, /deployments\?sha=\$\{source_revision\}&environment=test/);
+  assert.match(verifyProdJob, /test\\\.algowiki\\\.cn\/releases\//);
 });
 
 test("deployments use a server pull agent instead of exposing inbound CI access", async () => {
