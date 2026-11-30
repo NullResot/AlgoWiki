@@ -24,7 +24,7 @@
     "vue-router": "^4.5.0"
   },
   "devDependencies": {
-    "@vitejs/plugin-legacy": "^6.1.1",
+    "@vitejs/plugin-legacy": "^8.2.4",
     "@vitejs/plugin-vue": "^5.2.4",
     "jsdom": "^27.4.0",
     "terser": "^5.46.1",
