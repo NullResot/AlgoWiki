@@ -13,6 +13,8 @@ from django.conf import settings
 from django.contrib.sessions.models import Session
 from django.core import mail
 from django.core.cache import cache
+from django.core.signals import request_finished
+from django.db import close_old_connections
 from django.test import override_settings
 from django.utils import timezone
 from rest_framework.authtoken.models import Token
@@ -825,7 +827,14 @@ class BackendSecurityAuditFixTests(APITestCase):
                     HTTP_REFERER="http://testserver/moments",
                 )
                 self.assertEqual(same_origin.status_code, 200)
-                same_origin.close()
+                # Closing a streaming FileResponse fires request_finished ->
+                # close_old_connections(), which drops a MySQL TestCase atomic
+                # connection because autocommit is False. Mirror ClientHandler.
+                request_finished.disconnect(close_old_connections)
+                try:
+                    same_origin.close()
+                finally:
+                    request_finished.connect(close_old_connections)
 
     # [P2-4] LogoutView clears Django session as well as DRF Token
     def test_logout_clears_django_session_and_drf_token(self):
