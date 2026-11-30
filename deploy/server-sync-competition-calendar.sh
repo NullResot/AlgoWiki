@@ -28,5 +28,10 @@ fi
 
 export APP_ENV_FILE="$ENV_FILE"
 
-docker-compose -f docker-compose.server.yml --env-file "$ENV_FILE" exec -T web \
-  python manage.py sync_competition_calendar "${CMD_ARGS[@]}"
+if docker compose version >/dev/null 2>&1; then
+  docker compose -f docker-compose.server.yml --env-file "$ENV_FILE" exec -T web \
+    python manage.py sync_competition_calendar "${CMD_ARGS[@]}"
+else
+  docker-compose -f docker-compose.server.yml --env-file "$ENV_FILE" exec -T web \
+    python manage.py sync_competition_calendar "${CMD_ARGS[@]}"
+fi

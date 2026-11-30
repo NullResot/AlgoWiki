@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
+umask 077
 
 env_file="deploy/.env.production"
 image=""
@@ -48,12 +49,31 @@ set_env_value() {
   local key="$1"
   local value="$2"
   local file="$3"
+  local staged_file
 
-  if grep -q -E "^${key}=" "${file}"; then
-    sed -i "s#^${key}=.*#${key}=${value}#" "${file}"
-  else
-    printf '\n%s=%s\n' "${key}" "${value}" >> "${file}"
+  if [[ ! "${key}" =~ ^[A-Za-z_][A-Za-z0-9_]*$ ]]; then
+    echo "Invalid environment key: ${key}" >&2
+    return 1
   fi
+  if [[ "${value}" == *$'\n'* || "${value}" == *$'\r'* ]]; then
+    echo "Environment value for ${key} must not contain newlines." >&2
+    return 1
+  fi
+
+  staged_file="$(mktemp "${file}.tmp.XXXXXX")"
+  AWK_KEY="${key}" AWK_VAL="${value}" awk '
+    BEGIN { updated = 0; key = ENVIRON["AWK_KEY"]; val = ENVIRON["AWK_VAL"] }
+    index($0, key "=") == 1 {
+      if (!updated) { print key "=" val; updated = 1 }
+      next
+    }
+    { print }
+    END {
+      if (!updated) print key "=" val
+    }
+  ' "${file}" >"${staged_file}"
+  chmod 0600 "${staged_file}"
+  mv -f -- "${staged_file}" "${file}"
 }
 
 parse_image_repository() {
@@ -275,7 +295,7 @@ if [[ "${dry_run}" == "1" ]]; then
 fi
 
 backup_path="${env_file}.bak.$(date +%Y%m%d-%H%M%S)"
-cp "${env_file}" "${backup_path}"
+install -m 0600 "${env_file}" "${backup_path}"
 
 set_env_value "APP_IMAGE" "${image}" "${env_file}"
 if [[ -n "${release}" ]]; then

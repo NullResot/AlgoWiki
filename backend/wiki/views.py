@@ -6,6 +6,7 @@ import io
 import logging
 import math
 import os
+import secrets
 import shutil
 import zipfile
 from uuid import uuid4
@@ -14,6 +15,7 @@ from pathlib import Path, PurePosixPath
 from urllib.parse import unquote, urlparse
 
 from django.conf import settings
+from django.contrib.auth import logout as django_logout
 from django.http import HttpResponse
 from django.core.files.storage import FileSystemStorage
 from django.db import DatabaseError, IntegrityError, connection, transaction
@@ -135,6 +137,7 @@ from .throttles import (
     PasswordResetConfirmRateThrottle,
     PasswordResetRequestRateThrottle,
     ProfileUpdateRateThrottle,
+    RealNameCallbackRateThrottle,
     RegisterRateThrottle,
     RegisterVerifyRateThrottle,
 )
@@ -1945,13 +1948,16 @@ def delete_user_dynamic_content_for_account_removal(*, source_user, operator) ->
     return {"moments": deleted_moments, "comments": deleted_comments}
 
 
-def should_force_manual_moment_review(user, settings_obj):
+def should_force_manual_moment_review(user, settings_obj, *, exclude_moment_id=None):
     if not settings_obj.require_manual_review_for_new_users:
         return False
     limit = int(settings_obj.new_user_manual_review_count or 0)
     if limit <= 0:
         return False
-    return Moment.objects.filter(author=user).exclude(status=Moment.Status.DELETED).count() < limit
+    queryset = Moment.objects.filter(author=user).exclude(status=Moment.Status.DELETED)
+    if exclude_moment_id is not None:
+        queryset = queryset.exclude(pk=exclude_moment_id)
+    return queryset.count() < limit
 
 
 def validate_moment_image_file(uploaded_file, settings_obj):
@@ -2082,10 +2088,12 @@ def protect_moment_after_rejected_image(image: MomentImage, operator=None, reaso
 
 
 def apply_moment_ai_review(instance, target_type):
+    if isinstance(instance, Moment) and instance.images.filter(
+        status__in=[MomentImage.Status.PENDING, MomentImage.Status.REJECTED]
+    ).exists():
+        return None
     record = apply_ai_moderation_to_pending(instance, target_type)
     if record and getattr(record, "decision", "") == AIModerationRecord.Decision.APPROVE:
-        if isinstance(instance, Moment):
-            approve_moment_images(instance)
         if isinstance(instance, MomentComment):
             refresh_moment_counts(instance.moment_id)
     elif record and isinstance(instance, (Moment, MomentComment)):
@@ -3808,29 +3816,46 @@ class RealNameVerificationViewSet(viewsets.ReadOnlyModelViewSet):
         )
         return Response(self.get_serializer(instance).data)
 
-    @action(detail=False, methods=["get", "post"], url_path="aliyun-callback")
+    @action(
+        detail=False,
+        methods=["get", "post"],
+        url_path="aliyun-callback",
+        authentication_classes=[],
+        permission_classes=[AllowAny],
+        throttle_classes=[RealNameCallbackRateThrottle],
+    )
     def callback(self, request):
         payload = request.data if request.method.lower() == "post" else request.query_params
-        certify_id = (
+        certify_id = str(
             payload.get("certifyId")
             or payload.get("CertifyId")
             or payload.get("certify_id")
             or payload.get("certifyID")
             or ""
-        )
-        callback_token = (
+        ).strip()
+        if not certify_id:
+            return Response(
+                {"detail": "certify_id is required."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        callback_token = str(
             payload.get("callbackToken")
             or payload.get("CallbackToken")
             or payload.get("callback_token")
             or ""
-        )
+        ).strip()
         instance = RealNameVerification.objects.filter(
             provider="aliyun",
-            provider_certify_id=str(certify_id).strip(),
+            provider_certify_id=certify_id,
         ).first()
         if not instance:
             return Response({"detail": "Verification not found."}, status=status.HTTP_404_NOT_FOUND)
-        if instance.provider_callback_token and callback_token != instance.provider_callback_token:
+        expected_token = str(instance.provider_callback_token or "").strip()
+        if (
+            not expected_token
+            or not callback_token
+            or not secrets.compare_digest(callback_token, expected_token)
+        ):
             return Response({"detail": "Invalid callback token."}, status=status.HTTP_403_FORBIDDEN)
         try:
             instance = sync_aliyun_real_name_verification(instance)
@@ -4520,16 +4545,46 @@ class MomentViewSet(ReviewNoteActionMixin, ActionThrottleMixin, viewsets.ModelVi
     def perform_update(self, serializer):
         instance = self.get_object()
         user = self.request.user
-        if not (is_manager(user) or instance.author_id == user.id):
+        actor_is_manager = is_manager(user)
+        if not (actor_is_manager or instance.author_id == user.id):
             raise PermissionDenied("Cannot edit this moment.")
+        if not actor_is_manager:
+            allowed, detail = user_can_use_moments(user, action="post")
+            if not allowed:
+                raise PermissionDenied(detail)
+            if instance.status in {Moment.Status.HIDDEN, Moment.Status.DELETED}:
+                raise PermissionDenied("当前状态的动态不支持编辑。")
+
+        settings_obj = MomentSettings.get_solo()
+        has_pending_image = instance.images.filter(
+            status=MomentImage.Status.PENDING
+        ).exists()
+        has_rejected_image = instance.images.filter(
+            status=MomentImage.Status.REJECTED
+        ).exists()
+        force_manual = has_rejected_image or (
+            not actor_is_manager
+            and (
+                should_force_manual_moment_review(
+                    user, settings_obj, exclude_moment_id=instance.pk
+                )
+                or has_pending_image
+            )
+        )
         moment = serializer.save(status=Moment.Status.PENDING, published_at=None)
         create_moment_audit(
             actor=user,
             target=moment,
             event_type=MomentAuditLog.EventType.UPDATE,
-            payload={"action": "update_moment"},
+            payload={
+                "action": "update_moment",
+                "force_manual": force_manual,
+                "has_pending_image": has_pending_image,
+                "has_rejected_image": has_rejected_image,
+            },
         )
-        apply_moment_ai_review(moment, AIModerationRecord.TargetType.MOMENT)
+        if not force_manual:
+            apply_moment_ai_review(moment, AIModerationRecord.TargetType.MOMENT)
 
     def destroy(self, request, *args, **kwargs):
         moment = self.get_object()
@@ -4887,7 +4942,16 @@ class MomentImageViewSet(viewsets.ReadOnlyModelViewSet):
         return Response(self.get_serializer(image).data)
 
 
-class MomentCommentViewSet(ReviewNoteActionMixin, ActionThrottleMixin, viewsets.ModelViewSet):
+class MomentCommentViewSet(
+    ReviewNoteActionMixin,
+    ActionThrottleMixin,
+    mixins.CreateModelMixin,
+    mixins.RetrieveModelMixin,
+    mixins.DestroyModelMixin,
+    mixins.ListModelMixin,
+    viewsets.GenericViewSet,
+):
+    http_method_names = ["get", "post", "delete", "head", "options"]
     serializer_class = MomentCommentSerializer
     queryset = MomentComment.objects.select_related("moment", "author", "reviewed_by").all()
     throttle_action_classes = {
@@ -5530,12 +5594,15 @@ class LogoutView(APIView):
     permission_classes = [IsAuthenticated]
 
     def post(self, request):
-        Token.objects.filter(user=request.user).delete()
+        user = request.user
+        username = user.username
+        Token.objects.filter(user=user).delete()
+        django_logout(request)
         record_security_event(
             event_type=SecurityAuditLog.EventType.LOGOUT,
             request=request,
-            user=request.user,
-            username=request.user.username,
+            user=user,
+            username=username,
             success=True,
             detail="logout success",
         )
@@ -6092,9 +6159,7 @@ class MeSecurityEventListView(generics.ListAPIView):
 
     def get_queryset(self):
         user = self.request.user
-        queryset = SecurityAuditLog.objects.filter(
-            Q(user=user) | Q(username=user.username)
-        )
+        queryset = SecurityAuditLog.objects.filter(user=user)
 
         event_type = self.request.query_params.get("event_type")
         if event_type in dict(SecurityAuditLog.EventType.choices):
@@ -6129,7 +6194,7 @@ class MeSecuritySummaryView(APIView):
             user = request.user
             cutoff = timezone.now() - timedelta(hours=window_hours)
             queryset = SecurityAuditLog.objects.filter(
-                (Q(user=user) | Q(username=user.username)),
+                user=user,
                 created_at__gte=cutoff,
             )
 
@@ -7667,40 +7732,42 @@ class ArticleCommentViewSet(ReviewNoteActionMixin, ActionThrottleMixin, viewsets
                 queryset = queryset.filter(status=status_filter)
             elif self.action != "append_review_note":
                 queryset = queryset.exclude(status=ArticleComment.Status.HIDDEN)
-        elif (
-            user
-            and user.is_authenticated
-            and user.is_active
-            and not user.is_banned
-            and user.role == User.Role.SCHOOL
-        ):
-            review_scope = Q(
-                article__category__moderation_scope=Category.ModerationScope.SCHOOL
-            ) | Q(author=user)
-            if self.action in {"approve", "reject", "bulk_review"}:
-                queryset = queryset.filter(review_scope)
+        else:
+            queryset = queryset.filter(article__status=Article.Status.PUBLISHED)
+            if (
+                user
+                and user.is_authenticated
+                and user.is_active
+                and not user.is_banned
+                and user.role == User.Role.SCHOOL
+            ):
+                review_scope = Q(
+                    article__category__moderation_scope=Category.ModerationScope.SCHOOL
+                ) | Q(author=user)
+                if self.action in {"approve", "reject", "bulk_review"}:
+                    queryset = queryset.filter(review_scope)
+                    if status_filter in dict(ArticleComment.Status.choices):
+                        queryset = queryset.filter(status=status_filter)
+                    return queryset
                 if status_filter in dict(ArticleComment.Status.choices):
-                    queryset = queryset.filter(status=status_filter)
-                return queryset
-            if status_filter in dict(ArticleComment.Status.choices):
-                if status_filter == ArticleComment.Status.VISIBLE:
-                    queryset = queryset.filter(status=ArticleComment.Status.VISIBLE)
+                    if status_filter == ArticleComment.Status.VISIBLE:
+                        queryset = queryset.filter(status=ArticleComment.Status.VISIBLE)
+                    else:
+                        queryset = queryset.filter(status=status_filter).filter(
+                            review_scope
+                        )
                 else:
-                    queryset = queryset.filter(status=status_filter).filter(
-                        review_scope
+                    queryset = queryset.filter(
+                        Q(status=ArticleComment.Status.VISIBLE)
+                        | Q(author=user, status=ArticleComment.Status.PENDING)
                     )
-            else:
+            elif user and user.is_authenticated:
                 queryset = queryset.filter(
                     Q(status=ArticleComment.Status.VISIBLE)
                     | Q(author=user, status=ArticleComment.Status.PENDING)
                 )
-        elif user and user.is_authenticated:
-            queryset = queryset.filter(
-                Q(status=ArticleComment.Status.VISIBLE)
-                | Q(author=user, status=ArticleComment.Status.PENDING)
-            )
-        else:
-            queryset = queryset.filter(status=ArticleComment.Status.VISIBLE)
+            else:
+                queryset = queryset.filter(status=ArticleComment.Status.VISIBLE)
 
         author_filter = self.request.query_params.get("author")
         if author_filter:
@@ -7814,7 +7881,7 @@ class ArticleCommentViewSet(ReviewNoteActionMixin, ActionThrottleMixin, viewsets
             )
             serializer.is_valid(raise_exception=True)
             next_status = comment.status if manager else ArticleComment.Status.PENDING
-            comment = serializer.save(status=next_status)
+            comment = serializer.save(article=comment.article, status=next_status)
         log_event(
             request.user,
             (
@@ -11205,6 +11272,22 @@ class AnswerViewSet(ReviewNoteActionMixin, ActionThrottleMixin, viewsets.ModelVi
         return Response(serializer.data)
 
 
+def filter_announcements_for_audience(queryset, user):
+    allowed = [Announcement.TargetAudience.ALL]
+    if (
+        user
+        and user.is_authenticated
+        and user.is_active
+        and not user.is_banned
+    ):
+        allowed.append(Announcement.TargetAudience.LOGGED_IN)
+        if user.role in {User.Role.SCHOOL, User.Role.ADMIN, User.Role.SUPERADMIN}:
+            allowed.append(Announcement.TargetAudience.SCHOOL)
+        if user.role in {User.Role.ADMIN, User.Role.SUPERADMIN}:
+            allowed.append(Announcement.TargetAudience.ADMIN)
+    return queryset.filter(target_audience__in=allowed)
+
+
 class AnnouncementViewSet(viewsets.ModelViewSet):
     serializer_class = AnnouncementSerializer
     queryset = Announcement.objects.select_related("created_by").all()
@@ -11223,19 +11306,7 @@ class AnnouncementViewSet(viewsets.ModelViewSet):
         return [AdminOrSuperAdmin()]
 
     def _filter_for_audience(self, queryset, user):
-        allowed = [Announcement.TargetAudience.ALL]
-        if (
-            user
-            and user.is_authenticated
-            and user.is_active
-            and not user.is_banned
-        ):
-            allowed.append(Announcement.TargetAudience.LOGGED_IN)
-            if user.role in {User.Role.SCHOOL, User.Role.ADMIN, User.Role.SUPERADMIN}:
-                allowed.append(Announcement.TargetAudience.SCHOOL)
-            if user.role in {User.Role.ADMIN, User.Role.SUPERADMIN}:
-                allowed.append(Announcement.TargetAudience.ADMIN)
-        return queryset.filter(target_audience__in=allowed)
+        return filter_announcements_for_audience(queryset, user)
 
     def _notification_recipients(self, announcement, actor):
         recipients = User.objects.filter(is_active=True, is_banned=False)
@@ -12791,7 +12862,19 @@ class AssistantChatView(APIView):
         return [AssistantAnonRateThrottle()]
 
     def post(self, request):
-        serializer = AssistantChatRequestSerializer(data=request.data)
+        raw_session_id = (
+            str(request.data.get("session_id") or "").strip()[:64]
+            if hasattr(request.data, "get")
+            else ""
+        )
+        data = verified_business_data(
+            request,
+            scene="assistant_chat",
+            target=captcha_target("assistant_session", raw_session_id)
+            if raw_session_id
+            else None,
+        )
+        serializer = AssistantChatRequestSerializer(data=data)
         serializer.is_valid(raise_exception=True)
         message = serializer.validated_data["message"]
         history = serializer.validated_data.get("history") or []
@@ -16054,7 +16137,9 @@ class HomeSummaryView(APIView):
 
     def get(self, request):
         try:
-            announcements = Announcement.objects.active()[:5]
+            announcements = filter_announcements_for_audience(
+                Announcement.objects.active(), request.user
+            )[:5]
             featured_articles = Article.objects.filter(
                 status=Article.Status.PUBLISHED, is_featured=True
             ).select_related("category", "author")[:8]

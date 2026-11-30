@@ -86,7 +86,14 @@
                 <td class="tabular-nums" data-label="开始时间 - 结束时间">{{ timeRange(item) }}</td>
                 <td class="tabular-nums" data-label="持续时间">{{ duration(item) }}</td>
                 <td data-label="跳转链接">
-                  <a class="table-link" :href="resolveContestUrl(item)" target="_blank" rel="noopener noreferrer">前往比赛</a>
+                  <a
+                    v-if="resolveContestUrl(item)"
+                    class="table-link"
+                    :href="resolveContestUrl(item)"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                  >前往比赛</a>
+                  <span v-else class="meta">-</span>
                 </td>
               </tr>
             </tbody>
@@ -127,7 +134,14 @@
                 <td class="tabular-nums" data-label="开始时间 - 结束时间">{{ timeRange(item) }}</td>
                 <td class="tabular-nums" data-label="持续时间">{{ duration(item) }}</td>
                 <td data-label="跳转链接">
-                  <a class="table-link" :href="resolveContestUrl(item)" target="_blank" rel="noopener noreferrer">前往比赛</a>
+                  <a
+                    v-if="resolveContestUrl(item)"
+                    class="table-link"
+                    :href="resolveContestUrl(item)"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                  >前往比赛</a>
+                  <span v-else class="meta">-</span>
                 </td>
               </tr>
               <tr v-if="!upcomingRows.length" class="empty-row">
@@ -171,7 +185,14 @@
                 <td class="tabular-nums" data-label="开始时间 - 结束时间">{{ timeRange(item) }}</td>
                 <td class="tabular-nums" data-label="持续时间">{{ duration(item) }}</td>
                 <td data-label="跳转链接">
-                  <a class="table-link" :href="resolveContestUrl(item)" target="_blank" rel="noopener noreferrer">前往比赛</a>
+                  <a
+                    v-if="resolveContestUrl(item)"
+                    class="table-link"
+                    :href="resolveContestUrl(item)"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                  >前往比赛</a>
+                  <span v-else class="meta">-</span>
                 </td>
               </tr>
               <tr v-if="!finishedRows.length" class="empty-row">
@@ -194,6 +215,7 @@ import { useRequestControllers } from "../composables/useRequestControllers";
 import api, { isRequestCanceled } from "../services/api";
 import { useUiStore } from "../stores/ui";
 import { extractApiError, formatDateTime, formatDurationZh } from "../utils/format";
+import { sanitizeHref } from "../utils/url";
 
 const ui = useUiStore();
 
@@ -352,7 +374,7 @@ function timeRange(item) {
 }
 
 function resolveContestUrl(item) {
-  const fallbackUrl = String(item?.url || "").trim();
+  const fallbackUrl = sanitizeHref(item?.url, { allowRelative: false });
   if (item?.source_site !== "codeforces") {
     return fallbackUrl;
   }
@@ -363,7 +385,9 @@ function resolveContestUrl(item) {
   }
 
   const path = toTimeMs(item?.start_time) > nowTick.value ? "contests" : "contest";
-  return `https://codeforces.com/${path}/${encodeURIComponent(contestId)}`;
+  return sanitizeHref(`https://codeforces.com/${path}/${encodeURIComponent(contestId)}`, {
+    allowRelative: false,
+  });
 }
 
 function isSiteSelected(key) {

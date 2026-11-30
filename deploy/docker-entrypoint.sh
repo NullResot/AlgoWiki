@@ -35,7 +35,9 @@ PY
 
 python manage.py check
 python manage.py migrate --noinput
-python manage.py collectstatic --noinput
+if [ "${SKIP_COLLECTSTATIC:-0}" != "1" ] && [ -w /app/backend/staticfiles ]; then
+  python manage.py collectstatic --noinput
+fi
 
 exec gunicorn config.wsgi:application \
   --bind 0.0.0.0:8001 \

@@ -76,9 +76,9 @@ class MediaFileView(SafeFileView):
         protected_prefixes = getattr(settings, "MEDIA_HOTLINK_PROTECTED_PREFIXES", ())
         if isinstance(protected_prefixes, str):
             protected_prefixes = [protected_prefixes]
-        relative = str(relative_path or "").lstrip("/")
+        relative = str(relative_path or "").replace("\\", "/").lstrip("/")
         for prefix in protected_prefixes:
-            clean_prefix = str(prefix or "").strip().strip("/")
+            clean_prefix = str(prefix or "").replace("\\", "/").strip().strip("/")
             if not clean_prefix:
                 continue
             if relative == clean_prefix or relative.startswith(f"{clean_prefix}/"):
@@ -112,9 +112,13 @@ class MediaFileView(SafeFileView):
         media_root = Path(settings.MEDIA_ROOT).resolve()
         if not media_root.exists():
             raise Http404("Media directory does not exist.")
-        relative_path = str(path or "").lstrip("/")
+        relative_path = str(path or "").replace("\\", "/").lstrip("/")
         if not relative_path:
             raise Http404("Media file path is required.")
-        if self._is_hotlink_protected(relative_path) and self._is_external_referer(request):
+        candidate = self._safe_join(media_root, relative_path)
+        normalized_relative = candidate.relative_to(media_root).as_posix()
+        if self._is_hotlink_protected(normalized_relative) and self._is_external_referer(request):
             return HttpResponseForbidden("Hotlinking is not allowed.")
-        return self.serve_file(media_root, relative_path)
+        if not candidate.is_file():
+            raise Http404("File not found.")
+        return self._build_response(candidate, cache_forever=self.cache_forever)

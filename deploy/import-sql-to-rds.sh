@@ -1,16 +1,23 @@
 #!/usr/bin/env bash
 set -euo pipefail
+umask 077
 
 env_file="deploy/.env.production"
 sql_file=""
 
 export_env_file() {
   local env_source="$1"
+  local key value
   while IFS= read -r raw_line || [[ -n "${raw_line}" ]]; do
     raw_line="${raw_line%$'\r'}"
     [[ -z "${raw_line}" || "${raw_line}" =~ ^[[:space:]]*# ]] && continue
     [[ "${raw_line}" != *=* ]] && continue
-    export "${raw_line}"
+    key="${raw_line%%=*}"
+    value="${raw_line#*=}"
+    key="${key#"${key%%[![:space:]]*}"}"
+    key="${key%"${key##*[![:space:]]}"}"
+    [[ ! "${key}" =~ ^[A-Za-z_][A-Za-z0-9_]*$ ]] && continue
+    export "${key}=${value}"
   done <"${env_source}"
 }
 
@@ -65,7 +72,6 @@ mysql_args=(
   -h "${DB_HOST}"
   -P "${DB_PORT}"
   -u "${DB_USER}"
-  "-p${DB_PASSWORD}"
   --default-character-set="${DB_CHARSET:-utf8mb4}"
   "${DB_NAME}"
 )
@@ -74,6 +80,6 @@ if [[ -n "${DB_SSL_CA:-}" ]]; then
   mysql_args+=(--ssl-ca "${DB_SSL_CA}")
 fi
 
-mysql "${mysql_args[@]}" <"${sql_file}"
+MYSQL_PWD="${DB_PASSWORD}" mysql "${mysql_args[@]}" <"${sql_file}"
 
 echo "Imported SQL into RDS target: ${DB_HOST}/${DB_NAME}"

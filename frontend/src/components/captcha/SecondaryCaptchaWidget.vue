@@ -51,13 +51,16 @@ async function startVerification() {
   verifying.value = true;
   try {
     if (!hasRealGeeTestConfig.value) {
-      const payload = {
-        provider: provider.value || "custom",
-        payload: { dev_bypass: true, generated_at: Date.now() },
-      };
-      verified.value = true;
-      emit("verified", payload);
-      return;
+      if (import.meta.env.DEV) {
+        const payload = {
+          provider: provider.value || "custom",
+          payload: { dev_bypass: true, generated_at: Date.now() },
+        };
+        verified.value = true;
+        emit("verified", payload);
+        return;
+      }
+      throw new Error("当前二次验证码暂未配置完成，请联系管理员处理。");
     }
     const initGeetest4 = await loadGeeTestScript();
     if (!initGeetest4) throw new Error("二次验证码不可用");

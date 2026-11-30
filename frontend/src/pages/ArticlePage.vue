@@ -246,7 +246,7 @@ import { useMarkdownCodeCopy } from "../composables/useMarkdownCodeCopy";
 import { useRequestControllers } from "../composables/useRequestControllers";
 import { useUnsavedGuard } from "../composables/useUnsavedGuard";
 import api, { isRequestCanceled } from "../services/api";
-import { renderMarkdown } from "../services/markdown";
+import { ARTICLE_HEADING_ID_PREFIX, renderMarkdown, sanitizeArticleHtml } from "../services/markdown";
 import { useAuthStore } from "../stores/auth";
 import { useUiStore } from "../stores/ui";
 import { extractApiError, formatDate } from "../utils/format";
@@ -409,14 +409,22 @@ function normalizeAnchorText(text) {
 
 function buildRenderedContent(content, articleData = null) {
   const html = renderMarkdown(content || "");
+  if (typeof DOMParser === "undefined") {
+    tocTree.value = [];
+    tocExpandedIds.value = new Set();
+    renderedHtml.value = html;
+    return;
+  }
   const parser = new DOMParser();
-  const doc = parser.parseFromString(`<div id=\"__root\">${html}</div>`, "text/html");
-  const root = doc.getElementById("__root");
+  const doc = parser.parseFromString(`<div data-article-root="1">${html}</div>`, "text/html");
+  const root = doc.querySelector("[data-article-root='1']");
   const headings = root ? [...root.querySelectorAll("h1, h2, h3, h4, h5, h6")] : [];
 
   const idMap = new Map();
-  const embeddedPrefix =
-    embeddedMode.value && articleData?.id ? `article-${String(articleData.id).trim()}-` : "";
+  const safeEmbeddedId = String(articleData?.id || "")
+    .trim()
+    .replace(/[^a-zA-Z0-9_-]/g, "");
+  const embeddedPrefix = embeddedMode.value && safeEmbeddedId ? `article-${safeEmbeddedId}-` : "";
   const flatTocItems = headings.map((heading) => {
     const text = heading.textContent || "";
     const base = normalizeAnchorText(text) || "section";
@@ -424,7 +432,9 @@ function buildRenderedContent(content, articleData = null) {
     const nextCount = count + 1;
     idMap.set(base, nextCount);
     const normalizedId = nextCount === 1 ? base : `${base}-${nextCount}`;
-    const id = embeddedPrefix ? `${embeddedPrefix}${normalizedId}` : normalizedId;
+    const id = embeddedPrefix
+      ? `${ARTICLE_HEADING_ID_PREFIX}${embeddedPrefix}${normalizedId}`
+      : `${ARTICLE_HEADING_ID_PREFIX}${normalizedId}`;
 
     heading.id = id;
     return {
@@ -436,7 +446,28 @@ function buildRenderedContent(content, articleData = null) {
 
   tocTree.value = pruneOverviewToc(buildTocTree(flatTocItems));
   tocExpandedIds.value = collectDefaultExpandedIds(tocTree.value);
-  renderedHtml.value = root ? root.innerHTML : html;
+  renderedHtml.value = root ? sanitizeArticleHtml(root.innerHTML) : html;
+}
+
+function resolveArticleAnchorElement(anchorId) {
+  const normalized = String(anchorId || "").trim();
+  if (!normalized) return null;
+  const container = articleMarkdownRef.value;
+  const candidates = [normalized];
+  if (!normalized.startsWith("user-content-")) {
+    candidates.push(`user-content-${normalized}`);
+  }
+  if (!normalized.startsWith(ARTICLE_HEADING_ID_PREFIX)) {
+    const stripped = normalized.replace(/^heading-/, "");
+    candidates.push(`${ARTICLE_HEADING_ID_PREFIX}${stripped}`);
+  }
+  for (const candidate of candidates) {
+    const target = document.getElementById(candidate);
+    if (target && (!container || container.contains(target))) {
+      return target;
+    }
+  }
+  return null;
 }
 
 async function scrollToRouteHash() {
@@ -445,13 +476,13 @@ async function scrollToRouteHash() {
   window.setTimeout(() => {
     const anchorId = decodeURIComponent(String(route.hash || "").replace(/^#/, ""));
     if (!anchorId) return;
-    safeScrollIntoView(document.getElementById(anchorId), { behavior: "smooth", block: "start" });
+    safeScrollIntoView(resolveArticleAnchorElement(anchorId), { behavior: "smooth", block: "start" });
   }, 80);
 }
 
 function scrollToArticleAnchor(anchorId) {
   if (!anchorId) return;
-  safeScrollIntoView(document.getElementById(anchorId), { behavior: "smooth", block: "start" });
+  safeScrollIntoView(resolveArticleAnchorElement(anchorId), { behavior: "smooth", block: "start" });
 }
 
 function buildTocTree(items) {

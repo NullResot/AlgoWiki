@@ -50,9 +50,10 @@
       <div class="atlas-tools">
         <div v-if="pendingMakeup" class="makeup-task">
           <span>补签任务 · {{ pendingMakeup.target_date }}</span>
-          <a :href="pendingMakeup.assignment?.target?.url" target="_blank" rel="noopener">
+          <a v-if="pendingMakeupUrl" :href="pendingMakeupUrl" target="_blank" rel="noopener noreferrer">
             {{ pendingMakeup.assignment?.target?.name || pendingMakeup.assignment?.target_key }}
           </a>
+          <span v-else>{{ pendingMakeup.assignment?.target?.name || pendingMakeup.assignment?.target_key }}</span>
           <button
             type="button"
             :disabled="busyAction === 'check-makeup'"
@@ -93,6 +94,7 @@
 import { computed, ref } from "vue";
 
 import { getShanghaiDateKey } from "../../features/pulse/pulseState";
+import { sanitizeHref } from "../../utils/url";
 
 const props = defineProps({
   progress: { type: Number, default: 0 },
@@ -108,6 +110,9 @@ const props = defineProps({
   busyAction: { type: String, default: "" },
 });
 const emit = defineEmits(["makeup", "redeem", "check-makeup"]);
+const pendingMakeupUrl = computed(() =>
+  sanitizeHref(props.pendingMakeup?.assignment?.target?.url, { allowRelative: false }),
+);
 const targetDate = ref("");
 const redeemCode = ref("");
 const shanghaiTodayKey = computed(() => getShanghaiDateKey());
