@@ -1291,6 +1291,8 @@ class AuthApiTests(APITestCase):
         self.assertIn("ticket_token", response.data)
 
     def test_password_reset_flow_updates_password_and_rotates_token(self):
+        self.user.email_verified_at = timezone.now()
+        self.user.save(update_fields=["email_verified_at"])
         request_response = self.client.post(
             "/api/auth/password-reset-code/",
             {"email": "login_user@example.com"},
@@ -3564,12 +3566,20 @@ class ProfileAndMineEndpointsTests(APITestCase):
             success=True,
             detail="profile test login success",
         )
-        self.my_username_event = SecurityAuditLog.objects.create(
+        self.my_failed_security_event = SecurityAuditLog.objects.create(
             event_type=SecurityAuditLog.EventType.LOGIN_FAILED,
+            user=self.user,
             username=self.user.username,
             ip_address="127.0.0.10",
             success=False,
             detail="profile test login failed",
+        )
+        self.my_username_event = SecurityAuditLog.objects.create(
+            event_type=SecurityAuditLog.EventType.LOGIN_FAILED,
+            username=self.user.username,
+            ip_address="127.0.0.12",
+            success=False,
+            detail="orphan username-only login failed",
         )
         self.other_security_event = SecurityAuditLog.objects.create(
             event_type=SecurityAuditLog.EventType.LOGIN_FAILED,
@@ -3624,7 +3634,7 @@ class ProfileAndMineEndpointsTests(APITestCase):
                 "gender": User.Gender.FEMALE,
                 "school_name": "Algo University",
                 "bio": "Competitive programming learner",
-                "avatar_url": "https://example.com/avatar.png",
+                "avatar_url": "/wiki-assets/default-avatar.svg",
             },
             format="json",
         )
@@ -3637,7 +3647,7 @@ class ProfileAndMineEndpointsTests(APITestCase):
             response.data["user"]["bio"], "Competitive programming learner"
         )
         self.assertEqual(
-            response.data["user"]["avatar_url"], "https://example.com/avatar.png"
+            response.data["user"]["avatar_url"], "/wiki-assets/default-avatar.svg"
         )
         self.assertEqual(
             response.data["profile_settings"]["school_name"], "Algo University"
@@ -3650,7 +3660,7 @@ class ProfileAndMineEndpointsTests(APITestCase):
         self.assertEqual(self.user.gender, User.Gender.FEMALE)
         self.assertEqual(self.user.school_name, "Algo University")
         self.assertEqual(self.user.bio, "Competitive programming learner")
-        self.assertEqual(self.user.avatar_url, "https://example.com/avatar.png")
+        self.assertEqual(self.user.avatar_url, "/wiki-assets/default-avatar.svg")
 
     def test_patch_me_profile_uploads_avatar_image(self):
         temp_media_dir = tempfile.TemporaryDirectory()
@@ -4058,7 +4068,8 @@ class ProfileAndMineEndpointsTests(APITestCase):
         self.assertEqual(response.status_code, 200)
         ids = {item["id"] for item in response.data.get("results", response.data)}
         self.assertIn(self.my_security_event.id, ids)
-        self.assertIn(self.my_username_event.id, ids)
+        self.assertIn(self.my_failed_security_event.id, ids)
+        self.assertNotIn(self.my_username_event.id, ids)
         self.assertNotIn(self.other_security_event.id, ids)
 
         filtered = self.client.get(
@@ -4068,7 +4079,7 @@ class ProfileAndMineEndpointsTests(APITestCase):
         self.assertEqual(filtered.status_code, 200)
         filtered_items = filtered.data.get("results", filtered.data)
         filtered_ids = {item["id"] for item in filtered_items}
-        self.assertEqual(filtered_ids, {self.my_username_event.id})
+        self.assertEqual(filtered_ids, {self.my_failed_security_event.id})
 
     def test_mine_security_events_requires_authentication(self):
         response = self.client.get("/api/me/security-events/")
@@ -9216,7 +9227,7 @@ class AssistantApiTests(APITestCase):
         self.assertEqual(self.config.get_api_key(), "sk-updated-456")
 
     @override_settings(CAPTCHA_ENABLED=True, CAPTCHA_REQUIRED_FOR_AUTHENTICATED_USERS=True)
-    def test_chat_does_not_require_captcha_when_global_captcha_is_enabled(self):
+    def test_chat_requires_captcha_when_global_captcha_is_enabled(self):
         with patch(
             "wiki.views.invoke_assistant_completion",
             return_value={
@@ -9225,19 +9236,52 @@ class AssistantApiTests(APITestCase):
                 "model": "deepseek-chat",
             },
         ) as mocked_provider:
-            response = self.client.post(
+            missing = self.client.post(
                 "/api/assistant/chat/",
                 {
                     "message": "比赛日历在哪里？",
                     "history": [],
-                    "session_id": "captcha-not-required",
+                    "session_id": "captcha-required-session",
                 },
                 format="json",
             )
+            self.assertEqual(missing.status_code, 400)
+            self.assertEqual(missing.data["code"], "CAPTCHA_REQUIRED")
+            mocked_provider.assert_not_called()
+            self.assertTrue(
+                CaptchaAuditLog.objects.filter(
+                    scene="assistant_chat",
+                    result="failed",
+                    error_code="CAPTCHA_REQUIRED",
+                ).exists()
+            )
+
+            with patch(
+                "wiki.captcha.TurnstileValidator.verify",
+                return_value={"success": True},
+            ):
+                response = self.client.post(
+                    "/api/assistant/chat/",
+                    {
+                        "message": "比赛日历在哪里？",
+                        "history": [],
+                        "session_id": "captcha-required-session",
+                        "captcha": {
+                            "scene": "assistant_chat",
+                            "turnstile_token": "assistant-chat-token",
+                        },
+                    },
+                    format="json",
+                )
 
         self.assertEqual(response.status_code, 200)
         mocked_provider.assert_called_once()
-        self.assertFalse(CaptchaAuditLog.objects.filter(scene="assistant_chat").exists())
+        self.assertTrue(
+            CaptchaAuditLog.objects.filter(
+                scene="assistant_chat",
+                result="success",
+            ).exists()
+        )
 
     def test_chat_endpoint_returns_sources_and_writes_interaction_log(self):
         with patch(
@@ -10742,7 +10786,11 @@ class SecurityRemediationRegressionTests(APITestCase):
                     {},
                     io.BytesIO(b'{"detail":"provider-key=private-value"}'),
                 )
-                with patch("wiki.assistant.urllib.request.urlopen", side_effect=upstream_error):
+                with (
+                    patch("wiki.assistant.validate_outbound_ai_base_url", return_value="https://provider.invalid"),
+                    patch("wiki.assistant.build_no_redirect_opener") as opener_factory,
+                ):
+                    opener_factory.return_value.open.side_effect = upstream_error
                     with self.assertRaises(AssistantProviderError) as captured:
                         invoke_assistant_completion(
                             config=config,
@@ -10775,7 +10823,11 @@ class SecurityRemediationRegressionTests(APITestCase):
                     {},
                     io.BytesIO(b'{"detail":"provider-key=private-value"}'),
                 )
-                with patch("wiki.ai_moderation.urllib.request.urlopen", side_effect=moderation_error):
+                with (
+                    patch("wiki.ai_moderation.validate_outbound_ai_base_url", return_value="https://provider.invalid"),
+                    patch("wiki.ai_moderation.build_no_redirect_opener") as mod_opener_factory,
+                ):
+                    mod_opener_factory.return_value.open.side_effect = moderation_error
                     with self.assertRaises(AIModerationProviderError) as captured_moderation:
                         invoke_ai_moderation_completion(config=moderation_config, messages=[])
                 self.assertEqual(captured_moderation.exception.status_code, 502)
@@ -11183,8 +11235,11 @@ class SecurityRemediationRegressionTests(APITestCase):
         )
         config.set_api_key("test-key")
         config.save(update_fields=["api_key_encrypted", "updated_at"])
-        with patch("wiki.assistant.urllib.request.urlopen") as urlopen:
-            urlopen.return_value.__enter__.return_value.read.return_value = b"not-json"
+        with (
+            patch("wiki.assistant.validate_outbound_ai_base_url", return_value="https://provider.invalid"),
+            patch("wiki.assistant.build_no_redirect_opener") as opener_factory,
+        ):
+            opener_factory.return_value.open.return_value.__enter__.return_value.read.return_value = b"not-json"
             with self.assertRaises(AssistantProviderError) as captured:
                 invoke_assistant_completion(
                     config=config,
@@ -11224,8 +11279,11 @@ class SecurityRemediationRegressionTests(APITestCase):
         )
         for raw_response in invalid_responses:
             with self.subTest(raw_response=raw_response):
-                with patch("wiki.assistant.urllib.request.urlopen") as urlopen:
-                    urlopen.return_value.__enter__.return_value.read.return_value = (
+                with (
+                    patch("wiki.assistant.validate_outbound_ai_base_url", return_value="https://provider.invalid"),
+                    patch("wiki.assistant.build_no_redirect_opener") as opener_factory,
+                ):
+                    opener_factory.return_value.open.return_value.__enter__.return_value.read.return_value = (
                         raw_response
                     )
                     with self.assertRaises(AssistantProviderError) as captured:
@@ -11250,8 +11308,11 @@ class SecurityRemediationRegressionTests(APITestCase):
             b'{"choices":[{"message":{"content":"answer"}}],'
             b'"usage":{"prompt_tokens":3,"completion_tokens":2,"total_tokens":5}}'
         )
-        with patch("wiki.assistant.urllib.request.urlopen") as urlopen:
-            urlopen.return_value.__enter__.return_value.read.return_value = raw_response
+        with (
+            patch("wiki.assistant.validate_outbound_ai_base_url", return_value="https://provider.invalid"),
+            patch("wiki.assistant.build_no_redirect_opener") as opener_factory,
+        ):
+            opener_factory.return_value.open.return_value.__enter__.return_value.read.return_value = raw_response
             result = invoke_assistant_completion(
                 config=config,
                 message="hello",
@@ -11276,10 +11337,11 @@ class SecurityRemediationRegressionTests(APITestCase):
         )
         for reason in pre_dispatch_reasons:
             with self.subTest(reason=reason):
-                with patch(
-                    "wiki.assistant.urllib.request.urlopen",
-                    side_effect=urllib.error.URLError(reason),
+                with (
+                    patch("wiki.assistant.validate_outbound_ai_base_url", return_value="https://provider.invalid"),
+                    patch("wiki.assistant.build_no_redirect_opener") as opener_factory,
                 ):
+                    opener_factory.return_value.open.side_effect = urllib.error.URLError(reason)
                     with self.assertRaises(AssistantProviderError) as captured:
                         invoke_assistant_completion(
                             config=config,
@@ -11299,10 +11361,11 @@ class SecurityRemediationRegressionTests(APITestCase):
         config.set_api_key("test-key")
         config.save(update_fields=["api_key_encrypted", "updated_at"])
         ssl_eof = urllib.error.URLError(ssl.SSLEOFError("unexpected EOF"))
-        with patch(
-            "wiki.assistant.urllib.request.urlopen",
-            side_effect=ssl_eof,
+        with (
+            patch("wiki.assistant.validate_outbound_ai_base_url", return_value="https://provider.invalid"),
+            patch("wiki.assistant.build_no_redirect_opener") as opener_factory,
         ):
+            opener_factory.return_value.open.side_effect = ssl_eof
             with self.assertRaises(AssistantProviderError) as captured:
                 invoke_assistant_completion(
                     config=config,
@@ -11327,8 +11390,11 @@ class SecurityRemediationRegressionTests(APITestCase):
         )
         for read_failure in read_failures:
             with self.subTest(read_failure=read_failure):
-                with patch("wiki.assistant.urllib.request.urlopen") as urlopen:
-                    urlopen.return_value.__enter__.return_value.read.side_effect = (
+                with (
+                    patch("wiki.assistant.validate_outbound_ai_base_url", return_value="https://provider.invalid"),
+                    patch("wiki.assistant.build_no_redirect_opener") as opener_factory,
+                ):
+                    opener_factory.return_value.open.return_value.__enter__.return_value.read.side_effect = (
                         read_failure
                     )
                     with self.assertRaises(AssistantProviderError) as captured:
@@ -11349,8 +11415,11 @@ class SecurityRemediationRegressionTests(APITestCase):
         )
         config.set_api_key("test-key")
         config.save(update_fields=["api_key_encrypted", "updated_at"])
-        with patch("wiki.assistant.urllib.request.urlopen") as urlopen:
-            urlopen.return_value.__enter__.return_value.read.return_value = b"\xff"
+        with (
+            patch("wiki.assistant.validate_outbound_ai_base_url", return_value="https://provider.invalid"),
+            patch("wiki.assistant.build_no_redirect_opener") as opener_factory,
+        ):
+            opener_factory.return_value.open.return_value.__enter__.return_value.read.return_value = b"\xff"
             with self.assertRaises(AssistantProviderError) as captured:
                 invoke_assistant_completion(
                     config=config,
@@ -11394,10 +11463,11 @@ class SecurityRemediationRegressionTests(APITestCase):
                     {},
                     io.BytesIO(error_body),
                 )
-                with patch(
-                    "wiki.assistant.urllib.request.urlopen",
-                    side_effect=http_error,
+                with (
+                    patch("wiki.assistant.validate_outbound_ai_base_url", return_value="https://provider.invalid"),
+                    patch("wiki.assistant.build_no_redirect_opener") as opener_factory,
                 ):
+                    opener_factory.return_value.open.side_effect = http_error
                     with self.assertRaises(AssistantProviderError) as captured:
                         invoke_assistant_completion(
                             config=config,
@@ -11434,10 +11504,11 @@ class SecurityRemediationRegressionTests(APITestCase):
                     {},
                     error_body,
                 )
-                with patch(
-                    "wiki.assistant.urllib.request.urlopen",
-                    side_effect=http_error,
+                with (
+                    patch("wiki.assistant.validate_outbound_ai_base_url", return_value="https://provider.invalid"),
+                    patch("wiki.assistant.build_no_redirect_opener") as opener_factory,
                 ):
+                    opener_factory.return_value.open.side_effect = http_error
                     with self.assertRaises(AssistantProviderError) as captured:
                         invoke_assistant_completion(
                             config=config,

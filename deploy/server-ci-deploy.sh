@@ -7,7 +7,8 @@ PROJECT_DIR="/srv/algowiki"
 COMPOSE_FILE="${PROJECT_DIR}/docker-compose.server.yml"
 BACKUP_COMMAND="/usr/local/sbin/algowiki-db-backup"
 STATE_ROOT="/var/lib/algowiki/deployments"
-LOCK_FILE="/run/lock/algowiki-ci-deploy.lock"
+LOCK_DIR="/run/algowiki"
+LOCK_FILE="${LOCK_DIR}/ci-deploy.lock"
 PINNED_REDIS_IMAGE="ghcr.io/nullresot/algowiki-redis@sha256:ff02b58f971e7d7d156a1267e283fcbbeee91773b6aa36c49dac28ecfe28eadf"
 
 environment=""
@@ -104,6 +105,11 @@ for required_command in docker curl flock; do
   fi
 done
 
+install -d -o root -g root -m 0700 "$LOCK_DIR"
+if [[ -L "$LOCK_FILE" ]]; then
+  echo "Refusing symlink lock file: $LOCK_FILE" >&2
+  exit 1
+fi
 exec 9>"$LOCK_FILE"
 if ! flock -w 900 9; then
   echo "Timed out waiting for another AlgoWiki deployment to finish." >&2
@@ -319,6 +325,34 @@ persist_runtime_state() {
   promotion_record_created=0
 }
 
+ensure_runtime_permissions() {
+  local default_log_dir="${PROJECT_DIR}/storage/logs"
+  if [[ "$environment" == "test" ]]; then
+    default_log_dir="${PROJECT_DIR}/storage/logs/test"
+  fi
+  local app_log_dir
+  app_log_dir="$(read_env_value APP_LOG_DIR)"
+  app_log_dir="${app_log_dir:-$default_log_dir}"
+
+  install -d -o 10001 -g adm -m 0750 "$app_log_dir"
+  find "$app_log_dir" -maxdepth 1 -type f \( -name 'algowiki.log*' -o -name 'security.log*' \) -exec chown 10001:adm {} +
+
+  local volume_suffix volume_name mountpoint
+  for volume_suffix in media_data storage_data; do
+    volume_name="${project_name}_${volume_suffix}"
+    if ! docker volume inspect "$volume_name" >/dev/null 2>&1; then
+      continue
+    fi
+    mountpoint="$(docker volume inspect --format '{{ .Mountpoint }}' "$volume_name" 2>/dev/null || true)"
+    if [[ -n "$mountpoint" && -d "$mountpoint" && "$mountpoint" == */_data ]]; then
+      find "$mountpoint" \( ! -uid 10001 -o ! -gid 10001 \) -exec chown 10001:10001 {} +
+    else
+      docker run --rm --user 0:0 -v "${volume_name}:/target" "$image" \
+        chown -R 10001:10001 /target
+    fi
+  done
+}
+
 echo "Pulling immutable application image: $image"
 docker pull "$image"
 actual_revision="$(docker image inspect --format '{{ index .Config.Labels "org.opencontainers.image.revision" }}' "$image")"
@@ -342,6 +376,7 @@ if [[ "$environment" == "production" ]]; then
     --retention-days 7
 fi
 
+ensure_runtime_permissions
 "${compose[@]}" run --rm --no-deps web python manage.py check --deploy
 switched=1
 "${compose[@]}" stop --timeout 130 web moderation-worker

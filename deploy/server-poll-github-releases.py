@@ -18,6 +18,7 @@ API_ROOT = "https://api.github.com"
 REPOSITORY = "NullResot/AlgoWiki"
 WORKFLOW_PATH = ".github/workflows/ci-delivery.yml"
 IMAGE_REPOSITORY = "ghcr.io/nullresot/algowiki-web"
+PRODUCTION_ENVIRONMENT_URL = "https://www.algowiki.cn"
 STATE_ROOT = Path("/var/lib/algowiki/deployments")
 LOCK_FILE = Path("/run/algowiki-release-poller/poller.lock")
 SHA_RE = re.compile(r"^[0-9a-f]{40}$")
@@ -92,7 +93,7 @@ def release_runs(workflow: str) -> list[dict]:
 
 
 def authorized_test_image(source_revision: str, run_id: int, not_before: str) -> str:
-    if not isinstance(run_id, int) or run_id <= 0:
+    if not isinstance(run_id, int) or isinstance(run_id, bool) or run_id <= 0:
         raise RuntimeError("Successful test run has an invalid run ID")
     expected_log_url = re.compile(
         rf"^https://github\.com/{re.escape(REPOSITORY)}/actions/runs/{run_id}/job/[0-9]+$"
@@ -168,7 +169,15 @@ def pull_authorized_test_image(image: str) -> None:
         raise RuntimeError(f"Pulled image does not expose the authorized digest: {image}")
 
 
-def approved_production_deployment(deployment_revision: str, not_before: str) -> bool:
+def approved_production_deployment(
+    deployment_revision: str, run_id: int, not_before: str
+) -> bool:
+    if not isinstance(run_id, int) or isinstance(run_id, bool) or run_id <= 0:
+        raise RuntimeError("Successful production run has an invalid run ID")
+    expected_log_url = re.compile(
+        rf"^https://github\.com/{re.escape(REPOSITORY)}/actions/runs/{run_id}/job/[0-9]+$"
+    )
+    expected_env = urllib.parse.urlparse(PRODUCTION_ENVIRONMENT_URL)
     deployments = api_get(
         f"/repos/{REPOSITORY}/deployments",
         {"sha": deployment_revision, "environment": "production", "per_page": "10"},
@@ -183,8 +192,25 @@ def approved_production_deployment(deployment_revision: str, not_before: str) ->
         ):
             continue
         statuses = api_get(f"/repos/{REPOSITORY}/deployments/{deployment['id']}/statuses")
-        if statuses and statuses[0].get("state") == "success":
-            return True
+        if not statuses:
+            continue
+        latest_status = statuses[0]
+        if (
+            latest_status.get("state") != "success"
+            or not expected_log_url.fullmatch(latest_status.get("log_url", ""))
+        ):
+            continue
+        parsed_env = urllib.parse.urlparse(latest_status.get("environment_url", ""))
+        if (
+            parsed_env.scheme != expected_env.scheme
+            or parsed_env.netloc != expected_env.netloc
+            or parsed_env.path not in ("", "/")
+            or parsed_env.params
+            or parsed_env.query
+            or parsed_env.fragment
+        ):
+            continue
+        return True
     return False
 
 
@@ -234,6 +260,7 @@ def deploy_test(run: dict, not_before: str) -> None:
 
 def deploy_production(run: dict, not_before: str) -> None:
     deployment_revision = run.get("head_sha", "")
+    run_id = run.get("id")
     if not SHA_RE.fullmatch(deployment_revision):
         raise RuntimeError("Successful production run has an invalid revision")
     if read_state("production").get("deployment_revision") == deployment_revision:
@@ -241,7 +268,7 @@ def deploy_production(run: dict, not_before: str) -> None:
     if current_branch_sha("main") != deployment_revision:
         print("Latest successful main run is not the current main branch head; skipping")
         return
-    if not approved_production_deployment(deployment_revision, not_before):
+    if not approved_production_deployment(deployment_revision, run_id, not_before):
         print("Current main revision has no successful GitHub production approval; skipping")
         return
     source_revision = production_source_revision(deployment_revision)

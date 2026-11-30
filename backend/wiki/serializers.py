@@ -2,7 +2,7 @@ import json
 import re
 import secrets
 from pathlib import Path, PurePosixPath
-from urllib.parse import urlparse
+from urllib.parse import unquote, urlparse
 from uuid import uuid4
 
 from django.conf import settings
@@ -11,7 +11,9 @@ from django.contrib.auth.hashers import make_password
 from django.contrib.auth.password_validation import validate_password
 from django.core.files.storage import FileSystemStorage
 from django.core.exceptions import ValidationError as DjangoValidationError
+from django.core.validators import URLValidator
 from django.db import transaction
+from django.db.models import Q
 from django.utils import timezone
 from django.utils.crypto import salted_hmac
 from django.utils.text import slugify
@@ -118,13 +120,16 @@ from .phone_verification_providers import (
 )
 from .permissions import can_moderate_category
 from .security import (
+    OutboundAIRequestError,
     check_login_locked,
     clear_login_failures,
     get_client_ip,
+    get_url_origin,
     is_password_reused,
     record_password_history,
     record_security_event,
     register_login_failure,
+    validate_outbound_ai_base_url,
 )
 from .user_identity import DELETED_USER_DISPLAY_NAME, is_deleted_user_placeholder
 
@@ -350,38 +355,91 @@ AVATAR_UPLOAD_MAX_BYTES = 2 * 1024 * 1024
 AVATAR_OUTPUT_SIZE = 256
 AVATAR_MAX_OUTPUT_BYTES = 96 * 1024
 DEFAULT_AVATAR_URL = "/wiki-assets/default-avatar.svg"
+BUILTIN_AVATAR_EXTENSIONS = {".svg", ".png", ".jpg", ".jpeg", ".webp"}
+_HTTP_URL_VALIDATOR = URLValidator(schemes=["http", "https"])
 
 
-def _avatar_media_name_from_url(value: str) -> str:
-    text = str(value or "").strip()
-    if not text:
-        return ""
-    parsed = urlparse(text)
-    path = parsed.path if parsed.scheme or parsed.netloc else text
-    media_url = (settings.MEDIA_URL or "/media/").strip()
+def _normalized_media_url_prefix() -> str:
+    media_url = (settings.MEDIA_URL or "/media/").strip().replace("\\", "/")
     if not media_url.startswith("/"):
         media_url = f"/{media_url}"
     if not media_url.endswith("/"):
         media_url = f"{media_url}/"
+    return media_url
+
+
+def _is_safe_builtin_avatar_url(value: str) -> bool:
+    text = str(value or "").strip()
+    if not text or "\\" in text or "\x00" in text:
+        return False
+    parsed = urlparse(text)
+    if parsed.scheme or parsed.netloc or parsed.query or parsed.fragment:
+        return False
+    decoded_path = unquote(parsed.path).replace("\\", "/")
+    if "\x00" in decoded_path or not decoded_path.startswith("/wiki-assets/"):
+        return False
+    relative = decoded_path.lstrip("/")
+    posix_path = PurePosixPath(relative)
+    parts = posix_path.parts
+    if (
+        posix_path.is_absolute()
+        or len(parts) < 2
+        or parts[0] != "wiki-assets"
+        or any(part in {"", ".", ".."} or ":" in part for part in parts)
+    ):
+        return False
+    return posix_path.suffix.lower() in BUILTIN_AVATAR_EXTENSIONS
+
+
+def _avatar_media_name_from_url(value: str, *, owner_id) -> str:
+    owner_segment = str(owner_id if owner_id is not None else "").strip()
+    if not owner_segment or not owner_segment.isdigit():
+        return ""
+    text = str(value or "").strip().replace("\\", "/")
+    if not text or "\x00" in text:
+        return ""
+    parsed = urlparse(text)
+    raw_path = parsed.path if parsed.scheme or parsed.netloc else text
+    path = unquote(raw_path).replace("\\", "/")
+    if "\x00" in path:
+        return ""
+    media_url = _normalized_media_url_prefix()
     if not path.startswith(media_url):
         return ""
     relative = path[len(media_url) :].lstrip("/")
-    if not relative.startswith("avatars/"):
+    if not relative:
         return ""
     relative_path = PurePosixPath(relative)
-    if relative_path.is_absolute() or ".." in relative_path.parts:
+    parts = relative_path.parts
+    if (
+        relative_path.is_absolute()
+        or len(parts) < 3
+        or parts[0] != "avatars"
+        or parts[1] != owner_segment
+        or any(part in {"", ".", ".."} or ":" in part for part in parts)
+    ):
         return ""
-    return str(relative_path)
+    return relative_path.as_posix()
 
 
-def _delete_local_avatar(value: str) -> None:
-    relative = _avatar_media_name_from_url(value)
+def _delete_local_avatar(value: str, *, owner_id) -> None:
+    relative = _avatar_media_name_from_url(value, owner_id=owner_id)
     if not relative:
         return
+    media_url = _normalized_media_url_prefix()
+    canonical_url = f"{media_url}{relative}"
+    candidates = {str(value or "").strip(), canonical_url}
+    candidates.discard("")
+    if User.objects.filter(
+        Q(avatar_url__in=candidates) | Q(avatar_url__endswith=canonical_url)
+    ).exists():
+        return
     media_root = Path(settings.MEDIA_ROOT).resolve()
+    owner_root = (media_root / "avatars" / str(owner_id)).resolve()
     target = (media_root / relative).resolve()
     try:
-        target.relative_to(media_root)
+        owner_root.relative_to(media_root)
+        target.relative_to(owner_root)
     except ValueError:
         return
     if target.exists() and target.is_file():
@@ -431,7 +489,7 @@ def save_user_avatar_image(instance, uploaded_file, *, request=None):
     if moderation.decision == "reject" or (
         moderation.decision != "approve" and not actor_is_manager
     ):
-        _delete_local_avatar(public_url)
+        _delete_local_avatar(public_url, owner_id=instance.pk)
         message = moderation.summary or "头像图片未通过审核。"
         raise serializers.ValidationError({"avatar_image": [message]})
 
@@ -444,7 +502,7 @@ class UserProfileUpdateSerializer(serializers.ModelSerializer):
         required=False, allow_blank=True, max_length=120
     )
     bio = serializers.CharField(required=False, allow_blank=True)
-    avatar_url = serializers.URLField(required=False, allow_blank=True)
+    avatar_url = serializers.CharField(required=False, allow_blank=True, max_length=200)
     avatar_image = serializers.FileField(required=False, write_only=True)
 
     class Meta:
@@ -457,6 +515,57 @@ class UserProfileUpdateSerializer(serializers.ModelSerializer):
             "avatar_url",
             "avatar_image",
         ]
+
+    def _actor_is_manager(self) -> bool:
+        request = self.context.get("request")
+        actor = getattr(request, "user", None)
+        return bool(
+            actor
+            and actor.is_authenticated
+            and actor.is_active
+            and not actor.is_banned
+            and actor.role in {User.Role.ADMIN, User.Role.SUPERADMIN}
+        )
+
+    def validate_avatar_url(self, value):
+        text = str(value or "").strip()
+        if not text:
+            return ""
+        if "\\" in text or any(ch.isspace() or ord(ch) < 32 or ord(ch) == 127 for ch in text):
+            raise serializers.ValidationError("头像地址格式无效。")
+
+        if self.instance is not None and text == str(self.instance.avatar_url or "").strip():
+            return text
+
+        if _is_safe_builtin_avatar_url(text):
+            return text
+
+        parsed = urlparse(text)
+        if (
+            self.instance is not None
+            and not parsed.scheme
+            and not parsed.netloc
+            and not parsed.query
+            and not parsed.fragment
+            and _avatar_media_name_from_url(text, owner_id=self.instance.pk)
+        ):
+            return text
+
+        if self._actor_is_manager():
+            try:
+                _HTTP_URL_VALIDATOR(text)
+            except DjangoValidationError as exc:
+                raise serializers.ValidationError("请输入有效的头像地址。") from exc
+            media_url = _normalized_media_url_prefix()
+            decoded_path = unquote(parsed.path).replace("\\", "/")
+            if decoded_path.startswith(f"{media_url}avatars/") and (
+                self.instance is None
+                or not _avatar_media_name_from_url(text, owner_id=self.instance.pk)
+            ):
+                raise serializers.ValidationError("不能引用其他用户的本地头像路径。")
+            return text
+
+        raise serializers.ValidationError("仅允许使用站内默认头像或通过头像上传通道更新头像。")
 
     def validate_username(self, value):
         username = str(value or "").strip()
@@ -499,7 +608,7 @@ class UserProfileUpdateSerializer(serializers.ModelSerializer):
             validated_data["avatar_url"] = self._save_avatar_image(instance, uploaded_avatar)
         instance = super().update(instance, validated_data)
         if uploaded_avatar is not None and old_avatar_url != instance.avatar_url:
-            _delete_local_avatar(old_avatar_url)
+            _delete_local_avatar(old_avatar_url, owner_id=instance.pk)
         return instance
 
 
@@ -1127,7 +1236,10 @@ class PasswordResetCodeSerializer(serializers.Serializer):
             )
 
         user = User.objects.filter(
-            email__iexact=email, is_active=True, is_banned=False
+            email__iexact=email,
+            email_verified_at__isnull=False,
+            is_active=True,
+            is_banned=False,
         ).first()
         ticket, code = create_email_verification_ticket(
             purpose=EmailVerificationTicket.Purpose.RESET_PASSWORD,
@@ -1163,7 +1275,12 @@ class PasswordResetSerializer(serializers.Serializer):
         validate_email_code(ticket, attrs.get("code", ""))
 
         user = ticket.user
-        if user is None or not user.is_active or user.is_banned:
+        if (
+            user is None
+            or not user.is_active
+            or user.is_banned
+            or user.email_verified_at is None
+        ):
             raise serializers.ValidationError(
                 {"code": ["Verification code is invalid."]}
             )
@@ -1803,6 +1920,14 @@ class ArticleCommentSerializer(serializers.ModelSerializer):
         ]
 
     def validate(self, attrs):
+        if (
+            self.instance is not None
+            and "article" in attrs
+            and attrs["article"].id != self.instance.article_id
+        ):
+            raise serializers.ValidationError(
+                {"article": "Cannot move a comment to a different article."}
+            )
         article = attrs.get("article") or getattr(self.instance, "article", None)
         parent = attrs.get("parent")
         if parent:
@@ -3616,10 +3741,10 @@ class AIModerationConfigSerializer(serializers.ModelSerializer):
         return value[:80]
 
     def validate_base_url(self, value):
-        value = (value or "").strip()
-        if not value:
-            raise serializers.ValidationError("Base URL is required.")
-        return value.rstrip("/")
+        try:
+            return validate_outbound_ai_base_url(value)
+        except OutboundAIRequestError as exc:
+            raise serializers.ValidationError(exc.public_detail) from exc
 
     def validate_model_name(self, value):
         value = (value or "").strip()
@@ -3674,6 +3799,19 @@ class AIModerationConfigSerializer(serializers.ModelSerializer):
         if not self._is_superadmin():
             for field_name in self.SUPERADMIN_ONLY_FIELDS:
                 attrs.pop(field_name, None)
+        if self.instance is not None and "base_url" in attrs:
+            if (
+                get_url_origin(attrs["base_url"]) != get_url_origin(self.instance.base_url)
+                and self.instance.has_api_key
+                and not str(attrs.get("api_key_input") or "").strip()
+            ):
+                raise serializers.ValidationError(
+                    {
+                        "api_key_input": [
+                            "Changing base_url origin requires re-entering the API key."
+                        ]
+                    }
+                )
         return attrs
 
     def create(self, validated_data):
@@ -4153,6 +4291,9 @@ class MomentSerializer(serializers.ModelSerializer):
             "reviewed_by",
             "reviewed_at",
             "review_note",
+            "allow_hot",
+            "is_featured",
+            "comments_locked",
             "hidden_reason",
             "like_count",
             "favorite_count",
@@ -4200,7 +4341,14 @@ class MomentSerializer(serializers.ModelSerializer):
 
     def get_can_edit(self, obj):
         user = self._request_user()
-        return bool(user and user.is_authenticated and (obj.author_id == user.id or self._is_manager(user)))
+        if not (user and user.is_authenticated):
+            return False
+        if self._is_manager(user):
+            return True
+        return obj.author_id == user.id and obj.status not in {
+            Moment.Status.HIDDEN,
+            Moment.Status.DELETED,
+        }
 
     def get_images(self, obj):
         request = self.context.get("request")
@@ -4483,10 +4631,10 @@ class AssistantProviderConfigSerializer(serializers.ModelSerializer):
         return value[:80]
 
     def validate_base_url(self, value):
-        value = (value or "").strip()
-        if not value:
-            raise serializers.ValidationError("Base URL is required.")
-        return value.rstrip("/")
+        try:
+            return validate_outbound_ai_base_url(value)
+        except OutboundAIRequestError as exc:
+            raise serializers.ValidationError(exc.public_detail) from exc
 
     def validate_model_name(self, value):
         value = (value or "").strip()
@@ -4518,6 +4666,19 @@ class AssistantProviderConfigSerializer(serializers.ModelSerializer):
 
     def validate(self, attrs):
         attrs = super().validate(attrs)
+        if self.instance is not None and "base_url" in attrs:
+            if (
+                get_url_origin(attrs["base_url"]) != get_url_origin(self.instance.base_url)
+                and self.instance.has_api_key
+                and not str(attrs.get("api_key_input") or "").strip()
+            ):
+                raise serializers.ValidationError(
+                    {
+                        "api_key_input": [
+                            "Changing base_url origin requires re-entering the API key."
+                        ]
+                    }
+                )
         request_limit = attrs.get(
             "daily_request_limit",
             getattr(self.instance, "daily_request_limit", 100),

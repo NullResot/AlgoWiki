@@ -237,6 +237,7 @@ if REDIS_URL:
             "LOCATION": REDIS_URL,
             "OPTIONS": {
                 "CLIENT_CLASS": "django_redis.client.DefaultClient",
+                "SERIALIZER": "django_redis.serializers.json.JSONSerializer",
             },
         }
     }
@@ -560,6 +561,7 @@ REST_FRAMEWORK = {
         "content_create": os.getenv("THROTTLE_CONTENT_CREATE", "3/min"),
         "content_update": os.getenv("THROTTLE_CONTENT_UPDATE", "3/min"),
         "content_delete": os.getenv("THROTTLE_CONTENT_DELETE", "3/min"),
+        "real_name_callback": os.getenv("THROTTLE_REAL_NAME_CALLBACK", "30/min"),
     },
     "DEFAULT_PAGINATION_CLASS": "rest_framework.pagination.PageNumberPagination",
     "PAGE_SIZE": 20,

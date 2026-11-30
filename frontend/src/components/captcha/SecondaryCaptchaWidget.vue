@@ -51,13 +51,16 @@ async function startVerification() {
   verifying.value = true;
   try {
     if (!hasRealGeeTestConfig.value) {
-      const payload = {
-        provider: provider.value || "custom",
-        payload: { dev_bypass: true, generated_at: Date.now() },
-      };
-      verified.value = true;
-      emit("verified", payload);
-      return;
+      if (import.meta.env.DEV) {
+        const payload = {
+          provider: provider.value || "custom",
+          payload: { dev_bypass: true, generated_at: Date.now() },
+        };
+        verified.value = true;
+        emit("verified", payload);
+        return;
+      }
+      throw new Error("当前二次验证码暂未配置完成，请联系管理员处理。");
     }
     const initGeetest4 = await loadGeeTestScript();
     if (!initGeetest4) throw new Error("二次验证码不可用");
@@ -102,10 +105,17 @@ async function startVerification() {
   border: 0;
   border-radius: 12px;
   padding: 0 16px;
-  color: #ffffff;
-  background: #111827;
+  color: var(--accent-contrast);
+  background: var(--accent-gradient);
   font-weight: 700;
   cursor: pointer;
+  transition:
+    transform var(--dur-press, 90ms) var(--ease-out, ease),
+    opacity var(--dur-fast, 150ms) var(--ease-standard, ease);
+}
+
+.secondary-btn:active:not(:disabled) {
+  transform: scale(0.975);
 }
 
 .secondary-btn:disabled {
@@ -115,7 +125,7 @@ async function startVerification() {
 
 .secondary-note {
   margin: 0;
-  color: #64748b;
+  color: var(--text-quiet);
   font-size: 12px;
   line-height: 1.5;
 }

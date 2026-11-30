@@ -3,7 +3,6 @@ name: CI and Delivery
 on:
   pull_request:
     branches:
-      - develop
       - test
       - main
   push:
@@ -14,6 +13,10 @@ on:
 
 permissions:
   contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
   PYTHON_VERSION: "3.12"
@@ -34,15 +37,9 @@ jobs:
         run: |
           set -euo pipefail
           case "${BASE_BRANCH}" in
-            develop)
-              if [[ "${HEAD_BRANCH}" == "main" || "${HEAD_BRANCH}" == "test" ]]; then
-                echo "Pull requests to develop must come from a feature or fix branch." >&2
-                exit 1
-              fi
-              ;;
             test)
-              if [[ "${HEAD_BRANCH}" != "develop" || "${HEAD_REPOSITORY}" != "${GITHUB_REPOSITORY}" ]]; then
-                echo "Only develop may be promoted to test." >&2
+              if [[ "${HEAD_BRANCH}" == "main" ]]; then
+                echo "Pull requests to test must come from a feature, fix, or maintenance branch, not main." >&2
                 exit 1
               fi
               ;;
@@ -60,6 +57,7 @@ jobs:
 
   backend-tests:
     name: Backend tests
+    if: github.event_name != 'push' || github.ref != 'refs/heads/main'
     runs-on: ubuntu-latest
     services:
       mysql:
@@ -70,17 +68,18 @@ jobs:
         ports:
           - 3306:3306
         options: >-
+          --tmpfs /var/lib/mysql:rw,size=1g
           --health-cmd="mysqladmin ping -h 127.0.0.1 -uroot -pci-root-password --silent"
-          --health-interval=10s
+          --health-interval=5s
           --health-timeout=5s
-          --health-retries=12
+          --health-retries=20
       redis:
         image: redis:7.4-alpine
         ports:
           - 6379:6379
         options: >-
           --health-cmd="redis-cli ping"
-          --health-interval=10s
+          --health-interval=5s
           --health-timeout=3s
           --health-retries=10
     env:
@@ -105,6 +104,8 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
 
       - name: Set up Python
         uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
@@ -124,10 +125,11 @@ jobs:
       - name: Run backend test suite
         env:
           SECURE_SSL_REDIRECT: "0"
-        run: python backend/manage.py test wiki
+        run: python backend/manage.py test wiki --settings=config.test_settings
 
   frontend-tests:
     name: Frontend tests
+    if: github.event_name != 'push' || github.ref != 'refs/heads/main'
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -135,6 +137,8 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
 
       - name: Set up Node.js
         uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
@@ -148,18 +152,23 @@ jobs:
 
       - name: Run frontend test suites
         run: |
+          npm run test:security
           npm run test:pulse
           npm run test:pulse-discussions
+          node --test tests/deployment-readiness.test.mjs
 
       - name: Build frontend
         run: npm run build
 
   container-config:
     name: Container configuration
+    if: github.event_name != 'push' || github.ref != 'refs/heads/main'
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
 
       - name: Validate production and test Compose models
         shell: bash
@@ -179,6 +188,8 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
 
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3
@@ -193,8 +204,8 @@ jobs:
           labels: |
             org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
             org.opencontainers.image.revision=${{ github.sha }}
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
+          cache-from: type=gha,scope=pr
+          cache-to: type=gha,mode=max,scope=pr
 
   publish-test-image:
     name: Publish immutable test image
@@ -213,6 +224,8 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
 
       - name: Resolve lowercase GHCR image name
         id: image
@@ -275,8 +288,8 @@ jobs:
             org.opencontainers.image.title=AlgoWiki
             org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
             org.opencontainers.image.revision=${{ github.sha }}
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
+          cache-from: type=gha,scope=test
+          cache-to: type=gha,mode=max,scope=test
 
   authorize-test-release:
     name: Authorize test release
@@ -302,13 +315,10 @@ jobs:
   verify-production-promotion:
     name: Verify production promotion
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    needs:
-      - backend-tests
-      - frontend-tests
-      - container-config
     permissions:
       contents: read
       pull-requests: read
+      deployments: read
     runs-on: ubuntu-latest
     outputs:
       source_revision: ${{ steps.source.outputs.revision }}
@@ -317,6 +327,7 @@ jobs:
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           fetch-depth: 0
+          persist-credentials: false
 
       - name: Resolve and verify the merged test Pull Request
         id: source
@@ -344,11 +355,46 @@ jobs:
             echo "main must be created by merging a same-repository test -> main Pull Request." >&2
             exit 1
           fi
-          git fetch --no-tags origin "${source_revision}"
+          auth_header="AUTHORIZATION: basic $(printf 'x-access-token:%s' "${GH_TOKEN}" | base64 | tr -d '\n')"
+          GIT_CONFIG_COUNT=1 \
+            GIT_CONFIG_KEY_0="http.${GITHUB_SERVER_URL}/.extraheader" \
+            GIT_CONFIG_VALUE_0="${auth_header}" \
+            git fetch --no-tags origin "${source_revision}"
+          unset auth_header
           if ! git diff --quiet "${source_revision}" "${GITHUB_SHA}"; then
             echo "The main merge tree differs from the tested source tree." >&2
             exit 1
           fi
+          test_deployments="$(gh api \
+            -H 'Accept: application/vnd.github+json' \
+            "repos/${GITHUB_REPOSITORY}/deployments?sha=${source_revision}&environment=test&per_page=10")"
+          authorized_digest=""
+          while IFS= read -r deployment_id; do
+            [[ -n "${deployment_id}" ]] || continue
+            statuses="$(gh api \
+              -H 'Accept: application/vnd.github+json' \
+              "repos/${GITHUB_REPOSITORY}/deployments/${deployment_id}/statuses?per_page=10")"
+            env_url="$(jq -r 'if length > 0 and .[0].state == "success" then (.[0].environment_url // "") else "" end' <<<"${statuses}")"
+            if [[ "${env_url}" =~ ^https://test\.algowiki\.cn/releases/([0-9a-f]{40})\?image_digest=(sha256:[0-9a-f]{64})$ ]] \
+              && [[ "${BASH_REMATCH[1]}" == "${source_revision}" ]]; then
+              authorized_digest="${BASH_REMATCH[2]}"
+              break
+            fi
+          done < <(jq -r --arg sha "${source_revision}" '
+            .[]
+            | select(
+                .sha == $sha
+                and .ref == "test"
+                and .environment == "test"
+                and (.performed_via_github_app.slug // "") == "github-actions"
+              )
+            | .id
+          ' <<<"${test_deployments}")
+          if [[ -z "${authorized_digest}" ]]; then
+            echo "Tested source revision ${source_revision} has no successful test deployment authorization." >&2
+            exit 1
+          fi
+          echo "Verified successful test deployment authorization for ${source_revision} (${authorized_digest})."
           echo "revision=${source_revision}" >> "${GITHUB_OUTPUT}"
 
   authorize-production-release:

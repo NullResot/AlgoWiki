@@ -23,6 +23,26 @@ if (-not $ServerHost) {
     throw "ServerHost is required. Pass -ServerHost <SERVER_IP_OR_DOMAIN> or set ALGOWIKI_SERVER_HOST."
 }
 
+function ConvertTo-PosixSingleQuoted {
+    param([Parameter(Mandatory = $true)][string]$Value)
+
+    if ($Value -match '[\r\n\0"]') {
+        throw "Remote shell argument must not contain control characters or double quotes."
+    }
+
+    return "'" + $Value.Replace("'", "'\''") + "'"
+}
+
+if ($ServerHost.StartsWith("-") -or $ServerHost -match "\s") {
+    throw "ServerHost must not start with '-' or contain whitespace."
+}
+if ($ServerUser.StartsWith("-") -or $ServerUser -match "\s") {
+    throw "ServerUser must not start with '-' or contain whitespace."
+}
+if ($ImageName -notmatch "^[A-Za-z0-9._/-]+$") {
+    throw "ImageName contains unsupported characters."
+}
+
 $projectRoot = Split-Path -Parent $PSScriptRoot
 $buildScript = Join-Path $projectRoot "scripts\build_server_image.ps1"
 $archiveUpdateScript = Join-Path $projectRoot "deploy\server-update-from-archive.sh"
@@ -101,11 +121,17 @@ if (-not $KeepRemoteArchive) {
     $cleanupFlag = " --cleanup-archive"
 }
 
+$quotedProjectDir = ConvertTo-PosixSingleQuoted -Value $ServerProjectDir
+$quotedEnvFile = ConvertTo-PosixSingleQuoted -Value $EnvFile
+$quotedRemoteArchive = ConvertTo-PosixSingleQuoted -Value $remoteArchivePath
+$quotedImageRef = ConvertTo-PosixSingleQuoted -Value $imageRef
+$quotedRelease = ConvertTo-PosixSingleQuoted -Value $Release
+
 $remoteCommand = @(
     "set -euo pipefail",
-    ("cd {0}" -f $ServerProjectDir),
+    ("cd -- {0}" -f $quotedProjectDir),
     "chmod +x deploy/server-compose-up.sh deploy/server-update-from-archive.sh",
-    ("./deploy/server-update-from-archive.sh --env-file {0} --archive {1} --image {2} --release {3}{4}" -f $EnvFile, $remoteArchivePath, $imageRef, $Release, $cleanupFlag)
+    ("./deploy/server-update-from-archive.sh --env-file {0} --archive {1} --image {2} --release {3}{4}" -f $quotedEnvFile, $quotedRemoteArchive, $quotedImageRef, $quotedRelease, $cleanupFlag)
 ) -join "; "
 
 $sshArgs = @("-p", $ServerPort.ToString())
@@ -114,7 +140,7 @@ if ($SshKeyPath) {
 }
 
 Write-Host ("[4/4] Updating server containers")
-& ssh @sshArgs ("{0}@{1}" -f $ServerUser, $ServerHost) $remoteCommand
+& ssh @sshArgs -- ("{0}@{1}" -f $ServerUser, $ServerHost) $remoteCommand
 if ($LASTEXITCODE -ne 0) {
     throw ("remote update failed with exit code {0}" -f $LASTEXITCODE)
 }

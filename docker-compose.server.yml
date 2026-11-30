@@ -4,6 +4,27 @@ services:
     image: ${MYSQL_IMAGE:-mysql:8.4}
     command: ${MYSQL_SERVER_ARGS:---character-set-server=utf8mb4 --collation-server=utf8mb4_unicode_ci}
     restart: unless-stopped
+    init: true
+    mem_limit: ${DB_MEMORY_LIMIT:-512m}
+    cpus: ${DB_CPU_LIMIT:-0.50}
+    pids_limit: ${DB_PIDS_LIMIT:-256}
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    cap_add:
+      - CHOWN
+      - DAC_OVERRIDE
+      - FOWNER
+      - SETGID
+      - SETUID
+    networks:
+      - backend_internal
+    logging:
+      driver: json-file
+      options:
+        max-size: "20m"
+        max-file: "5"
     environment:
       MYSQL_DATABASE: ${MYSQL_DATABASE:-algowiki}
       MYSQL_USER: ${MYSQL_USER:-algowiki}
@@ -12,7 +33,7 @@ services:
     volumes:
       - mysql_data:/var/lib/mysql
     healthcheck:
-      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -uroot -p$${MYSQL_ROOT_PASSWORD} --silent"]
+      test: ["CMD-SHELL", "MYSQL_PWD=\"$${MYSQL_ROOT_PASSWORD}\" mysqladmin ping -h 127.0.0.1 -uroot --silent"]
       interval: 10s
       timeout: 5s
       retries: 12
@@ -21,6 +42,7 @@ services:
   redis:
     image: ${REDIS_IMAGE:-ghcr.io/nullresot/algowiki-redis@sha256:ff02b58f971e7d7d156a1267e283fcbbeee91773b6aa36c49dac28ecfe28eadf}
     restart: unless-stopped
+    user: "redis"
     command:
       [
         "redis-server",
@@ -32,21 +54,32 @@ services:
         "${REDIS_MAXMEMORY:-96mb}",
         "--maxmemory-policy",
         "allkeys-lru",
+        "--requirepass",
+        "${REDIS_PASSWORD:?REDIS_PASSWORD must be set}",
       ]
+    environment:
+      REDISCLI_AUTH: ${REDIS_PASSWORD:?REDIS_PASSWORD must be set}
     init: true
+    read_only: true
+    cap_drop:
+      - ALL
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,nodev,size=16m
     mem_limit: ${REDIS_MEMORY_LIMIT:-128m}
     cpus: ${REDIS_CPU_LIMIT:-0.15}
     pids_limit: ${REDIS_PIDS_LIMIT:-64}
     security_opt:
       - no-new-privileges:true
     stop_grace_period: 20s
+    networks:
+      - backend_internal
     logging:
       driver: json-file
       options:
         max-size: "20m"
         max-file: "5"
     healthcheck:
-      test: ["CMD", "redis-cli", "ping"]
+      test: ["CMD-SHELL", "test \"$$(redis-cli ping)\" = PONG"]
       interval: 10s
       timeout: 3s
       retries: 10
@@ -63,12 +96,20 @@ services:
       - ${APP_ENV_FILE:-deploy/.env.production}
     restart: unless-stopped
     init: true
+    read_only: true
+    cap_drop:
+      - ALL
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,nodev,size=64m
     mem_limit: ${WEB_MEMORY_LIMIT:-768m}
     cpus: ${WEB_CPU_LIMIT:-1.25}
     pids_limit: ${WEB_PIDS_LIMIT:-256}
     security_opt:
       - no-new-privileges:true
     stop_grace_period: 45s
+    networks:
+      - default
+      - backend_internal
     logging:
       driver: json-file
       options:
@@ -83,10 +124,6 @@ services:
       DJANGO_USE_X_FORWARDED_HOST: ${DJANGO_USE_X_FORWARDED_HOST:-0}
       DJANGO_USE_X_FORWARDED_PORT: ${DJANGO_USE_X_FORWARDED_PORT:-0}
       DJANGO_SECURE_PROXY_SSL_HEADER: ${DJANGO_SECURE_PROXY_SSL_HEADER:-}
-      SECURE_SSL_REDIRECT: ${SECURE_SSL_REDIRECT:-0}
-      SECURE_HSTS_SECONDS: ${SECURE_HSTS_SECONDS:-0}
-      SESSION_COOKIE_SECURE: ${SESSION_COOKIE_SECURE:-0}
-      CSRF_COOKIE_SECURE: ${CSRF_COOKIE_SECURE:-0}
       DB_ENGINE: mysql
       DB_HOST: ${DB_HOST:-db}
       DB_PORT: ${DB_PORT:-3306}
@@ -102,7 +139,7 @@ services:
       SUPERADMIN_PASSWORD: ${SUPERADMIN_PASSWORD:-replace-with-a-random-password}
       SUPERADMIN_EMAIL: ${SUPERADMIN_EMAIL:-admin@example.com}
       GUNICORN_WORKERS: ${GUNICORN_WORKERS:-2}
-      REDIS_URL: ${REDIS_URL:-redis://redis:6379/0}
+      REDIS_URL: ${REDIS_URL:-redis://:${REDIS_PASSWORD:?REDIS_PASSWORD must be set}@redis:6379/0}
       GUNICORN_TIMEOUT: ${GUNICORN_TIMEOUT:-120}
       DB_WAIT_TIMEOUT: ${DB_WAIT_TIMEOUT:-60}
       DB_WAIT_INTERVAL: ${DB_WAIT_INTERVAL:-2}
@@ -135,12 +172,20 @@ services:
       - ${APP_ENV_FILE:-deploy/.env.production}
     restart: unless-stopped
     init: true
+    read_only: true
+    cap_drop:
+      - ALL
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,nodev,size=32m
     mem_limit: ${WORKER_MEMORY_LIMIT:-256m}
     cpus: ${WORKER_CPU_LIMIT:-0.35}
     pids_limit: ${WORKER_PIDS_LIMIT:-128}
     security_opt:
       - no-new-privileges:true
     stop_grace_period: 45s
+    networks:
+      - default
+      - backend_internal
     logging:
       driver: json-file
       options:
@@ -160,7 +205,7 @@ services:
       DB_PASSWORD: ${DB_PASSWORD:-change-me}
       DB_CHARSET: ${DB_CHARSET:-utf8mb4}
       DB_CONN_MAX_AGE: ${DB_CONN_MAX_AGE:-300}
-      REDIS_URL: ${REDIS_URL:-redis://redis:6379/0}
+      REDIS_URL: ${REDIS_URL:-redis://:${REDIS_PASSWORD:?REDIS_PASSWORD must be set}@redis:6379/0}
       MEDIA_ROOT: /app/backend/media
       MEDIA_URL: ${MEDIA_URL:-/media/}
       DJANGO_LOG_DIR: /app/storage/logs
@@ -180,6 +225,11 @@ services:
       timeout: 5s
       retries: 3
       start_period: 20s
+
+networks:
+  default:
+  backend_internal:
+    internal: true
 
 volumes:
   mysql_data:

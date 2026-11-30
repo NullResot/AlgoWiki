@@ -16,8 +16,14 @@ New-Item -ItemType Directory -Force -Path $outputDir | Out-Null
 tar -czf $OutputPath `
     --exclude="frontend/node_modules" `
     --exclude="frontend/dist" `
+    --exclude=".env" `
+    --exclude=".env.*" `
     --exclude="backend/.env" `
+    --exclude="backend/.env.*" `
+    --exclude="deploy/.env" `
+    --exclude="deploy/.env.*" `
     --exclude="deploy/.env.production" `
+    --exclude="deploy/.env.test" `
     --exclude="deploy/.env.private-validation" `
     --exclude="backend/media" `
     --exclude="backend/staticfiles" `

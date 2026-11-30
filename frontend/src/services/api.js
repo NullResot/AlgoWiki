@@ -1,4 +1,4 @@
-import axios from "axios";
+import axios, { AxiosHeaders } from "axios";
 
 const METHOD_OVERRIDE_HEADER = "X-HTTP-Method-Override";
 const OVERRIDDEN_METHODS = new Set(["put", "patch", "delete"]);
@@ -29,14 +29,14 @@ function normalizeServerError(error) {
   }
   const response = error?.response;
   if (!response) {
-    error.message = "Network error. Please retry shortly.";
+    error.message = "网络连接异常，请检查网络后稍后重试。";
     return error;
   }
 
   const status = Number(response.status || 0);
   if (typeof response.data === "string" && looksLikeHtmlDocument(response.data)) {
     response.data = {
-      detail: status >= 500 ? "Server temporarily unavailable. Please retry shortly." : `Request failed (HTTP ${status}).`,
+      detail: status >= 500 ? "服务暂时不可用，请稍后重试。" : `请求失败（HTTP ${status}）。`,
     };
   }
   return error;
@@ -60,21 +60,21 @@ function normalizeRateLimitError(error) {
   const waitSeconds = getRetryAfterSeconds(response);
   const requestUrl = String(error?.config?.url || "");
   let detail = waitSeconds
-    ? `Too many requests. Please retry in ${waitSeconds} seconds.`
-    : "Too many requests. Please retry later.";
+    ? `操作过于频繁，请在 ${waitSeconds} 秒后重试。`
+    : "操作过于频繁，请稍后再试。";
 
   if (requestUrl.includes("/auth/login/")) {
     detail = waitSeconds
-      ? `Too many login attempts. Please retry in ${waitSeconds} seconds.`
-      : "Too many login attempts. Please retry later.";
+      ? `登录尝试过于频繁，请在 ${waitSeconds} 秒后重试。`
+      : "登录尝试过于频繁，请稍后再试。";
   } else if (requestUrl.includes("/auth/register")) {
     detail = waitSeconds
-      ? `Too many registration attempts. Please retry in ${waitSeconds} seconds.`
-      : "Too many registration attempts. Please retry later.";
+      ? `注册请求过于频繁，请在 ${waitSeconds} 秒后重试。`
+      : "注册请求过于频繁，请稍后再试。";
   } else if (requestUrl.includes("/auth/password-reset")) {
     detail = waitSeconds
-      ? `Too many password reset attempts. Please retry in ${waitSeconds} seconds.`
-      : "Too many password reset attempts. Please retry later.";
+      ? `密码重置请求过于频繁，请在 ${waitSeconds} 秒后重试。`
+      : "密码重置请求过于频繁，请稍后再试。";
   }
 
   if (typeof response.data === "string") {
@@ -95,22 +95,21 @@ function normalizeRateLimitError(error) {
 }
 
 api.interceptors.request.use((config) => {
+  const headers = AxiosHeaders.from(config.headers);
   const method = String(config.method || "get").toLowerCase();
   if (OVERRIDDEN_METHODS.has(method)) {
-    config.headers = {
-      ...(config.headers || {}),
-      [METHOD_OVERRIDE_HEADER]: method.toUpperCase(),
-    };
+    headers.set(METHOD_OVERRIDE_HEADER, method.toUpperCase());
     config.method = "post";
   }
 
-  const token = localStorage.getItem("algowiki_token");
-  if (token) {
-    config.headers = {
-      ...(config.headers || {}),
-    };
-    config.headers.Authorization = `Token ${token}`;
+  const token =
+    typeof localStorage !== "undefined" ? localStorage.getItem("algowiki_token") : "";
+  if (token && !config.__retryWithoutAuth) {
+    headers.set("Authorization", `Token ${token}`);
+  } else {
+    headers.delete("Authorization");
   }
+  config.headers = headers;
   return config;
 });
 
@@ -131,23 +130,34 @@ api.interceptors.response.use(
     const method = (config.method || "get").toLowerCase();
 
     if (status === 401) {
-      const hasToken = Boolean(localStorage.getItem("algowiki_token"));
-      if (hasToken) {
+      const hasStoredToken =
+        typeof localStorage !== "undefined" && Boolean(localStorage.getItem("algowiki_token"));
+      const requestHeaders = AxiosHeaders.from(config.headers);
+      const sentAuthHeader = Boolean(requestHeaders.get("Authorization"));
+      const hadAuthContext = hasStoredToken || sentAuthHeader;
+
+      if (hasStoredToken && typeof localStorage !== "undefined") {
         localStorage.removeItem("algowiki_token");
         localStorage.removeItem("algowiki_user");
+      }
+      if (hadAuthContext && typeof window !== "undefined") {
         window.dispatchEvent(new CustomEvent("algowiki:auth-invalid"));
       }
 
       // Public GET endpoints should recover after dropping stale token.
-      if (method === "get" && hasToken && !config.__retryWithoutAuth) {
+      if (
+        method === "get" &&
+        hadAuthContext &&
+        !config.__retryWithoutAuth &&
+        !config.__skipAuthRetry
+      ) {
+        const retryHeaders = AxiosHeaders.from(config.headers);
+        retryHeaders.delete("Authorization");
         const retryConfig = {
           ...config,
           __retryWithoutAuth: true,
-          headers: { ...(config.headers || {}) },
+          headers: retryHeaders,
         };
-        if (retryConfig.headers.Authorization) {
-          delete retryConfig.headers.Authorization;
-        }
         return api.request(retryConfig);
       }
       throw normalizeServerError(error);
@@ -158,12 +168,12 @@ api.interceptors.response.use(
     const isNetworkError = !error?.response;
     const canRetry = isNetworkError || status >= 500;
     const retryCount = Number(config.__retryCount || 0);
-    if (!canRetry || retryCount >= 3) {
+    if (!canRetry || retryCount >= 2) {
       throw normalizeServerError(error);
     }
 
     config.__retryCount = retryCount + 1;
-    const retryDelayMs = Math.min(1600, 400 * 2 ** retryCount);
+    const retryDelayMs = retryCount === 0 ? 350 : 800;
     await new Promise((resolve) => window.setTimeout(resolve, retryDelayMs));
     if (isRequestCanceled(error)) {
       throw error;
