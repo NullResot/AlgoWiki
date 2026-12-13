@@ -47,6 +47,18 @@
       "access_level": "public",
       "is_enabled": true,
       "is_visible": true
+    },
+    {
+      "key": "mcp-api",
+      "slug": "mcp-api",
+      "section_title": "MCP接口",
+      "page_title": "MCP接口",
+      "description": "通过标准 Streamable HTTP MCP 协议，将 AlgoWiki 公开的算法竞赛知识、Trick、补题链接与线下赛事信息一键接入 AI 客户端。",
+      "content_md": "## 接口说明\n\nAlgoWiki 提供内置的**无状态 Streamable HTTP MCP** 公开只读接口（`/api/mcp`，同时兼容 `/api/mcp/`），可直接接入支持远程 HTTP MCP 的 AI 客户端（如 Cursor、Antigravity、Cherry Studio、Claude 等），无需安装本地脚本，也无需登录账号或申请 API Key。\n\n> 上方卡片已自动识别当前站点域名并生成实时接口地址与客户端配置，点击按钮即可一键复制。\n\n### 协议与安全特性\n\n- **传输协议**：Streamable HTTP（JSON-RPC 2.0 over HTTP `POST`，直接返回 `application/json`）。\n- **兼容版本**：`2026-07-28`（无状态 `server/discover` + `_meta`）及 `2025-11-25`、`2025-06-18`、`2025-03-26`、`2024-11-05`（`initialize`）。\n- **只读公开**：仅暴露站内已发布、已通过审核的公开内容，绝不读取登录态，也不会返回草稿、待审、隐藏或私密数据。\n- **无长连接开销**：不提供 SSE 长连接（`GET` / `DELETE` 按协议规范返回 `405 Method Not Allowed`），请求即查即返。\n- **默认限流**：按来源 IP 默认限制为 **60 次/分钟**，单次请求体上限 **64 KiB**；列表工具默认分页且单页上限 **50 条**。\n\n## 可用工具清单（11 个只读工具）\n\n| 工具名 | 说明 | 常用筛选参数 |\n|---|---|---|\n| `list_wiki_categories` | 列出公开 Wiki 分类目录与已发布文章数 | `parent_id`、`top_level`、`search` |\n| `list_articles` | 筛选已发布的 AlgoWiki 文章列表（仅返摘要与元信息） | `category`（ID/slug/名称）、`include_subcategories`、`search`、`author`、`featured`、`order`、`limit`、`offset` |\n| `get_article` | 按 `article_id` 或 `slug` 获取单篇文章完整 Markdown 正文 | `article_id`、`slug`、`include_comments` |\n| `list_trick_terms` | 列出 Trick 标准算法词条（数学、动态规划、图论等） | `search` |\n| `list_tricks` | 筛选已通过审核的赛时 Trick 技巧 | `term`（ID/slug/中文名）、`search`、`author`、`order`、`include_content`、`limit`、`offset` |\n| `get_random_tricks` | 随机抽取 1~10 条已通过的 Trick（支持先筛选与去重） | `count`、`term`、`search`、`author`、`exclude_ids` |\n| `list_practice_links` | 筛选历年 ICPC / CCPC 补题链接 | `year`、`series`、`stage`、`search`、`has_links_only`、`order`、`limit`、`offset` |\n| `list_upcoming_competition_schedules` | 获取**未结束**的线下锦标赛时刻表（进行中 + 即将开始） | `year`、`series`、`competition_type`、`location`、`search`、`within_days`、`limit`、`offset` |\n| `list_competition_notices` | 筛选公开赛事公告（ICPC / CCPC / 蓝桥杯 / 天梯赛） | `series`、`year`、`stage`、`search`、`order`、`limit`、`offset` |\n| `get_competition_notice` | 获取单篇赛事公告完整 Markdown 正文与关联线下时刻表 | `notice_id` |\n| `search_algowiki` | 跨文章、Trick、赛事公告、线下时刻表、补题链接一次检索 | `query`、`scopes`、`unfinished_schedules_only`、`limit_per_scope` |\n\n## 推荐提问示例\n\n接入 AI 客户端后，可以直接这样向 AI 提问：\n\n1. **刷随机 Trick**：「帮我从 AlgoWiki 随机抽 2 条动态规划相关的 Trick，并总结适用场景。」\n2. **查补题入口**：「帮我查一下 2025 年 ICPC 区域赛有补题链接的场次。」\n3. **查近期线下赛**：「最近 30 天内有哪些还没结束的线下锦标赛？顺便把对应赛事公告重点总结给我。」\n4. **查 Wiki 知识**：「在 AlgoWiki 里搜一下 XCPC 赛制介绍相关的文章，读完正文后给我整理一份新手清单。」\n\n## 协议调用示例（JSON-RPC 2.0）\n\n调用 `tools/call` 随机抽取 1 条动态规划 Trick 的请求体示例：\n\n```json\n{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 1,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"get_random_tricks\",\n    \"arguments\": {\n      \"term\": \"动态规划\",\n      \"count\": 1\n    }\n  }\n}\n```\n\n调用 `tools/call` 查询未结束线下赛事时刻表的请求体示例：\n\n```json\n{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 2,\n  \"method\": \"tools/call\",\n  \"params\": {\n    \"name\": \"list_upcoming_competition_schedules\",\n    \"arguments\": {\n      \"within_days\": 60,\n      \"limit\": 10\n    }\n  }\n}\n```\n\n## 常见问题\n\n- **为什么工具里没有草稿、待审核内容或私密工单？** MCP 端点面向所有外部 AI 客户端免登录开放，为保障隐私与审核边界，仅返回公开且通过审核的数据。\n- **调用 `list_articles` 为什么看不到正文？** 为节省 AI 上下文与网络流量，列表接口默认只返回标题、摘要和分类；AI 定位到目标文章后会自动调用 `get_article` 拉取完整 Markdown 正文。\n- **触发 `429 Too Many Requests` 怎么办？** 表示当前 IP 超过了每分钟调用上限（默认 60 次/分），请等待响应头 `Retry-After` 指定的秒数后重试。\n",
+      "display_order": 60,
+      "access_level": "public",
+      "is_enabled": true,
+      "is_visible": true
     }
   ]
 }

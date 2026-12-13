@@ -103,3 +103,13 @@ class RealNameCallbackRateThrottle(TrustedAnonRateThrottle):
             "scope": self.scope,
             "ident": self.get_ident(request),
         }
+
+
+class McpRateThrottle(TrustedAnonRateThrottle):
+    scope = "mcp"
+
+    def get_cache_key(self, request, view):
+        return self.cache_format % {
+            "scope": self.scope,
+            "ident": self.get_ident(request),
+        }

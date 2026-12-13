@@ -975,27 +975,30 @@
         </Transition>
 
         <FriendlyLinksPage v-if="isFriendlyLinksDoc" embedded />
-        <SkeletonBlock
-          v-else-if="pageLoading && !pageExists"
-          :lines="6"
-          :line-height="18"
-          label="正在加载页面内容"
-        />
-        <EmptyErrorState
-          v-else-if="pageError && !pageExists && !htmlContent"
-          tone="error"
-          title="页面内容加载失败"
-          :description="pageError"
-          action-label="重新加载"
-          :busy="pageLoading"
-          @action="loadPage"
-        />
-        <section
-          v-else
-          ref="pageMarkdownRef"
-          class="markdown page-markdown"
-          v-html="htmlContent"
-        ></section>
+        <template v-else>
+          <McpDocsPanel v-if="isMcpDoc" />
+          <SkeletonBlock
+            v-if="pageLoading && !pageExists && !htmlContent"
+            :lines="6"
+            :line-height="18"
+            label="正在加载页面内容"
+          />
+          <EmptyErrorState
+            v-else-if="pageError && !pageExists && !htmlContent"
+            tone="error"
+            title="页面内容加载失败"
+            :description="pageError"
+            action-label="重新加载"
+            :busy="pageLoading"
+            @action="loadPage"
+          />
+          <section
+            v-else
+            ref="pageMarkdownRef"
+            class="markdown page-markdown"
+            v-html="htmlContent"
+          ></section>
+        </template>
       </article>
     </div>
   </section>
@@ -1014,8 +1017,16 @@ import { useRoute, useRouter } from "vue-router";
 
 import ContributorsPanel from "../components/ContributorsPanel.vue";
 import EmptyErrorState from "../components/EmptyErrorState.vue";
+import McpDocsPanel from "../components/McpDocsPanel.vue";
 import PendingReviewNotePanel from "../components/review/PendingReviewNotePanel.vue";
 import SkeletonBlock from "../components/SkeletonBlock.vue";
+import {
+  MCP_DOC_DESCRIPTION,
+  MCP_DOC_FALLBACK_MARKDOWN,
+  MCP_DOC_KEY,
+  MCP_DOC_LABEL,
+  MCP_DOC_SLUG,
+} from "../data/mcpDocs";
 import { useDocumentNav } from "../composables/useDocumentNav";
 import { useMarkdownCodeCopy } from "../composables/useMarkdownCodeCopy";
 import { useOverlayA11y } from "../composables/useOverlayA11y";
@@ -1086,6 +1097,13 @@ const fallbackDocPages = Object.freeze([
     label: "友链",
     description: "AlgoWiki 相关站点与常用外部资源。",
     fallbackContent: "",
+  },
+  {
+    key: MCP_DOC_KEY,
+    slug: MCP_DOC_SLUG,
+    label: MCP_DOC_LABEL,
+    description: MCP_DOC_DESCRIPTION,
+    fallbackContent: MCP_DOC_FALLBACK_MARKDOWN,
   },
 ]);
 
@@ -1245,6 +1263,7 @@ const pageRequestSlug = computed(() =>
 const isFriendlyLinksDoc = computed(
   () => isDocsPanel.value && activeDoc.value.key === "friendly-links",
 );
+const isMcpDoc = computed(() => pageRequestSlug.value === MCP_DOC_SLUG);
 const canEditPage = computed(
   () => !isTricksPanel.value && !isFriendlyLinksDoc.value && auth.isManager,
 );
@@ -1258,11 +1277,15 @@ const fallbackPageDescription = computed(() =>
     ? activeDoc.value.description
     : currentPageSlug.value === "about"
       ? "项目介绍与路线图。"
-      : "当前页面暂未填写简介。",
+      : currentPageSlug.value === MCP_DOC_SLUG
+        ? MCP_DOC_DESCRIPTION
+        : "当前页面暂未填写简介。",
 );
-const fallbackPageContent = computed(() =>
-  isDocsPanel.value ? activeDoc.value.fallbackContent : "",
-);
+const fallbackPageContent = computed(() => {
+  if (isDocsPanel.value) return activeDoc.value.fallbackContent;
+  if (currentPageSlug.value === MCP_DOC_SLUG) return MCP_DOC_FALLBACK_MARKDOWN;
+  return "";
+});
 const htmlContent = computed(() =>
   renderMarkdown(getEffectivePageContent(page.value)),
 );
@@ -1343,6 +1366,7 @@ function titleFromSlug(slug) {
   if (slug === "trick-regulation") return "Trick 页面贡献值与投票规则";
   if (slug === "announcement-guide") return "公告手册";
   if (slug === "admin-guide") return "管理员手册";
+  if (slug === MCP_DOC_SLUG) return MCP_DOC_LABEL;
   return String(slug || "新页面")
     .split(/[-_]/)
     .filter(Boolean)

@@ -90,6 +90,7 @@ class InfraSecurityBaselineTests(unittest.TestCase):
             self.assertIn("deny all;", content, label)
             self.assertIn("location ^~ /api/auth/ {", content, label)
             self.assertIn("location = /api/assistant/chat/ {", content, label)
+            self.assertIn("location ~ ^/api/mcp/?$ {", content, label)
             self.assertIn("location ^~ /api/uploads/ {", content, label)
             self.assertIn("location ^~ /api/real-name-verifications/ {", content, label)
             self.assertIn("moments", content, label)
