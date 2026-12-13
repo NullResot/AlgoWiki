@@ -319,6 +319,7 @@ PHONE_VERIFICATION_MAX_VERIFY_ATTEMPTS = int(
     os.getenv("PHONE_VERIFICATION_MAX_VERIFY_ATTEMPTS", "5")
 )
 SITE_NAME = os.getenv("SITE_NAME", "AlgoWiki").strip() or "AlgoWiki"
+PUBLIC_SITE_URL = os.getenv("PUBLIC_SITE_URL", "").strip().rstrip("/")
 QA_MODULE_ENABLED = _bool_env("QA_MODULE_ENABLED", default=False)
 
 EMAIL_BACKEND = os.getenv(
@@ -562,6 +563,7 @@ REST_FRAMEWORK = {
         "content_update": os.getenv("THROTTLE_CONTENT_UPDATE", "3/min"),
         "content_delete": os.getenv("THROTTLE_CONTENT_DELETE", "3/min"),
         "real_name_callback": os.getenv("THROTTLE_REAL_NAME_CALLBACK", "30/min"),
+        "mcp": os.getenv("THROTTLE_MCP", "60/min"),
     },
     "DEFAULT_PAGINATION_CLASS": "rest_framework.pagination.PageNumberPagination",
     "PAGE_SIZE": 20,

@@ -57,6 +57,15 @@ const fallbackSections = [
     display_order: 50,
     is_visible: true,
   },
+  {
+    id: "fallback-doc-mcp-api",
+    title: "MCP接口",
+    key: "mcp-api",
+    page_slug: "mcp-api",
+    page_title: "MCP接口",
+    display_order: 60,
+    is_visible: true,
+  },
 ];
 
 const navState = ref([...fallbackSections]);
