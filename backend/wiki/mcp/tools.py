@@ -82,8 +82,14 @@ PRACTICE_SERIES_CHOICES = tuple(key for key, _label in CompetitionPracticeLink.S
 PRACTICE_STAGE_CHOICES = tuple(key for key, _label in CompetitionPracticeLink.Stage.choices)
 
 
-class ToolInputError(ValueError):
-    """Raised when a tool invocation has invalid input or references a missing public resource."""
+@dataclass(frozen=True, slots=True)
+class ToolErrorResult:
+    """Non-exception result returned for invalid tool arguments or missing public records."""
+
+    message: str
+
+
+UNKNOWN_TOOL = object()
 
 
 @dataclass(frozen=True, slots=True)
@@ -103,7 +109,7 @@ class McpToolSpec:
     title: str
     description: str
     input_schema: dict[str, Any]
-    handler: Callable[[dict[str, Any], McpContext], dict[str, Any]]
+    handler: Callable[[dict[str, Any], McpContext], dict[str, Any] | ToolErrorResult]
     idempotent: bool = True
 
     def to_mcp_definition(self) -> dict[str, Any]:
@@ -192,138 +198,160 @@ def _build_token_query(
     return query
 
 
-def _parse_str(
-    args: dict[str, Any],
-    key: str,
-    *,
-    default: str = "",
-    max_length: int = 200,
-    required: bool = False,
-) -> str:
-    value = args.get(key)
-    if value is None:
-        if required:
-            raise ToolInputError(f"Missing required parameter '{key}'.")
-        return default
-    if not isinstance(value, str):
-        raise ToolInputError(f"Parameter '{key}' must be a string.")
-    cleaned = value.strip()
-    if required and not cleaned:
-        raise ToolInputError(f"Parameter '{key}' cannot be empty.")
-    if len(cleaned) > max_length:
-        raise ToolInputError(
-            f"Parameter '{key}' exceeds maximum length of {max_length} characters."
-        )
-    return cleaned
+class _ArgReader:
+    """Validates MCP tool arguments without raising exceptions."""
 
+    def __init__(self, args: dict[str, Any]):
+        self._args = args
+        self.error: str | None = None
 
-def _parse_int(
-    args: dict[str, Any],
-    key: str,
-    *,
-    default: int | None = None,
-    minimum: int | None = None,
-    maximum: int | None = None,
-    required: bool = False,
-) -> int | None:
-    value = args.get(key)
-    if value is None or value == "":
-        if required:
-            raise ToolInputError(f"Missing required parameter '{key}'.")
-        return default
-    if isinstance(value, bool) or not isinstance(value, int):
-        raise ToolInputError(f"Parameter '{key}' must be an integer.")
-    if minimum is not None and value < minimum:
-        raise ToolInputError(f"Parameter '{key}' must be >= {minimum}.")
-    if maximum is not None and value > maximum:
-        raise ToolInputError(f"Parameter '{key}' must be <= {maximum}.")
-    return value
+    def _fail(self, message: str, fallback: Any = None) -> Any:
+        if self.error is None:
+            self.error = message
+        return fallback
 
+    def str(
+        self,
+        key: str,
+        *,
+        default: str = "",
+        max_length: int = 200,
+        required: bool = False,
+    ) -> str:
+        value = self._args.get(key)
+        if value is None:
+            if required:
+                return self._fail(f"Missing required parameter '{key}'.", default)
+            return default
+        if not isinstance(value, str):
+            return self._fail(f"Parameter '{key}' must be a string.", default)
+        cleaned = value.strip()
+        if required and not cleaned:
+            return self._fail(f"Parameter '{key}' cannot be empty.", default)
+        if len(cleaned) > max_length:
+            return self._fail(
+                f"Parameter '{key}' exceeds maximum length of {max_length} characters.",
+                default,
+            )
+        return cleaned
 
-def _parse_bool(
-    args: dict[str, Any],
-    key: str,
-    *,
-    default: bool | None = None,
-) -> bool | None:
-    value = args.get(key)
-    if value is None:
-        return default
-    if not isinstance(value, bool):
-        raise ToolInputError(f"Parameter '{key}' must be a boolean.")
-    return value
+    def int(
+        self,
+        key: str,
+        *,
+        default: int | None = None,
+        minimum: int | None = None,
+        maximum: int | None = None,
+        required: bool = False,
+    ) -> int | None:
+        value = self._args.get(key)
+        if value is None or value == "":
+            if required:
+                return self._fail(f"Missing required parameter '{key}'.", default)
+            return default
+        if isinstance(value, bool) or not isinstance(value, int):
+            return self._fail(f"Parameter '{key}' must be an integer.", default)
+        if minimum is not None and value < minimum:
+            return self._fail(f"Parameter '{key}' must be >= {minimum}.", default)
+        if maximum is not None and value > maximum:
+            return self._fail(f"Parameter '{key}' must be <= {maximum}.", default)
+        return value
 
+    def bool(
+        self,
+        key: str,
+        *,
+        default: bool | None = None,
+    ) -> bool | None:
+        value = self._args.get(key)
+        if value is None:
+            return default
+        if not isinstance(value, bool):
+            return self._fail(f"Parameter '{key}' must be a boolean.", default)
+        return value
 
-def _parse_enum(
-    args: dict[str, Any],
-    key: str,
-    allowed: tuple[str, ...],
-    *,
-    default: str | None = None,
-) -> str | None:
-    value = args.get(key)
-    if value is None or value == "":
-        return default
-    if not isinstance(value, str):
-        raise ToolInputError(f"Parameter '{key}' must be a string.")
-    cleaned = value.strip()
-    if cleaned not in allowed:
-        allowed_text = ", ".join(allowed)
-        raise ToolInputError(
-            f"Invalid value '{cleaned}' for parameter '{key}'. Allowed values: {allowed_text}."
-        )
-    return cleaned
-
-
-def _parse_int_list(
-    args: dict[str, Any],
-    key: str,
-    *,
-    max_items: int = MAX_EXCLUDE_IDS,
-) -> list[int]:
-    value = args.get(key)
-    if value is None:
-        return []
-    if not isinstance(value, list):
-        raise ToolInputError(f"Parameter '{key}' must be an array of integers.")
-    if len(value) > max_items:
-        raise ToolInputError(f"Parameter '{key}' accepts at most {max_items} items.")
-    parsed: list[int] = []
-    for item in value:
-        if isinstance(item, bool) or not isinstance(item, int) or item <= 0:
-            raise ToolInputError(f"All items in '{key}' must be positive integers.")
-        if item not in parsed:
-            parsed.append(item)
-    return parsed
-
-
-def _parse_str_list(
-    args: dict[str, Any],
-    key: str,
-    allowed: tuple[str, ...],
-    *,
-    default: tuple[str, ...],
-) -> list[str]:
-    value = args.get(key)
-    if value is None:
-        return list(default)
-    if not isinstance(value, list):
-        raise ToolInputError(f"Parameter '{key}' must be an array of strings.")
-    if not value:
-        return list(default)
-    parsed: list[str] = []
-    for item in value:
-        if not isinstance(item, str):
-            raise ToolInputError(f"All items in '{key}' must be strings.")
-        cleaned = item.strip()
+    def enum(
+        self,
+        key: str,
+        allowed: tuple[str, ...],
+        *,
+        default: str | None = None,
+    ) -> str | None:
+        value = self._args.get(key)
+        if value is None or value == "":
+            return default
+        if not isinstance(value, str):
+            return self._fail(f"Parameter '{key}' must be a string.", default)
+        cleaned = value.strip()
         if cleaned not in allowed:
             allowed_text = ", ".join(allowed)
-            raise ToolInputError(
-                f"Invalid scope '{cleaned}' in '{key}'. Allowed values: {allowed_text}."
+            return self._fail(
+                f"Invalid value '{cleaned}' for parameter '{key}'. Allowed values: {allowed_text}.",
+                default,
             )
-        if cleaned not in parsed:
-            parsed.append(cleaned)
-    return parsed
+        return cleaned
+
+    def int_list(
+        self,
+        key: str,
+        *,
+        max_items: int = MAX_EXCLUDE_IDS,
+    ) -> list[int]:
+        value = self._args.get(key)
+        if value is None:
+            return []
+        if not isinstance(value, list):
+            return self._fail(f"Parameter '{key}' must be an array of integers.", [])
+        if len(value) > max_items:
+            return self._fail(
+                f"Parameter '{key}' accepts at most {max_items} items.",
+                [],
+            )
+        parsed: list[int] = []
+        for item in value:
+            if isinstance(item, bool) or not isinstance(item, int) or item <= 0:
+                return self._fail(
+                    f"All items in '{key}' must be positive integers.",
+                    [],
+                )
+            if item not in parsed:
+                parsed.append(item)
+        return parsed
+
+    def str_list(
+        self,
+        key: str,
+        allowed: tuple[str, ...],
+        *,
+        default: tuple[str, ...],
+    ) -> list[str]:
+        value = self._args.get(key)
+        if value is None:
+            return list(default)
+        if not isinstance(value, list):
+            return self._fail(
+                f"Parameter '{key}' must be an array of strings.",
+                list(default),
+            )
+        if not value:
+            return list(default)
+        parsed: list[str] = []
+        for item in value:
+            if not isinstance(item, str):
+                return self._fail(
+                    f"All items in '{key}' must be strings.",
+                    list(default),
+                )
+            cleaned = item.strip()
+            if cleaned not in allowed:
+                allowed_text = ", ".join(allowed)
+                return self._fail(
+                    f"Invalid scope '{cleaned}' in '{key}'. Allowed values: {allowed_text}.",
+                    list(default),
+                )
+            if cleaned not in parsed:
+                parsed.append(cleaned)
+        return parsed
 
 
 def _collect_category_descendant_ids(root_id: int) -> list[int]:
@@ -392,14 +420,19 @@ def _serialize_trick(
     return payload
 
 
-def _build_filtered_tricks_queryset(args: dict[str, Any]):
+def _build_filtered_tricks_queryset(reader: _ArgReader):
     queryset = (
         TrickEntry.objects.select_related("author")
         .prefetch_related("terms")
         .filter(status=TrickEntry.Status.APPROVED)
     )
 
-    term_filter = _parse_str(args, "term", max_length=100)
+    term_filter = reader.str("term", max_length=100)
+    search = reader.str("search", max_length=MAX_SEARCH_QUERY_LEN)
+    author = reader.str("author", max_length=80)
+    if reader.error:
+        return None
+
     if term_filter:
         if term_filter.isdigit():
             queryset = queryset.filter(terms__id=int(term_filter), terms__is_active=True)
@@ -409,7 +442,6 @@ def _build_filtered_tricks_queryset(args: dict[str, Any]):
                 terms__is_active=True,
             )
 
-    search = _parse_str(args, "search", max_length=MAX_SEARCH_QUERY_LEN)
     if search:
         queryset = queryset.filter(
             _build_token_query(
@@ -419,7 +451,6 @@ def _build_filtered_tricks_queryset(args: dict[str, Any]):
             )
         )
 
-    author = _parse_str(args, "author", max_length=80)
     if author:
         queryset = queryset.exclude(
             author__username=DELETED_USER_PLACEHOLDER_USERNAME
@@ -508,10 +539,15 @@ def _serialize_practice_link(
     }
 
 
-def tool_list_wiki_categories(args: dict[str, Any], ctx: McpContext) -> dict[str, Any]:
-    parent_id = _parse_int(args, "parent_id", minimum=1)
-    top_level = _parse_bool(args, "top_level", default=False)
-    search = _parse_str(args, "search", max_length=MAX_SEARCH_QUERY_LEN)
+def tool_list_wiki_categories(
+    args: dict[str, Any], ctx: McpContext
+) -> dict[str, Any] | ToolErrorResult:
+    reader = _ArgReader(args)
+    parent_id = reader.int("parent_id", minimum=1)
+    top_level = reader.bool("top_level", default=False)
+    search = reader.str("search", max_length=MAX_SEARCH_QUERY_LEN)
+    if reader.error:
+        return ToolErrorResult(reader.error)
 
     queryset = (
         Category.objects.select_related("parent")
@@ -558,15 +594,20 @@ def tool_list_wiki_categories(args: dict[str, Any], ctx: McpContext) -> dict[str
     }
 
 
-def tool_list_articles(args: dict[str, Any], ctx: McpContext) -> dict[str, Any]:
-    category_filter = _parse_str(args, "category", max_length=140)
-    include_subcategories = _parse_bool(args, "include_subcategories", default=True)
-    search = _parse_str(args, "search", max_length=MAX_SEARCH_QUERY_LEN)
-    author = _parse_str(args, "author", max_length=80)
-    featured = _parse_bool(args, "featured", default=None)
-    order = _parse_enum(args, "order", ARTICLE_ORDER_CHOICES, default="display")
-    limit = _parse_int(args, "limit", default=20, minimum=1, maximum=MAX_LIST_LIMIT)
-    offset = _parse_int(args, "offset", default=0, minimum=0)
+def tool_list_articles(
+    args: dict[str, Any], ctx: McpContext
+) -> dict[str, Any] | ToolErrorResult:
+    reader = _ArgReader(args)
+    category_filter = reader.str("category", max_length=140)
+    include_subcategories = reader.bool("include_subcategories", default=True)
+    search = reader.str("search", max_length=MAX_SEARCH_QUERY_LEN)
+    author = reader.str("author", max_length=80)
+    featured = reader.bool("featured", default=None)
+    order = reader.enum("order", ARTICLE_ORDER_CHOICES, default="display")
+    limit = reader.int("limit", default=20, minimum=1, maximum=MAX_LIST_LIMIT)
+    offset = reader.int("offset", default=0, minimum=0)
+    if reader.error:
+        return ToolErrorResult(reader.error)
 
     queryset = (
         Article.objects.select_related("category", "author")
@@ -664,13 +705,18 @@ def tool_list_articles(args: dict[str, Any], ctx: McpContext) -> dict[str, Any]:
     return result
 
 
-def tool_get_article(args: dict[str, Any], ctx: McpContext) -> dict[str, Any]:
-    article_id = _parse_int(args, "article_id", minimum=1)
-    slug = _parse_str(args, "slug", max_length=240)
-    include_comments = _parse_bool(args, "include_comments", default=False)
+def tool_get_article(
+    args: dict[str, Any], ctx: McpContext
+) -> dict[str, Any] | ToolErrorResult:
+    reader = _ArgReader(args)
+    article_id = reader.int("article_id", minimum=1)
+    slug = reader.str("slug", max_length=240)
+    include_comments = reader.bool("include_comments", default=False)
+    if reader.error:
+        return ToolErrorResult(reader.error)
 
     if article_id is None and not slug:
-        raise ToolInputError("Provide either 'article_id' or 'slug'.")
+        return ToolErrorResult("Provide either 'article_id' or 'slug'.")
 
     queryset = (
         Article.objects.select_related("category", "author", "last_editor")
@@ -684,7 +730,7 @@ def tool_get_article(args: dict[str, Any], ctx: McpContext) -> dict[str, Any]:
 
     article = queryset.first()
     if article is None:
-        raise ToolInputError("Article not found or not published.")
+        return ToolErrorResult("Article not found or not published.")
 
     path = f"/wiki/{article.id}"
     payload: dict[str, Any] = {
@@ -730,8 +776,13 @@ def tool_get_article(args: dict[str, Any], ctx: McpContext) -> dict[str, Any]:
     return payload
 
 
-def tool_list_trick_terms(args: dict[str, Any], ctx: McpContext) -> dict[str, Any]:
-    search = _parse_str(args, "search", max_length=MAX_SEARCH_QUERY_LEN)
+def tool_list_trick_terms(
+    args: dict[str, Any], ctx: McpContext
+) -> dict[str, Any] | ToolErrorResult:
+    reader = _ArgReader(args)
+    search = reader.str("search", max_length=MAX_SEARCH_QUERY_LEN)
+    if reader.error:
+        return ToolErrorResult(reader.error)
 
     queryset = (
         TrickTerm.objects.filter(
@@ -771,13 +822,20 @@ def tool_list_trick_terms(args: dict[str, Any], ctx: McpContext) -> dict[str, An
     }
 
 
-def tool_list_tricks(args: dict[str, Any], ctx: McpContext) -> dict[str, Any]:
-    order = _parse_enum(args, "order", TRICK_ORDER_CHOICES, default="likes_desc")
-    include_content = _parse_bool(args, "include_content", default=True)
-    limit = _parse_int(args, "limit", default=10, minimum=1, maximum=MAX_LIST_LIMIT)
-    offset = _parse_int(args, "offset", default=0, minimum=0)
+def tool_list_tricks(
+    args: dict[str, Any], ctx: McpContext
+) -> dict[str, Any] | ToolErrorResult:
+    reader = _ArgReader(args)
+    order = reader.enum("order", TRICK_ORDER_CHOICES, default="likes_desc")
+    include_content = reader.bool("include_content", default=True)
+    limit = reader.int("limit", default=10, minimum=1, maximum=MAX_LIST_LIMIT)
+    offset = reader.int("offset", default=0, minimum=0)
 
-    queryset = _build_filtered_tricks_queryset(args).annotate(
+    filtered_qs = _build_filtered_tricks_queryset(reader)
+    if reader.error or filtered_qs is None:
+        return ToolErrorResult(reader.error or "Invalid trick query parameters.")
+
+    queryset = filtered_qs.annotate(
         like_count=Count("like_records", distinct=True),
         downvote_count=Count("downvote_records", distinct=True),
     )
@@ -802,11 +860,16 @@ def tool_list_tricks(args: dict[str, Any], ctx: McpContext) -> dict[str, Any]:
     }
 
 
-def tool_get_random_tricks(args: dict[str, Any], ctx: McpContext) -> dict[str, Any]:
-    count = _parse_int(args, "count", default=1, minimum=1, maximum=MAX_RANDOM_TRICKS)
-    exclude_ids = _parse_int_list(args, "exclude_ids", max_items=MAX_EXCLUDE_IDS)
+def tool_get_random_tricks(
+    args: dict[str, Any], ctx: McpContext
+) -> dict[str, Any] | ToolErrorResult:
+    reader = _ArgReader(args)
+    count = reader.int("count", default=1, minimum=1, maximum=MAX_RANDOM_TRICKS)
+    exclude_ids = reader.int_list("exclude_ids", max_items=MAX_EXCLUDE_IDS)
 
-    filtered_qs = _build_filtered_tricks_queryset(args)
+    filtered_qs = _build_filtered_tricks_queryset(reader)
+    if reader.error or filtered_qs is None:
+        return ToolErrorResult(reader.error or "Invalid trick query parameters.")
     if exclude_ids:
         filtered_qs = filtered_qs.exclude(id__in=exclude_ids)
 
@@ -842,15 +905,20 @@ def tool_get_random_tricks(args: dict[str, Any], ctx: McpContext) -> dict[str, A
     }
 
 
-def tool_list_practice_links(args: dict[str, Any], ctx: McpContext) -> dict[str, Any]:
-    year = _parse_int(args, "year", minimum=2000, maximum=2100)
-    series = _parse_enum(args, "series", PRACTICE_SERIES_CHOICES)
-    stage = _parse_enum(args, "stage", PRACTICE_STAGE_CHOICES)
-    search = _parse_str(args, "search", max_length=MAX_SEARCH_QUERY_LEN)
-    has_links_only = _parse_bool(args, "has_links_only", default=False)
-    order = _parse_enum(args, "order", PRACTICE_ORDER_CHOICES, default="year_desc")
-    limit = _parse_int(args, "limit", default=20, minimum=1, maximum=MAX_LIST_LIMIT)
-    offset = _parse_int(args, "offset", default=0, minimum=0)
+def tool_list_practice_links(
+    args: dict[str, Any], ctx: McpContext
+) -> dict[str, Any] | ToolErrorResult:
+    reader = _ArgReader(args)
+    year = reader.int("year", minimum=2000, maximum=2100)
+    series = reader.enum("series", PRACTICE_SERIES_CHOICES)
+    stage = reader.enum("stage", PRACTICE_STAGE_CHOICES)
+    search = reader.str("search", max_length=MAX_SEARCH_QUERY_LEN)
+    has_links_only = reader.bool("has_links_only", default=False)
+    order = reader.enum("order", PRACTICE_ORDER_CHOICES, default="year_desc")
+    limit = reader.int("limit", default=20, minimum=1, maximum=MAX_LIST_LIMIT)
+    offset = reader.int("offset", default=0, minimum=0)
+    if reader.error:
+        return ToolErrorResult(reader.error)
 
     queryset = CompetitionPracticeLink.objects.all()
     if year is not None:
@@ -901,15 +969,18 @@ def tool_list_practice_links(args: dict[str, Any], ctx: McpContext) -> dict[str,
 
 def tool_list_upcoming_competition_schedules(
     args: dict[str, Any], ctx: McpContext
-) -> dict[str, Any]:
-    year = _parse_int(args, "year", minimum=2000, maximum=2100)
-    series = _parse_enum(args, "series", NOTICE_SERIES_CHOICES)
-    competition_type = _parse_str(args, "competition_type", max_length=120)
-    location = _parse_str(args, "location", max_length=120)
-    search = _parse_str(args, "search", max_length=MAX_SEARCH_QUERY_LEN)
-    within_days = _parse_int(args, "within_days", minimum=1, maximum=365)
-    limit = _parse_int(args, "limit", default=20, minimum=1, maximum=MAX_LIST_LIMIT)
-    offset = _parse_int(args, "offset", default=0, minimum=0)
+) -> dict[str, Any] | ToolErrorResult:
+    reader = _ArgReader(args)
+    year = reader.int("year", minimum=2000, maximum=2100)
+    series = reader.enum("series", NOTICE_SERIES_CHOICES)
+    competition_type = reader.str("competition_type", max_length=120)
+    location = reader.str("location", max_length=120)
+    search = reader.str("search", max_length=MAX_SEARCH_QUERY_LEN)
+    within_days = reader.int("within_days", minimum=1, maximum=365)
+    limit = reader.int("limit", default=20, minimum=1, maximum=MAX_LIST_LIMIT)
+    offset = reader.int("offset", default=0, minimum=0)
+    if reader.error:
+        return ToolErrorResult(reader.error)
 
     today = timezone.localdate()
     queryset = public_competition_schedules(
@@ -959,14 +1030,19 @@ def tool_list_upcoming_competition_schedules(
     }
 
 
-def tool_list_competition_notices(args: dict[str, Any], ctx: McpContext) -> dict[str, Any]:
-    series = _parse_enum(args, "series", NOTICE_SERIES_CHOICES)
-    year = _parse_int(args, "year", minimum=2000, maximum=2100)
-    stage = _parse_enum(args, "stage", NOTICE_STAGE_CHOICES)
-    search = _parse_str(args, "search", max_length=MAX_SEARCH_QUERY_LEN)
-    order = _parse_enum(args, "order", NOTICE_ORDER_CHOICES, default="published_newest")
-    limit = _parse_int(args, "limit", default=20, minimum=1, maximum=MAX_LIST_LIMIT)
-    offset = _parse_int(args, "offset", default=0, minimum=0)
+def tool_list_competition_notices(
+    args: dict[str, Any], ctx: McpContext
+) -> dict[str, Any] | ToolErrorResult:
+    reader = _ArgReader(args)
+    series = reader.enum("series", NOTICE_SERIES_CHOICES)
+    year = reader.int("year", minimum=2000, maximum=2100)
+    stage = reader.enum("stage", NOTICE_STAGE_CHOICES)
+    search = reader.str("search", max_length=MAX_SEARCH_QUERY_LEN)
+    order = reader.enum("order", NOTICE_ORDER_CHOICES, default="published_newest")
+    limit = reader.int("limit", default=20, minimum=1, maximum=MAX_LIST_LIMIT)
+    offset = reader.int("offset", default=0, minimum=0)
+    if reader.error:
+        return ToolErrorResult(reader.error)
 
     queryset = public_competition_notices(
         CompetitionNotice.objects.select_related("created_by")
@@ -1018,8 +1094,13 @@ def tool_list_competition_notices(args: dict[str, Any], ctx: McpContext) -> dict
     }
 
 
-def tool_get_competition_notice(args: dict[str, Any], ctx: McpContext) -> dict[str, Any]:
-    notice_id = _parse_int(args, "notice_id", minimum=1, required=True)
+def tool_get_competition_notice(
+    args: dict[str, Any], ctx: McpContext
+) -> dict[str, Any] | ToolErrorResult:
+    reader = _ArgReader(args)
+    notice_id = reader.int("notice_id", minimum=1, required=True)
+    if reader.error:
+        return ToolErrorResult(reader.error)
     notice = (
         public_competition_notices(
             CompetitionNotice.objects.select_related("created_by", "updated_by")
@@ -1028,7 +1109,7 @@ def tool_get_competition_notice(args: dict[str, Any], ctx: McpContext) -> dict[s
         .first()
     )
     if notice is None:
-        raise ToolInputError("Competition notice not found or not visible.")
+        return ToolErrorResult("Competition notice not found or not visible.")
 
     today = timezone.localdate()
     schedules = list(
@@ -1059,15 +1140,18 @@ def tool_get_competition_notice(args: dict[str, Any], ctx: McpContext) -> dict[s
     }
 
 
-def tool_search_algowiki(args: dict[str, Any], ctx: McpContext) -> dict[str, Any]:
-    query = _parse_str(args, "query", max_length=MAX_SEARCH_QUERY_LEN, required=True)
-    scopes = _parse_str_list(args, "scopes", ALL_SEARCH_SCOPES, default=ALL_SEARCH_SCOPES)
-    unfinished_schedules_only = _parse_bool(
-        args, "unfinished_schedules_only", default=True
+def tool_search_algowiki(
+    args: dict[str, Any], ctx: McpContext
+) -> dict[str, Any] | ToolErrorResult:
+    reader = _ArgReader(args)
+    query = reader.str("query", max_length=MAX_SEARCH_QUERY_LEN, required=True)
+    scopes = reader.str_list("scopes", ALL_SEARCH_SCOPES, default=ALL_SEARCH_SCOPES)
+    unfinished_schedules_only = reader.bool("unfinished_schedules_only", default=True)
+    limit_per_scope = reader.int(
+        "limit_per_scope", default=5, minimum=1, maximum=MAX_SEARCH_SCOPE_LIMIT
     )
-    limit_per_scope = _parse_int(
-        args, "limit_per_scope", default=5, minimum=1, maximum=MAX_SEARCH_SCOPE_LIMIT
-    )
+    if reader.error:
+        return ToolErrorResult(reader.error)
 
     today = timezone.localdate()
     groups: dict[str, dict[str, Any]] = {}
@@ -1721,14 +1805,14 @@ def call_tool(
     arguments: dict[str, Any],
     *,
     context: McpContext,
-) -> dict[str, Any]:
+) -> dict[str, Any] | ToolErrorResult | object:
     spec = TOOLS_BY_NAME.get(name)
     if spec is None:
-        raise KeyError(name)
+        return UNKNOWN_TOOL
     allowed_keys = set(spec.input_schema.get("properties", {}).keys())
     unknown_keys = sorted(key for key in arguments.keys() if key not in allowed_keys)
     if unknown_keys:
-        raise ToolInputError(
+        return ToolErrorResult(
             f"Unknown parameter(s) for '{name}': {', '.join(unknown_keys)}. "
             f"Allowed parameters: {', '.join(sorted(allowed_keys)) or '(none)'}."
         )

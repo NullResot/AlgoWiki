@@ -4,11 +4,19 @@ import json
 import logging
 from typing import Any
 
-from .tools import McpContext, ToolInputError, call_tool, list_tool_definitions
+from .tools import (
+    UNKNOWN_TOOL,
+    McpContext,
+    ToolErrorResult,
+    call_tool,
+    list_tool_definitions,
+)
 
 LOGGER = logging.getLogger("algowiki.api")
 
+LATEST_PROTOCOL_VERSION = "2026-07-28"
 SUPPORTED_PROTOCOL_VERSIONS: tuple[str, ...] = (
+    "2026-07-28",
     "2025-11-25",
     "2025-06-18",
     "2025-03-26",
@@ -23,6 +31,11 @@ INVALID_REQUEST = -32600
 METHOD_NOT_FOUND = -32601
 INVALID_PARAMS = -32602
 INTERNAL_ERROR = -32603
+UNSUPPORTED_PROTOCOL_VERSION = -32022
+
+META_PROTOCOL_VERSION_KEY = "io.modelcontextprotocol/protocolVersion"
+META_SERVER_INFO_KEY = "io.modelcontextprotocol/serverInfo"
+DISCOVER_TTL_MS = 3600000
 
 SERVER_INFO = {
     "name": "algowiki-mcp",
@@ -77,27 +90,33 @@ def _is_valid_id(value: Any) -> bool:
     return isinstance(value, (str, int))
 
 
-def negotiate_protocol_version(requested: str | None) -> str:
+def negotiate_protocol_version(
+    requested: str | None,
+    *,
+    default: str = DEFAULT_PROTOCOL_VERSION,
+) -> str:
     if isinstance(requested, str) and requested.strip() in SUPPORTED_PROTOCOL_VERSIONS:
         return requested.strip()
-    return DEFAULT_PROTOCOL_VERSION
+    return default
 
 
 def _handle_single_message(
     message: Any,
     *,
     context: McpContext,
-    header_protocol_version: str,
+    header_protocol_version: str | None,
 ) -> tuple[dict[str, Any] | None, int, str]:
-    """Process one JSON-RPC 2.0 message.
+    """Process one JSON-RPC 2.0 message across modern (2026-07-28) and legacy MCP revisions.
 
     Returns (response_payload_or_none, http_status, response_protocol_version).
     """
+    effective_version = negotiate_protocol_version(header_protocol_version)
+
     if not isinstance(message, dict):
         return (
             jsonrpc_error(None, INVALID_REQUEST, "JSON-RPC message must be an object."),
             400,
-            header_protocol_version,
+            effective_version,
         )
 
     is_notification = "id" not in message
@@ -106,20 +125,18 @@ def _handle_single_message(
         return (
             jsonrpc_error(None, INVALID_REQUEST, "Invalid JSON-RPC 'id' field."),
             400,
-            header_protocol_version,
+            effective_version,
         )
 
     if message.get("jsonrpc") != JSONRPC_VERSION:
-        if is_notification:
-            return (
-                jsonrpc_error(None, INVALID_REQUEST, "Invalid 'jsonrpc' version; expected '2.0'."),
-                400,
-                header_protocol_version,
-            )
         return (
-            jsonrpc_error(msg_id, INVALID_REQUEST, "Invalid 'jsonrpc' version; expected '2.0'."),
+            jsonrpc_error(
+                None if is_notification else msg_id,
+                INVALID_REQUEST,
+                "Invalid 'jsonrpc' version; expected '2.0'.",
+            ),
             400,
-            header_protocol_version,
+            effective_version,
         )
 
     method = message.get("method")
@@ -131,7 +148,7 @@ def _handle_single_message(
                 "Missing or invalid JSON-RPC 'method'.",
             ),
             400,
-            header_protocol_version,
+            effective_version,
         )
     method = method.strip()
 
@@ -140,16 +157,69 @@ def _handle_single_message(
         params = {}
     elif not isinstance(params, dict):
         if is_notification:
-            return None, 202, header_protocol_version
+            return None, 202, effective_version
         return (
             jsonrpc_error(msg_id, INVALID_PARAMS, "JSON-RPC 'params' must be an object."),
             200,
-            header_protocol_version,
+            effective_version,
         )
+
+    # Validate per-request protocol version in _meta (MCP 2026-07-28 stateless core).
+    meta = params.get("_meta")
+    meta_version = meta.get(META_PROTOCOL_VERSION_KEY) if isinstance(meta, dict) else None
+    if meta_version is not None:
+        if (
+            not isinstance(meta_version, str)
+            or meta_version.strip() not in SUPPORTED_PROTOCOL_VERSIONS
+        ):
+            if is_notification:
+                return None, 202, LATEST_PROTOCOL_VERSION
+            return (
+                jsonrpc_error(
+                    msg_id,
+                    UNSUPPORTED_PROTOCOL_VERSION,
+                    "Unsupported protocol version",
+                    data={
+                        "supported": list(SUPPORTED_PROTOCOL_VERSIONS),
+                        "requested": meta_version,
+                    },
+                ),
+                200,
+                LATEST_PROTOCOL_VERSION,
+            )
+        effective_version = meta_version.strip()
 
     # JSON-RPC notifications (no 'id') receive HTTP 202 Accepted with no body.
     if is_notification:
-        return None, 202, header_protocol_version
+        return None, 202, effective_version
+
+    if method == "server/discover":
+        discover_version = (
+            effective_version
+            if (meta_version is not None or header_protocol_version in SUPPORTED_PROTOCOL_VERSIONS)
+            else LATEST_PROTOCOL_VERSION
+        )
+        return (
+            jsonrpc_result(
+                msg_id,
+                {
+                    "resultType": "complete",
+                    "supportedVersions": list(SUPPORTED_PROTOCOL_VERSIONS),
+                    "capabilities": {
+                        "tools": {"listChanged": False},
+                    },
+                    "instructions": SERVER_INSTRUCTIONS,
+                    "ttlMs": DISCOVER_TTL_MS,
+                    "cacheScope": "public",
+                    "_meta": {
+                        META_PROTOCOL_VERSION_KEY: discover_version,
+                        META_SERVER_INFO_KEY: SERVER_INFO,
+                    },
+                },
+            ),
+            200,
+            discover_version,
+        )
 
     if method == "initialize":
         negotiated = negotiate_protocol_version(params.get("protocolVersion"))
@@ -170,13 +240,13 @@ def _handle_single_message(
         )
 
     if method == "ping":
-        return jsonrpc_result(msg_id, {}), 200, header_protocol_version
+        return jsonrpc_result(msg_id, {}), 200, effective_version
 
     if method == "tools/list":
         return (
             jsonrpc_result(msg_id, {"tools": list_tool_definitions()}),
             200,
-            header_protocol_version,
+            effective_version,
         )
 
     if method == "tools/call":
@@ -185,7 +255,7 @@ def _handle_single_message(
             return (
                 jsonrpc_error(msg_id, INVALID_PARAMS, "Missing required string param 'name'."),
                 200,
-                header_protocol_version,
+                effective_version,
             )
         tool_name = tool_name.strip()
 
@@ -196,35 +266,41 @@ def _handle_single_message(
             return (
                 jsonrpc_error(msg_id, INVALID_PARAMS, "Tool 'arguments' must be an object."),
                 200,
-                header_protocol_version,
+                effective_version,
             )
 
         try:
-            payload = call_tool(tool_name, arguments, context=context)
-        except KeyError:
+            outcome = call_tool(tool_name, arguments, context=context)
+        except Exception:
+            LOGGER.exception("Unhandled error while executing MCP tool '%s'", tool_name)
+            return (
+                jsonrpc_error(
+                    msg_id,
+                    INTERNAL_ERROR,
+                    "Internal server error while executing tool.",
+                ),
+                200,
+                effective_version,
+            )
+
+        if outcome is UNKNOWN_TOOL:
             return (
                 jsonrpc_error(msg_id, INVALID_PARAMS, f"Unknown tool: {tool_name}"),
                 200,
-                header_protocol_version,
+                effective_version,
             )
-        except ToolInputError as exc:
+
+        if isinstance(outcome, ToolErrorResult):
             return (
                 jsonrpc_result(
                     msg_id,
                     {
-                        "content": [{"type": "text", "text": str(exc)}],
+                        "content": [{"type": "text", "text": outcome.message}],
                         "isError": True,
                     },
                 ),
                 200,
-                header_protocol_version,
-            )
-        except Exception:
-            LOGGER.exception("Unhandled error while executing MCP tool '%s'", tool_name)
-            return (
-                jsonrpc_error(msg_id, INTERNAL_ERROR, "Internal server error while executing tool."),
-                200,
-                header_protocol_version,
+                effective_version,
             )
 
         return (
@@ -234,34 +310,34 @@ def _handle_single_message(
                     "content": [
                         {
                             "type": "text",
-                            "text": json.dumps(payload, ensure_ascii=False, indent=2),
+                            "text": json.dumps(outcome, ensure_ascii=False, indent=2),
                         }
                     ],
-                    "structuredContent": payload,
+                    "structuredContent": outcome,
                     "isError": False,
                 },
             ),
             200,
-            header_protocol_version,
+            effective_version,
         )
 
     if method == "resources/list":
-        return jsonrpc_result(msg_id, {"resources": []}), 200, header_protocol_version
+        return jsonrpc_result(msg_id, {"resources": []}), 200, effective_version
 
     if method == "resources/templates/list":
         return (
             jsonrpc_result(msg_id, {"resourceTemplates": []}),
             200,
-            header_protocol_version,
+            effective_version,
         )
 
     if method == "prompts/list":
-        return jsonrpc_result(msg_id, {"prompts": []}), 200, header_protocol_version
+        return jsonrpc_result(msg_id, {"prompts": []}), 200, effective_version
 
     return (
         jsonrpc_error(msg_id, METHOD_NOT_FOUND, f"Method not found: {method}"),
         200,
-        header_protocol_version,
+        effective_version,
     )
 
 
@@ -271,14 +347,14 @@ def handle_mcp_payload(
     context: McpContext,
     header_protocol_version: str | None = None,
 ) -> tuple[dict[str, Any] | list[dict[str, Any]] | None, int, str]:
-    protocol_version = negotiate_protocol_version(header_protocol_version)
+    default_version = negotiate_protocol_version(header_protocol_version)
 
     if isinstance(payload, list):
         if not payload:
             return (
                 jsonrpc_error(None, INVALID_REQUEST, "Empty JSON-RPC batch."),
                 400,
-                protocol_version,
+                default_version,
             )
         if len(payload) > MAX_BATCH_SIZE:
             return (
@@ -288,16 +364,16 @@ def handle_mcp_payload(
                     f"JSON-RPC batch size exceeds maximum of {MAX_BATCH_SIZE}.",
                 ),
                 400,
-                protocol_version,
+                default_version,
             )
 
         responses: list[dict[str, Any]] = []
-        active_version = protocol_version
+        active_version = default_version
         for item in payload:
             resp, _item_status, active_version = _handle_single_message(
                 item,
                 context=context,
-                header_protocol_version=active_version,
+                header_protocol_version=header_protocol_version,
             )
             if resp is not None:
                 responses.append(resp)
@@ -309,5 +385,5 @@ def handle_mcp_payload(
     return _handle_single_message(
         payload,
         context=context,
-        header_protocol_version=protocol_version,
+        header_protocol_version=header_protocol_version,
     )

@@ -465,6 +465,91 @@ class AlgoWikiMcpTests(TestCase):
         opt_resp = self.client.options("/api/mcp")
         self.assertEqual(opt_resp.status_code, 204)
 
+    def test_stateless_2026_07_28_discover_and_per_request_meta(self):
+        # Modern stateless MCP 2026-07-28 server/discover without initialize
+        discover = self._post_mcp(
+            {
+                "jsonrpc": "2.0",
+                "id": "discover-1",
+                "method": "server/discover",
+                "params": {
+                    "_meta": {
+                        "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+                        "io.modelcontextprotocol/clientInfo": {
+                            "name": "modern-client",
+                            "version": "2.0.0",
+                        },
+                        "io.modelcontextprotocol/clientCapabilities": {},
+                    }
+                },
+            },
+            headers={"HTTP_MCP_PROTOCOL_VERSION": "2026-07-28"},
+        )
+        self.assertEqual(discover.status_code, 200)
+        self.assertEqual(discover["MCP-Protocol-Version"], "2026-07-28")
+        result = discover.json()["result"]
+        self.assertEqual(result["resultType"], "complete")
+        self.assertIn("2026-07-28", result["supportedVersions"])
+        self.assertEqual(result["cacheScope"], "public")
+        self.assertGreater(result["ttlMs"], 0)
+        self.assertEqual(
+            result["_meta"]["io.modelcontextprotocol/serverInfo"]["name"],
+            "algowiki-mcp",
+        )
+
+        # Direct stateless tools/call with 2026-07-28 _meta
+        call_resp = self._post_mcp(
+            {
+                "jsonrpc": "2.0",
+                "id": "call-1",
+                "method": "tools/call",
+                "params": {
+                    "name": "list_wiki_categories",
+                    "arguments": {"top_level": True},
+                    "_meta": {
+                        "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+                    },
+                },
+            },
+            headers={"HTTP_MCP_PROTOCOL_VERSION": "2026-07-28"},
+        )
+        self.assertEqual(call_resp.status_code, 200)
+        self.assertEqual(call_resp["MCP-Protocol-Version"], "2026-07-28")
+        self.assertFalse(call_resp.json()["result"]["isError"])
+
+        # Unsupported _meta protocolVersion returns JSON-RPC -32022
+        mismatch = self._post_mcp(
+            {
+                "jsonrpc": "2.0",
+                "id": "bad-ver-1",
+                "method": "server/discover",
+                "params": {
+                    "_meta": {
+                        "io.modelcontextprotocol/protocolVersion": "1999-01-01",
+                    }
+                },
+            },
+            headers={"HTTP_MCP_PROTOCOL_VERSION": ""},
+        )
+        self.assertEqual(mismatch.status_code, 200)
+        error = mismatch.json()["error"]
+        self.assertEqual(error["code"], -32022)
+        self.assertIn("2026-07-28", error["data"]["supported"])
+        self.assertEqual(error["data"]["requested"], "1999-01-01")
+
+    def test_internal_tool_exception_is_never_exposed_to_caller(self):
+        with patch(
+            "wiki.mcp.protocol.call_tool",
+            side_effect=RuntimeError("sensitive internal db credential detail"),
+        ):
+            resp = self._call_tool("list_articles", {})
+        self.assertEqual(resp["error"]["code"], -32603)
+        self.assertEqual(
+            resp["error"]["message"],
+            "Internal server error while executing tool.",
+        )
+        self.assertNotIn("sensitive internal", json.dumps(resp))
+
     def test_protocol_validation_and_error_codes(self):
         # Invalid JSON
         bad_json = self.client.post(
