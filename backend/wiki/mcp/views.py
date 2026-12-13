@@ -102,6 +102,7 @@ class McpEndpointView(APIView):
                         f"Unsupported MCP-Protocol-Version '{header_version}'. "
                         f"Supported versions: {', '.join(SUPPORTED_PROTOCOL_VERSIONS)}."
                     ),
+                    "supported_versions": list(SUPPORTED_PROTOCOL_VERSIONS),
                 },
                 status_code=400,
             )

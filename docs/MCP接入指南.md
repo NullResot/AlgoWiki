@@ -7,7 +7,7 @@ AlgoWiki 提供内置的**无状态 Streamable HTTP MCP 服务端点**，面向�
 - **端点地址**：`https://<WWW_DOMAIN>/api/mcp`（同时兼容末尾带斜杠的 `/api/mcp/`）
 - **本地开发地址**：`http://127.0.0.1:8001/api/mcp`
 - **传输方式**：无状态 Streamable HTTP（JSON-RPC 2.0 over HTTP `POST`，直接返回 `application/json`）
-- **支持协议版本**：`2025-11-25`、`2025-06-18`（默认协商）、`2025-03-26`、`2024-11-05`
+- **支持协议版本**：`2026-07-28`（无状态 `server/discover` + `_meta`）以及向后兼容 `2025-11-25`、`2025-06-18`、`2025-03-26`、`2024-11-05`（`initialize` 握手）
 - **安全边界**：
   - 严格公开只读，不读取登录 Cookie/Token，不会泄露草稿、隐藏、待审、已驳回或私密数据；
   - 不保持 SSE 长连接（`GET` / `DELETE` 按规范返回 `405 Method Not Allowed`），避免占用同步 Gunicorn worker；
