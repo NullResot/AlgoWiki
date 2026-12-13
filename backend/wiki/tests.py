@@ -8579,11 +8579,13 @@ class CompetitionScheduleApiTests(APITestCase):
 
     def test_schedule_supports_date_range_and_defaults_end_date(self):
         self.client.credentials(HTTP_AUTHORIZATION=f"Token {self.school_token.key}")
+        start_date = timezone.localdate() + timedelta(days=20)
+        end_date = start_date + timedelta(days=2)
         response = self.client.post(
             "/api/competition-schedules/",
             {
-                "event_date": (timezone.localdate() + timedelta(days=20)).isoformat(),
-                "end_date": (timezone.localdate() + timedelta(days=22)).isoformat(),
+                "event_date": start_date.isoformat(),
+                "end_date": end_date.isoformat(),
                 "competition_time_range": "09:00-17:00",
                 "competition_type": "Multi-day Contest",
                 "location": "Jinan",
@@ -8593,11 +8595,11 @@ class CompetitionScheduleApiTests(APITestCase):
         )
 
         self.assertEqual(response.status_code, 201)
-        self.assertEqual(response.data["end_date"], (timezone.localdate() + timedelta(days=22)).isoformat())
+        self.assertEqual(response.data["end_date"], end_date.isoformat())
 
         list_response = self.client.get(
             "/api/competition-schedules/",
-            {"year": timezone.localdate().year},
+            {"year": start_date.year},
         )
         items = list_response.data.get("results", list_response.data)
         payload = next(item for item in items if item["id"] == response.data["id"])

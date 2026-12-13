@@ -16,6 +16,7 @@
 10. [GitHub 发布清单](./GitHub发布清单.md)：看发布前检查项
 11. [GHCR 部署与一键更新](./GHCR部署与一键更新.md)：看镜像仓库与一键更新
 12. [补题链接与 Issue 可见性上线说明](./competition-practice-rollout.md)：看某次功能上线说明
+13. [MCP 接入指南](./MCP接入指南.md)：看远程无状态 MCP 端点 `/api/mcp` 的工具清单、客户端配置与自检命令
 
 ## 文档规范
 

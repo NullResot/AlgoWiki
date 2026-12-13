@@ -114,6 +114,7 @@ from .pulse.views import (
     PulseTopicProposalsView,
     PulseVoteView,
 )
+from .mcp.views import McpEndpointView
 
 router = DefaultRouter()
 router.register(r"categories", CategoryViewSet, basename="category")
@@ -342,6 +343,8 @@ urlpatterns = [
         "pulse/admin/ledger/", PulseAdminLedgerView.as_view(), name="pulse-admin-ledger"
     ),
     path("health/", HealthCheckView.as_view(), name="health"),
+    path("mcp", McpEndpointView.as_view(), name="mcp-endpoint-noslash"),
+    path("mcp/", McpEndpointView.as_view(), name="mcp-endpoint"),
     path("captcha/config/", CaptchaPublicConfigView.as_view(), name="captcha-public-config"),
     path(
         "admin/captcha/overview/",
