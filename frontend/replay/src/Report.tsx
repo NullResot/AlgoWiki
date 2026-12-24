@@ -8,13 +8,22 @@ import { Details, Popup } from './StoryDetails.tsx'
 import { AwardBook, AwardPage, type AwardActions } from './AwardPage.tsx'
 import { sheet, toneFor } from './sceneTheme.ts'
 import { REPLAY_HOME } from '../shared/share.ts'
+import { Challenge } from './duel/Challenge.tsx'
 import { PrintReport } from './PrintReport.tsx'
 import './report.css'
 import './story.css'
 
-type Props = { data: PlatformData[]; demo: boolean; errors: string[]; home: () => void; retry: () => void }
+type Props = {
+  onDuelChange: (active: boolean) => void
+  data: PlatformData[]
+  demo: boolean
+  errors: string[]
+  home: () => void
+  retry: () => void
+}
 type View = Platform | 'all'
-type Menu = 'awards' | 'share' | 'directory' | 'accounts' | 'more' | 'warnings' | 'detail' | null
+type Menu =
+  'challenge' | 'awards' | 'share' | 'directory' | 'accounts' | 'more' | 'warnings' | 'detail' | null
 function LogPreview({ fact, stats }: { fact: Fact; stats: Stats }) {
   const p = fact.problem!
   const entries = stats.rows.filter((s) => problemKey(s) === p.key)
@@ -156,11 +165,16 @@ function currentTitle(view: View, data: PlatformData[]) {
   return view === 'all' && data.length > 1 ? [...new Set(data.map((d) => d.handle))].join(' / ') : d.handle
 }
 
-export function Report({ data, demo, home, retry, errors }: Props) {
+export function Report({ data, demo, home, retry, errors, onDuelChange }: Props) {
   const [view, setView] = useState<View>('all')
   const [current, setCurrent] = useState<string>(() => location.hash.slice(1))
   const [choice, setChoice] = useState(0)
   const [menu, setMenu] = useState<Menu>(null)
+  useEffect(() => {
+    if (menu !== 'challenge') return
+    onDuelChange(true)
+    return () => onDuelChange(false)
+  }, [menu, onDuelChange])
   const [allTasks, setAllTasks] = useState(false)
   const [detail, setDetail] = useState<Detail>('list')
   const [saving, setSaving] = useState(false)
@@ -336,6 +350,7 @@ export function Report({ data, demo, home, retry, errors }: Props) {
             actions={{
               pending: saving,
               exportImage: () => void save(),
+              challenge: () => setMenu('challenge'),
               showAwards: () => setMenu('awards'),
               copyLink,
             }}
@@ -394,6 +409,7 @@ export function Report({ data, demo, home, retry, errors }: Props) {
         )}
       </main>
 
+      {menu === 'challenge' && <Challenge data={active} demo={demo} handle={title} onClose={close} />}
       {menu === 'awards' && <AwardBook awards={awards} close={close} />}
       {menu === 'share' && (
         <Popup title="回顾链接" close={close} small>

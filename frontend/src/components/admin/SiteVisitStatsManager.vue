@@ -3,13 +3,18 @@
     <header class="section-head">
       <div>
         <h2>网站访问量</h2>
-        <p class="meta">仅统计站内页面访问量（PV），用于超级管理员查看今日、本周、本月与累计访问趋势。</p>
+        <p class="meta">全站访问量包含年度回顾。打开或刷新回顾页计一次，回顾内翻页不重复计数。</p>
       </div>
       <button class="btn" type="button" :disabled="loading" @click="loadStats">
         {{ loading ? "刷新中..." : "刷新访问量" }}
       </button>
     </header>
 
+    <div v-if="report?.replay" class="visit-scopes" role="group" aria-label="访问量统计范围">
+      <button type="button" :aria-pressed="scope === 'site'" @click="scope = 'site'">全站</button>
+      <button type="button" :aria-pressed="scope === 'replay'" @click="scope = 'replay'">年度回顾</button>
+    </div>
+    <p v-if="scope === 'replay'" class="meta">年度回顾从接入统计时开始计数，不含此前的访问。</p>
     <div v-if="loading && !stats" class="loading-box">
       <SkeletonBlock :lines="4" :line-height="20" label="正在加载访问统计" />
     </div>
@@ -33,7 +38,7 @@
         </div>
       </div>
 
-      <p v-if="stats?.generated_at" class="meta">统计生成时间：{{ formatDateTime(stats.generated_at) }}</p>
+      <p v-if="report?.generated_at" class="meta">统计生成时间：{{ formatDateTime(report.generated_at) }}</p>
 
       <div v-if="stats?.recent_days?.length" class="trend-card">
         <div class="trend-head">
@@ -64,7 +69,9 @@ import { useUiStore } from "../../stores/ui";
 
 const ui = useUiStore();
 const loading = ref(false);
-const stats = ref(null);
+const report = ref(null);
+const scope = ref("site");
+const stats = computed(() => scope.value === "replay" ? report.value?.replay : report.value);
 
 const maxRecentDayViews = computed(() => {
   const rows = Array.isArray(stats.value?.recent_days) ? stats.value.recent_days : [];
@@ -83,7 +90,8 @@ async function loadStats() {
   loading.value = true;
   try {
     const { data } = await api.get("/site-visits/stats/");
-    stats.value = data;
+    if (!data?.replay) scope.value = "site";
+    report.value = data;
   } catch (error) {
     ui.error(getErrorText(error, "访问量统计加载失败"));
   } finally {
@@ -132,6 +140,33 @@ onMounted(() => {
   gap: 8px;
   align-items: start;
   justify-content: space-between;
+}
+
+.visit-scopes {
+  display: inline-flex;
+  justify-self: start;
+  padding: 4px;
+  gap: 4px;
+  border: 1px solid var(--hairline);
+  border-radius: 12px;
+  background: var(--surface-soft);
+}
+
+.visit-scopes button {
+  padding: 7px 16px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text-quiet);
+  font: inherit;
+  cursor: pointer;
+}
+
+.visit-scopes button[aria-pressed="true"] {
+  background: var(--surface-strong);
+  box-shadow: var(--shadow-sm);
+  color: var(--accent);
+  font-weight: 700;
 }
 
 .summary-grid {

@@ -13,3 +13,16 @@
 在 frontend 目录使用 Node.js 22.18 或更新版本运行 `node --test replay/tests/*.ts` 和 `npm run build`。从仓库根目录使用项目的 Python 环境运行 `python backend/manage.py test wiki.test_replay --settings=config.test_settings`。
 
 公开数据来自 [Codeforces](https://codeforces.com/apiHelp)、[AtCoder](https://atcoder.jp/) 和 [AtCoder Problems](https://github.com/kenkoooo/AtCoderProblems/blob/main/doc/api.md)。示例使用公开账号的固定快照。
+## 挑战宿傩
+
+年度称号页的「挑战宿傩」比较当前选择的账号与 tourist 在对应平台的 2026 年公开记录。双方都截止到较早读取数据的时刻。实时记录超时或缺失时使用公开示例快照，并标注截止日期。示例报告本身使用 tourist 的记录，所以会平分。
+
+每项领先得一分，单项平分不计分。总分必须超过对手才能获胜。对比项包括年内通过题数、活跃天数、单场最多通过题数、最长连续提交天数、计分赛场次、首投通过率和最佳计分赛排名。排名越小越好，其他项目越大越好。缺少可比较的数据时会跳过该项。计分期间可暂停或直接查看结果。
+
+对决期间暂停原有背景音乐。可用构建变量 VITE_REPLAY_DUEL_AUDIO 指向适合网站播放的音频。没有配置时可打开 Apple Music 官方《雨愛》播放器，按平台提供的范围播放。
+
+## 访问统计
+
+年度回顾是独立入口。文档加载后向站点现有的访问量接口发送一次固定路径 `/replay/`，不包含查询账号、章节或来源地址。直接打开、扫码打开和刷新会计数。切换平台、生成报告、对战、重播与翻页不另外上报。
+
+「管理 → 网站访问量」中的全站数据已包含年度回顾，可切换到「年度回顾」查看单独的日、周、月、累计数据及近七日趋势。权限沿用原有的超级管理员限制。迁移 0080 为旧数据新增默认值为零的计数列，不追溯旧访问。

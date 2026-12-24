@@ -22,3 +22,5 @@ export async function getRecords(platform: Platform, id: string, signal: AbortSi
   if (signal.aborted) throw signal.reason
   throw new Error('查询耗时较长，请稍后重试。')
 }
+
+export const samplePath = '/replay/example.json'

@@ -44,11 +44,11 @@ function play() {
   }
 }
 
-export function Sound() {
+export function Sound({ paused }: { paused: boolean }) {
   const [enabled, setEnabled] = useState(false)
   useEffect(() => {
-    if (enabled) return play()
-  }, [enabled])
+    if (enabled && !paused) return play()
+  }, [enabled, paused])
   const title = enabled ? '关闭背景音乐' : '开启背景音乐'
   if (!window.AudioContext) return null
   return (

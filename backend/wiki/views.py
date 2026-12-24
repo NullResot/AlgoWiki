@@ -954,61 +954,53 @@ def normalize_review_note(raw_note) -> str:
     return str(raw_note or "").strip()
 
 
-def increment_site_visit_count():
+def increment_site_visit_count(*, replay=False):
     today = timezone.localdate()
     try:
         SiteVisitDailyStat.objects.get_or_create(date=today, defaults={"page_views": 0})
     except IntegrityError:
         pass
-    SiteVisitDailyStat.objects.filter(date=today).update(page_views=F("page_views") + 1)
+    updates = {"page_views": F("page_views") + 1}
+    if replay:
+        updates["replay_page_views"] = F("replay_page_views") + 1
+    SiteVisitDailyStat.objects.filter(date=today).update(**updates)
 
 
 def build_site_visit_stats_payload():
     today = timezone.localdate()
     week_start = today - timedelta(days=today.weekday())
     month_start = today.replace(day=1)
-    totals = SiteVisitDailyStat.objects.aggregate(total=Sum("page_views"))
-
-    def aggregate_from(start_date):
-        return (
-            SiteVisitDailyStat.objects.filter(date__gte=start_date).aggregate(
-                total=Sum("page_views")
-            )["total"]
-            or 0
-        )
-
-    today_views = (
-        SiteVisitDailyStat.objects.filter(date=today)
-        .values_list("page_views", flat=True)
-        .first()
-        or 0
-    )
-
-    recent_days = []
     start_day = today - timedelta(days=6)
-    rows = {
-        item["date"]: item["page_views"]
-        for item in SiteVisitDailyStat.objects.filter(date__gte=start_day)
-        .values("date", "page_views")
-        .order_by("date")
+    filters = {
+        "today": Q(date=today),
+        "week": Q(date__gte=week_start),
+        "month": Q(date__gte=month_start),
+        "total": None,
     }
-    cursor = start_day
-    while cursor <= today:
-        recent_days.append(
-            {
-                "date": cursor.isoformat(),
-                "page_views": int(rows.get(cursor, 0) or 0),
-            }
-        )
-        cursor += timedelta(days=1)
+    totals = SiteVisitDailyStat.objects.aggregate(**{
+        f"{field}_{period}": Sum(field, filter=condition, default=0)
+        for field in ("page_views", "replay_page_views")
+        for period, condition in filters.items()
+    })
+    rows = {
+        item["date"]: item
+        for item in SiteVisitDailyStat.objects.filter(date__range=(start_day, today))
+        .values("date", "page_views", "replay_page_views")
+    }
+
+    def counts(field):
+        return {
+            **{period: int(totals[f"{field}_{period}"]) for period in filters},
+            "recent_days": [
+                {"date": day.isoformat(), "page_views": int(rows.get(day, {}).get(field, 0))}
+                for day in (start_day + timedelta(days=i) for i in range(7))
+            ],
+        }
 
     return {
         "generated_at": timezone.localtime(timezone.now()).isoformat(),
-        "today": int(today_views),
-        "week": int(aggregate_from(week_start)),
-        "month": int(aggregate_from(month_start)),
-        "total": int(totals["total"] or 0),
-        "recent_days": recent_days,
+        **counts("page_views"),
+        "replay": counts("replay_page_views"),
     }
 
 
@@ -15970,7 +15962,8 @@ class SiteVisitTrackView(APIView):
 
     def post(self, request):
         try:
-            increment_site_visit_count()
+            path = request.data.get("path") if isinstance(request.data, dict) else None
+            increment_site_visit_count(replay=path in ("/replay", "/replay/", "/replay/index.html"))
             return Response(status=status.HTTP_204_NO_CONTENT)
         except DatabaseError as exc:
             return schema_outdated_response(exc)

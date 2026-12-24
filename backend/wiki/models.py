@@ -1384,6 +1384,7 @@ class CaptchaAuditLog(models.Model):
 class SiteVisitDailyStat(TimeStampedModel):
     date = models.DateField(unique=True, db_index=True)
     page_views = models.PositiveBigIntegerField(default=0)
+    replay_page_views = models.PositiveBigIntegerField(default=0, db_default=0)
 
     class Meta:
         ordering = ["-date"]

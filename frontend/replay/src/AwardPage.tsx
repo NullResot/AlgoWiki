@@ -48,6 +48,7 @@ export type AwardActions = {
   exportImage: () => void
   copyLink: () => void
   showAwards: () => void
+  challenge: () => void
 }
 export function AwardPage({ awards, actions }: { awards: Awards; actions: AwardActions }) {
   const hidden = awards.hidden.flatMap((s) => (s.award ? [s.award] : []))
@@ -68,6 +69,21 @@ export function AwardPage({ awards, actions }: { awards: Awards; actions: AwardA
           隐藏 {hidden.length} / {awards.hidden.length}
         </span>
         <Icon name="right" size={15} />
+      </button>
+      <button className="challenge-start" onClick={actions.challenge}>
+        <svg
+          viewBox="0 0 24 24"
+          width="22"
+          height="22"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="2"
+          strokeLinejoin="round"
+          aria-hidden="true"
+        >
+          <path d="M2 2l5 1 12 13-3 3L3 7zM13 20l7-7m-3 4 5 5M15 6l3-3 4-1-1 5-3 3m-8 5-4 4-2-2 4-4M4 13l7 7m-4-3-5 5" />
+        </svg>
+        挑战宿傩
       </button>
       <div className="award-actions">
         <button className="export-review" onClick={actions.exportImage} disabled={actions.pending}>

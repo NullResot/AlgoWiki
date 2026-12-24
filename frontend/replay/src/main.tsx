@@ -167,6 +167,7 @@ function Sky() {
 function App() {
   const [query, setQuery] = useState(readQuery)
   const [ids, setIds] = useState<Handles>({ cf: query.cf, at: query.at })
+  const [duelOpen, setDuelOpen] = useState(false)
   const [notes, setNotes] = useState(false)
   const [result, setResult] = useState<Result>()
   const [message, setMessage] = useState('')
@@ -255,11 +256,12 @@ function App() {
             数据说明
           </button>
           <span className="tool-divider" />
-          <Sound />
+          <Sound paused={duelOpen} />
         </div>
       </header>
       {showing ? (
         <Report
+          onDuelChange={setDuelOpen}
           data={result.data}
           demo={query.demo}
           errors={result.errors}
@@ -355,3 +357,14 @@ function App() {
 }
 
 createRoot(document.getElementById('root')!).render(<App />)
+
+// This entry point bypasses the main site's Vue router. Track the document once,
+// never the handle, query string, chapter, polling request or challenge dialog.
+void fetch('/api/site-visits/track/', {
+  method: 'POST',
+  headers: { 'Content-Type': 'application/json' },
+  body: JSON.stringify({ path: '/replay/' }),
+  credentials: 'omit',
+  referrerPolicy: 'no-referrer',
+  keepalive: true,
+}).catch(() => {})
