@@ -357,3 +357,14 @@ function App() {
 }
 
 createRoot(document.getElementById('root')!).render(<App />)
+
+// This entry point bypasses the main site's Vue router. Track the document once,
+// never the handle, query string, chapter, polling request or challenge dialog.
+void fetch('/api/site-visits/track/', {
+  method: 'POST',
+  headers: { 'Content-Type': 'application/json' },
+  body: JSON.stringify({ path: '/replay/' }),
+  credentials: 'omit',
+  referrerPolicy: 'no-referrer',
+  keepalive: true,
+}).catch(() => {})

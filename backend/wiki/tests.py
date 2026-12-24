@@ -7223,6 +7223,32 @@ class AdminOverviewAndEventTests(APITestCase):
         self.assertEqual(stats_response.data["total"], expected_total)
         self.assertEqual(len(stats_response.data["recent_days"]), 7)
 
+    def test_replay_visits_are_a_subset_of_site_visits(self):
+        today = timezone.localdate()
+        yesterday = today - timedelta(days=1)
+        SiteVisitDailyStat.objects.create(date=yesterday, page_views=5, replay_page_views=2)
+        SiteVisitDailyStat.objects.create(date=today - timedelta(days=45), page_views=8)
+
+        # The replay document is public. Tracking does not depend on login.
+        for path in ("/replay/", "/replay", "/replay/index.html", "/replay-other", "/"):
+            response = self.client.post("/api/site-visits/track/", {"path": path}, format="json")
+            self.assertEqual(response.status_code, 204)
+        self.assertIn(self.client.get("/api/site-visits/stats/").status_code, (401, 403))
+        self.client.credentials(HTTP_AUTHORIZATION=f"Token {self.admin_token.key}")
+        self.assertEqual(self.client.get("/api/site-visits/stats/").status_code, 403)
+
+        self.client.credentials(HTTP_AUTHORIZATION=f"Token {self.superadmin_token.key}")
+        stats = self.client.get("/api/site-visits/stats/").data
+        self.assertEqual(stats["total"], 18)
+        self.assertEqual(stats["today"], 5)
+        self.assertEqual(stats["recent_days"][-1]["page_views"], 5)
+        replay = stats["replay"]
+        self.assertEqual(replay["total"], 5)
+        self.assertEqual(replay["today"], 3)
+        self.assertEqual(replay["week"], 3 if today.weekday() == 0 else 5)
+        self.assertEqual(replay["month"], 3 if today.day == 1 else 5)
+        self.assertEqual([day["page_views"] for day in replay["recent_days"]], [0, 0, 0, 0, 0, 2, 3])
+
     def test_event_filters_and_export(self):
         old_event = ContributionEvent.objects.create(
             user=self.admin,
