@@ -7,15 +7,14 @@ import { Figure, SceneArt, Spark } from './StoryArt.tsx'
 import { Details, Popup } from './StoryDetails.tsx'
 import { AwardBook, AwardPage, type AwardActions } from './AwardPage.tsx'
 import { sheet, toneFor } from './sceneTheme.ts'
-import { shareLink, isLoopback } from '../shared/share.ts'
-import { ShareSettings, configuredAddress, localPreview } from './ShareSettings.tsx'
+import { REPLAY_HOME } from '../shared/share.ts'
 import { PrintReport } from './PrintReport.tsx'
 import './report.css'
 import './story.css'
 
 type Props = { data: PlatformData[]; demo: boolean; errors: string[]; home: () => void; retry: () => void }
 type View = Platform | 'all'
-type Menu = 'address' | 'awards' | 'share' | 'directory' | 'accounts' | 'more' | 'warnings' | 'detail' | null
+type Menu = 'awards' | 'share' | 'directory' | 'accounts' | 'more' | 'warnings' | 'detail' | null
 function LogPreview({ fact, stats }: { fact: Fact; stats: Stats }) {
   const p = fact.problem!
   const entries = stats.rows.filter((s) => problemKey(s) === p.key)
@@ -185,8 +184,6 @@ export function Report({ data, demo, home, retry, errors }: Props) {
   const warnings = [...errors, ...data.flatMap((d) => d.warnings.map((w) => names[d.platform] + ' · ' + w))]
   const last = index === pages.length - 1
   const title = currentTitle(view, active)
-  const [address, setAddress] = useState(configuredAddress)
-  const url = shareLink(address, active, demo)
   const awards = pages.at(-1)!.facts[0].awards!
   useEffect(() => {
     history.replaceState(null, '', location.pathname + location.search + '#' + page.scene)
@@ -241,8 +238,8 @@ export function Report({ data, demo, home, retry, errors }: Props) {
   }
   async function copyLink() {
     try {
-      await navigator.clipboard.writeText(url)
-      setNotice(isLoopback(url) ? '已复制本机链接，手机分享网址可在「更多」设置。' : '回顾链接已复制')
+      await navigator.clipboard.writeText(REPLAY_HOME)
+      setNotice('年度回顾首页链接已复制')
     } catch {
       setMenu('share')
     }
@@ -252,14 +249,8 @@ export function Report({ data, demo, home, retry, errors }: Props) {
     setSaving(true)
     try {
       const { savePoster } = await import('./poster.ts')
-      await savePoster({ stats, data: active, pages, demo, partial: !!warnings.length, url, compact })
-      setNotice(
-        isLoopback(url)
-          ? '图片已生成。二维码仅限本机，可在「更多」设置分享网址。'
-          : compact
-            ? '精简海报已生成'
-            : '完整回顾长图已生成',
-      )
+      await savePoster({ stats, data: active, pages, demo, partial: !!warnings.length, compact })
+      setNotice(compact ? '精简海报已生成' : '完整回顾长图已生成')
     } catch {
       setNotice('图片导出失败，请重试或使用精简海报。')
     } finally {
@@ -403,23 +394,12 @@ export function Report({ data, demo, home, retry, errors }: Props) {
         )}
       </main>
 
-      {menu === 'address' && (
-        <ShareSettings
-          base={address}
-          close={close}
-          save={(value) => {
-            setAddress(value)
-            close()
-            setNotice('分享网址已更新')
-          }}
-        />
-      )}
       {menu === 'awards' && <AwardBook awards={awards} close={close} />}
       {menu === 'share' && (
         <Popup title="回顾链接" close={close} small>
-          <p className="log-note">长按或选中下方网址即可复制。链接包含当前展示的用户名。</p>
-          <a className="shared-url" href={url} target="_blank" rel="noreferrer">
-            {url}
+          <p className="log-note">长按或选中下方网址即可复制。打开后即可输入自己的 ID，生成年度回顾。</p>
+          <a className="shared-url" href={REPLAY_HOME} target="_blank" rel="noreferrer">
+            {REPLAY_HOME}
           </a>
         </Popup>
       )}
@@ -491,14 +471,8 @@ export function Report({ data, demo, home, retry, errors }: Props) {
               }}
             >
               <Icon name="link" />
-              复制回顾链接
+              复制回顾首页链接
             </button>
-            {localPreview && (
-              <button onClick={() => setMenu('address')}>
-                <Icon name="link" />
-                设置分享网址
-              </button>
-            )}
             <button onClick={() => setMenu('awards')}>
               <Icon name="check" />
               称号图鉴

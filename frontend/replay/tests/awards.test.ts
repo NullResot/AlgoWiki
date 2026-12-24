@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs'
 import { START, DAY, type PlatformData, type Submission } from '../shared/model.ts'
 import { summarize } from '../shared/analysis.ts'
 import { memories } from '../shared/memories.ts'
-import { shareLink } from '../shared/share.ts'
+import { REPLAY_HOME } from '../shared/share.ts'
 
 const sub = (offset: number, problem = 'A', properties: Partial<Submission> = {}): Submission => ({
   platform: 'cf',
@@ -92,16 +92,9 @@ test('同一道题的重复通过不能触发压线成就，练习赛也不计�
   assert.ok(!a.hidden[1].award)
 })
 
-test('长图只链接到当前选中的平台，保留网址子路径并移除浏览器当前页和无关参数', () => {
-  const base = 'https://example.org/annual/?other=1#finale'
-  const data = [
-    { platform: 'cf', handle: 'Red.Blue-23' },
-    { platform: 'at', handle: 'user_20' },
-  ] as const
-  assert.equal(shareLink(base, [...data], false), 'https://example.org/annual/?cf=Red.Blue-23&at=user_20')
-  assert.equal(shareLink(base, [data[1]], false), 'https://example.org/annual/?at=user_20')
-  assert.equal(shareLink(base, [...data], true), 'https://example.org/annual/?demo=1')
-  assert.equal(shareLink(base, [data[1]], true), 'https://example.org/annual/?demo=at')
-  assert.throws(() => shareLink('file:///tmp/doc', [...data], true))
-  assert.throws(() => shareLink('https://u:p@example.org/', [...data], true))
+test('分享图及复制链接固定指向年度回顾首页，不能带账号、示例或章节参数', () => {
+  const destination = new URL(REPLAY_HOME)
+  assert.equal(destination.href, 'https://www.algowiki.cn/replay/')
+  assert.equal(destination.search, '')
+  assert.equal(destination.hash, '')
 })

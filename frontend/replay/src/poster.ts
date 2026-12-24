@@ -1,3 +1,4 @@
+import { REPLAY_HOME } from '../shared/share.ts'
 import QRCode from 'qrcode'
 import { competition, number, signed, type Stats } from '../shared/analysis.ts'
 import { dayNumber, formatDate, names, type PlatformData } from '../shared/model.ts'
@@ -10,7 +11,6 @@ export interface ExportOptions {
   pages: Memory[]
   demo: boolean
   partial: boolean
-  url: string
   compact: boolean
 }
 const WIDTH = 1080
@@ -105,7 +105,7 @@ function paintQR(
   ctx.restore()
 }
 
-export async function savePoster({ stats: s, data, pages, partial, demo, compact, url }: ExportOptions) {
+export async function savePoster({ stats: s, data, pages, partial, demo, compact }: ExportOptions) {
   const awards = pages.at(-1)?.facts[0].awards
   if (!awards) throw new Error('Missing award')
   const canvas = document.createElement('canvas')
@@ -123,7 +123,7 @@ export async function savePoster({ stats: s, data, pages, partial, demo, compact
   const bonus = awards.hidden.flatMap((h) => (h.award ? [h.award] : []))
   const coverH = 610
   const overviewH = 219 + (s.rows.length ? 286 : 0) + data.length * 113
-  const urls = wrap(ctx, url, 620, 27)
+  const urls = wrap(ctx, REPLAY_HOME, 620, 27)
   const endH = Math.max(388, 235 + urls.length * 38)
   const hiddenH = bonus.length ? 104 + bonus.length * 68 : 0
   const height = coverH + overviewH + sections.reduce((sum, c) => sum + c.height, 0) + hiddenH + endH
@@ -329,8 +329,8 @@ export async function savePoster({ stats: s, data, pages, partial, demo, compact
   }
   rect(0, y, WIDTH, endH, '#101d42')
   rect(0, y, WIDTH, 3, '#405e9c')
-  label('扫码查看完整回顾', 62, y + 93, 45, gold, true, 650)
-  label('XCPC Replay  ·  2026', 62, y + 151, 32, white, true)
+  label('扫码生成你的年度回顾', 62, y + 93, 45, gold, true, 650)
+  label('输入 Codeforces 或 AtCoder ID 即可查看', 62, y + 151, 29, white, true, 612)
   urls.forEach((line, i) => label(line, 62, y + 210 + i * 38, 27, '#dce8ff'))
   label(
     '截至 2026 年 ' + formatDate(dayNumber(s.asOf)) + (partial ? '   ·   部分记录不可用' : ''),
@@ -341,7 +341,7 @@ export async function savePoster({ stats: s, data, pages, partial, demo, compact
     false,
     625,
   )
-  paintQR(ctx, url, 705, y + (endH - 333) / 2, 333, scale)
+  paintQR(ctx, REPLAY_HOME, 705, y + (endH - 333) / 2, 333, scale)
   const blob = await new Promise<Blob>((resolve, reject) =>
     canvas.toBlob((b) => (b ? resolve(b) : reject()), 'image/png'),
   )
