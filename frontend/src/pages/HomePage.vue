@@ -9,16 +9,6 @@
         </span>
         <span class="replay-cta">查看我的回顾 <span aria-hidden="true">↗</span></span>
       </a>
-      <Transition name="aw-collapse">
-        <PulseFirstVisitSheet
-          v-if="showPulseFirstVisit"
-          :progress="pulse.progressCount"
-          :question-complete="pulse.state.communityCompleted"
-          :challenge-complete="pulse.state.challengeCompleted"
-          :poll-complete="pulse.state.pollCompleted"
-          @close="showPulseFirstVisit = false"
-        />
-      </Transition>
       <section class="home-above-fold">
         <section class="hero-block">
           <div class="hero-kicker">ALGO WIKI</div>
@@ -210,19 +200,15 @@ import api from "../services/api";
 import EmptyErrorState from "../components/EmptyErrorState.vue";
 import ImageUploadHelper from "../components/ImageUploadHelper.vue";
 import SkeletonBlock from "../components/SkeletonBlock.vue";
-import PulseFirstVisitSheet from "../components/pulse-demo/PulseFirstVisitSheet.vue";
 import { renderMarkdown } from "../services/markdown";
 import { useAuthStore } from "../stores/auth";
-import { usePulseStore } from "../stores/pulse";
 import { useUiStore } from "../stores/ui";
 import { extractApiError, formatDateTime } from "../utils/format";
 import { sanitizeHref } from "../utils/url";
 
 const router = useRouter();
 const auth = useAuthStore();
-const pulse = usePulseStore();
 const ui = useUiStore();
-const showPulseFirstVisit = ref(false);
 const announcementHistory = ref([]);
 const loadingAnnouncements = ref(true);
 const announcementsError = ref("");
@@ -464,22 +450,7 @@ watch(
   { deep: false }
 );
 
-watch(
-  () => pulse.state.edition?.date,
-  (dateKey, previousDateKey) => {
-    if (previousDateKey && dateKey !== previousDateKey && pulse.showFirstVisit && !pulse.isComplete) {
-      showPulseFirstVisit.value = true;
-      pulse.dismissFirstVisit();
-    }
-  }
-);
-
 onMounted(async () => {
-  await pulse.initialize().catch(() => {});
-  if (pulse.showFirstVisit && !pulse.isComplete) {
-    showPulseFirstVisit.value = true;
-    pulse.dismissFirstVisit();
-  }
   await Promise.allSettled([loadAnnouncementHistory(), loadTeamMembers(), loadMyTeamMember()]);
 });
 </script>
