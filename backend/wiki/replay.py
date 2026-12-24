@@ -171,13 +171,24 @@ def _at_submissions(handle, start, end):
 
 
 def _at_metadata(key, warnings):
-    cached = cache.get("replay:at:" + key)
+    cached = cache.get("replay:at:v2:" + key)
     if cached is not None:
         return cached
     try:
         raw = _at_request("resources/" + key + ".json")
         if key == "problems" and isinstance(raw, list):
-            result = {r["id"]: r["title"] for r in raw}
+            # A problem can be reused with a different letter in another contest.
+            # Keep the title without its position, and only reuse a supplied index
+            # if the source contest is exactly the one on the submission.
+            result = {
+                r["id"]: [r.get("name") or r["title"].split(". ", 1)[-1],
+                          r.get("contest_id"), r.get("problem_index")]
+                for r in raw
+            }
+        elif key == "contest-problem" and isinstance(raw, list):
+            result = {}
+            for r in raw:
+                result.setdefault(r["contest_id"], {})[r["problem_id"]] = r["problem_index"]
         elif key == "problem-models" and isinstance(raw, dict):
             result = {}
             for pid, item in raw.items():
@@ -187,10 +198,22 @@ def _at_metadata(key, warnings):
         else:
             raise SourceUnavailable
     except (SourceUnavailable, KeyError, TypeError):
-        warnings.append("题名暂时不可用。" if key == "problems" else "题目难度暂时不可用。")
+        warnings.append({
+            "problems": "题名暂时不可用。",
+            "contest-problem": "比赛题号暂时不可用，无法确认的题目仅展示题名。",
+            "problem-models": "题目难度暂时不可用。",
+        }[key])
         return {}
-    cache.set("replay:at:" + key, result, timeout=43200)
+    cache.set("replay:at:v2:" + key, result, timeout=43200)
     return result
+
+
+def _at_title(contest, pid, titles, positions):
+    name, source, source_index = titles.get(pid, (pid, None, None))
+    index = positions.get(contest, {}).get(pid)
+    if not index and source == contest:
+        index = source_index
+    return f"{index}. {name}" if index else name
 
 
 def _atcoder(handle, start, end, warnings):
@@ -221,13 +244,14 @@ def _atcoder(handle, start, end, warnings):
     if not rows:
         return rows, rounds
     titles = _at_metadata("problems", warnings)
+    positions = _at_metadata("contest-problem", warnings)
     ratings = _at_metadata("problem-models", warnings)
     submissions = []
     for row in rows:
         pid, contest, when = row["problem_id"], row["contest_id"], row["epoch_second"]
         entry = {
             "platform": "at", "time": when, "submissionId": row["id"], "contest": contest,
-            "problem": pid, "title": titles.get(pid, pid), "difficulty": ratings.get(pid),
+            "problem": pid, "title": _at_title(contest, pid, titles, positions), "difficulty": ratings.get(pid),
             "lang": row.get("language", ""), "verdict": row["result"],
         }
         window = windows.get(contest)
@@ -277,7 +301,7 @@ def replay(request):
     year = request.GET.get("year", "2026")
     if platform not in HANDLES or not HANDLES[platform].fullmatch(handle) or year not in {"2025", "2026"}:
         return JsonResponse({"error": "请检查平台、用户名和年份。"}, status=400)
-    key = f"replay:2026:v1:{year}:{platform}:{handle}"
+    key = f"replay:2026:v2:{year}:{platform}:{handle}"
     cached = cache.get(key)
     if cached:
         status, payload = cached

@@ -141,3 +141,28 @@ test('完整示例中场景互不重复，所有页面都有可展示的数据�
     assert.equal(bytes.toString('ascii', 8, 12), 'WEBP')
   }
 })
+
+test('同一 AtCoder 题目跨场次复用时，赛时纪录引用对应场次的题名和原题链接', () => {
+  const first = entry(1, 'abc440_a', 'AC', {
+    platform: 'at',
+    contest: 'abc440',
+    title: 'A. Octave',
+    contestStart: START - 70,
+  })
+  const other = entry(200, 'abc440_a', 'AC', {
+    platform: 'at',
+    contest: 'adt_easy_20261123_2',
+    title: 'B. Octave',
+    contestStart: START + 198,
+  })
+  const data = [{ ...statsOf([first, other]), platform: 'at' as const }]
+  const stats = summarize(data)
+  assert.equal(stats.solved.length, 1)
+  const pages = memories(stats, data)
+  const fastest = pages.find((p) => p.scene === 'fastest')!.facts[0]
+  const last = pages.find((p) => p.scene === 'longest')!.facts[0]
+  assert.equal(fastest.subject?.title, 'ADT_EASY_20261123_2 · B. Octave')
+  assert.equal(last.subject?.title, 'ABC440 · A. Octave')
+  assert.equal(last.value, '00:01:11')
+  assert.equal(last.subject?.url, 'https://atcoder.jp/contests/abc440/tasks/abc440_a')
+})
