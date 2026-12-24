@@ -47,6 +47,8 @@ class FrontendDistView(SafeFileView):
             raise Http404("Frontend dist directory does not exist.")
 
         relative_path = str(path or "").lstrip("/")
+        if relative_path in {"replay", "replay/", "replay/index.html"}:
+            return self.serve_file(dist_root, "replay/index.html")
         if relative_path:
             candidate = self._safe_join(dist_root, relative_path)
             if candidate.is_file():

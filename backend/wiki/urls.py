@@ -1,6 +1,7 @@
 from django.urls import include, path
 from rest_framework.routers import DefaultRouter
 
+from .replay import replay
 from .views import (
     AnnouncementViewSet,
     AdminOverviewView,
@@ -228,6 +229,7 @@ router.register(
 )
 
 urlpatterns = [
+    path("replay/", replay, name="annual-replay"),
     path("pulse/today/", PulseTodayView.as_view(), name="pulse-today"),
     path("pulse/answers/", PulseAnswerView.as_view(), name="pulse-answers"),
     path(

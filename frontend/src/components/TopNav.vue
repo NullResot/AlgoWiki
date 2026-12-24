@@ -69,6 +69,9 @@
             </a>
           </RouterLink>
         </template>
+        <a class="nav-link annual-tab" href="/replay/" target="_blank" rel="noopener noreferrer">
+          <img src="/replay/trophy.svg" width="17" height="17" alt="" />年度回顾
+        </a>
       </nav>
 
       <div class="actions">
@@ -288,6 +291,9 @@
             <button type="submit" class="btn btn-mini btn-accent">搜索</button>
           </div>
         </form>
+        <a class="mobile-link annual-tab" href="/replay/" target="_blank" rel="noopener noreferrer">
+          <img src="/replay/trophy.svg" width="17" height="17" alt="" />2026 年度回顾
+        </a>
         <template v-for="item in primaryNav" :key="`mobile-${item.key}`">
           <div v-if="item.kind === 'dropdown'" class="mobile-group">
             <span class="mobile-group-title">{{ item.name }}</span>
@@ -2244,5 +2250,30 @@ onBeforeUnmount(() => {
     transition: opacity var(--dur-fast, 80ms) ease;
     transform: none !important;
   }
+}
+
+.topbar-shell .annual-tab {
+  align-self: center;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 34px;
+  min-height: 34px;
+  gap: 6px;
+  padding: 0 11px;
+  border: 1px solid #455aaa;
+  border-radius: 9px;
+  background: #172859;
+  color: #ffdf74;
+  font-size: 14px;
+  font-weight: 700;
+  text-decoration: none;
+  white-space: nowrap;
+}
+.annual-tab:hover { filter: brightness(1.2); }
+.annual-tab img { image-rendering: pixelated; }
+@media (min-width: 1321px) and (max-width: 1550px) {
+  .top-search { width: 154px; min-width: 115px; }
+  .top-search-kbd { display: none; }
 }
 </style>
