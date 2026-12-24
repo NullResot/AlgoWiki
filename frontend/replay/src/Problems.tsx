@@ -16,9 +16,10 @@ export type Filter = { label: string; matches: (problem: Problem) => boolean }
 type Pick = (filter: Filter) => void
 
 function ProblemName({ problem: p }: { problem: Problem }) {
-  const { platform, contest, problem, title } = p.info
+  const submission = p.firstAC ?? p.last
+  const { platform, contest, problem, title } = submission
   return (
-    <a href={problemLink(p.info)} target="_blank" rel="noreferrer" className="problem-name">
+    <a href={problemLink(submission)} target="_blank" rel="noreferrer" className="problem-name">
       <span>
         {platform === 'cf' ? contest + problem : contest.toUpperCase()}　{title}
       </span>
@@ -54,7 +55,7 @@ export function Difficulty({
     const label = i === 0 ? '< ' + end : end === Infinity ? start + '+' : start + '–' + (end - 1)
     return { label, matches, count: rated.filter(matches).length }
   })
-  const cats = frequency(solved.flatMap((problem) => category(problem.info)))
+  const cats = frequency(solved.flatMap((problem) => category(problem.firstAC ?? problem.info)))
   const max = Math.max(...ranges.map((b) => b.count), 1)
   if (!solved.length) return null
   return (
@@ -113,7 +114,9 @@ export function Difficulty({
                   pick({
                     label: names[p] + ' · ' + (tags[name] ?? name),
                     matches: (item) =>
-                      !!item.firstAC && item.info.platform === p && category(item.info).includes(name),
+                      !!item.firstAC &&
+                      item.info.platform === p &&
+                      category(item.firstAC ?? item.info).includes(name),
                   })
                 }
               >
@@ -247,7 +250,7 @@ export function ProblemList({
     .filter((p) => {
       if (filter && !filter.matches(p)) return false
       if ((mode === '已通过' && !p.firstAC) || (mode === '待补题' && p.firstAC)) return false
-      const x = p.info
+      const x = p.firstAC ?? p.last
       return (
         !term ||
         [x.title, x.problem, x.contest + x.problem, ...category(x).flatMap((c) => [c, tags[c] ?? ''])].some(

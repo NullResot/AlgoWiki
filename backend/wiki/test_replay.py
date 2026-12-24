@@ -85,7 +85,7 @@ class ReplayTests(SimpleTestCase):
         }
         with patch.object(replay, "_at_request", side_effect=[
             [record, dict(record, id=2, epoch_second=start + 7200)], [change],
-            [{"id": "abc_a", "title": "A"}], {"abc_a": {"difficulty": 0}},
+            [{"id": "abc_a", "title": "A"}], [], {"abc_a": {"difficulty": 0}},
         ]):
             data = replay.build_report("at", "sample", 2026)
         first, last = data["submissions"]
@@ -98,3 +98,27 @@ class ReplayTests(SimpleTestCase):
         with patch.object(replay, "_at_request", side_effect=[[], [], replay.MissingUser]):
             with self.assertRaises(replay.MissingUser):
                 replay.build_report("at", "sample", 2026)
+
+    def test_reused_problem_takes_its_letter_from_submission_contest(self):
+        start, _ = replay._period(2026)
+        row = {"id": 1, "contest_id": "abc440", "problem_id": "abc440_a", "result": "AC",
+               "epoch_second": start + 71}
+        other = dict(row, id=2, contest_id="adt_easy_20261123_2")
+        with patch.object(replay, "_at_request", side_effect=[
+            [row, other], [],
+            [{"id": "abc440_a", "title": "B. Octave", "name": "Octave",
+              "contest_id": other["contest_id"], "problem_index": "B"}],
+            [{"contest_id": "abc440", "problem_id": "abc440_a", "problem_index": "A"},
+             {"contest_id": other["contest_id"], "problem_id": "abc440_a", "problem_index": "B"}],
+            {},
+        ]):
+            result = replay.build_report("at", "sample", 2026)
+        self.assertEqual([s["title"] for s in result["submissions"]], ["A. Octave", "B. Octave"])
+        self.assertEqual(result["submissions"][0]["problem"], "abc440_a")
+
+    def test_unknown_position_does_not_inherit_another_contests_letter(self):
+        titles = {"abc440_a": ["Octave", "adt_easy_20261123_2", "B"]}
+        self.assertEqual(replay._at_title("abc440", "abc440_a", titles, {}), "Octave")
+        self.assertEqual(replay._at_title("adt_easy_20261123_2", "abc440_a", titles, {}), "B. Octave")
+        self.assertEqual(replay._at_title("arc103", "arc103_d",
+                         {"arc103_d": ["Distance Sums", "arc103", "F"]}, {}), "F. Distance Sums")

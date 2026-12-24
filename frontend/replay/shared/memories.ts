@@ -87,10 +87,10 @@ export function problemTitle(s: Submission) {
   const code = s.platform === 'cf' ? s.contest + s.problem : s.contest.toUpperCase()
   return code + ' · ' + s.title
 }
-function problemItem(p: Problem) {
+function problemItem(p: Problem, submission = p.firstAC ?? p.last) {
   return {
     problem: p,
-    subject: { title: problemTitle(p.info), url: problemLink(p.info), platform: p.info.platform },
+    subject: { title: problemTitle(submission), url: problemLink(submission), platform: submission.platform },
   }
 }
 function eventItem(platform: Platform, id: string, title: string) {
@@ -291,7 +291,7 @@ export function memories(s: Stats, data: PlatformData[], finishes = timedFinishe
     '最常遇到的题型',
     ...data.map(({ platform }) => {
       const popular = frequency(
-        tasks.filter((t) => t.info.platform === platform).flatMap((p) => category(p.info)),
+        tasks.filter((t) => t.info.platform === platform).flatMap((p) => category(p.firstAC ?? p.info)),
       )[0]
       if (!popular) return
       return {
@@ -307,7 +307,9 @@ export function memories(s: Stats, data: PlatformData[], finishes = timedFinishe
         filter: {
           label: tags[popular.name] ?? popular.name,
           matches: (p: Problem) =>
-            !!p.firstAC && p.info.platform === platform && category(p.info).includes(popular.name),
+            !!p.firstAC &&
+            p.info.platform === platform &&
+            category(p.firstAC ?? p.info).includes(popular.name),
         },
       }
     }),
@@ -357,7 +359,7 @@ export function memories(s: Stats, data: PlatformData[], finishes = timedFinishe
         title: '离午夜最近的一次提交',
         value: localClock(nearMidnight.time),
         caption: dateLabel(nearMidnight.time),
-        ...problemItem(p),
+        ...problemItem(p, nearMidnight),
         text:
           '离零点只差 ' +
           stopwatch(distance) +
@@ -477,7 +479,7 @@ export function memories(s: Stats, data: PlatformData[], finishes = timedFinishe
       title,
       value: stopwatch(seconds),
       caption: dateLabel(ac.time),
-      ...problemItem(p),
+      ...problemItem(p, ac),
       clock,
       text: titleOfContest + '　·　第 ' + f.tries + ' 次提交通过',
       progress: ac.contestEnd != null ? f.elapsed / (f.elapsed + f.remaining!) : undefined,
