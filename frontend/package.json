@@ -13,7 +13,7 @@
     "test:security": "node --test tests/security-boundaries.test.mjs tests/frontend-security.test.mjs"
   },
   "dependencies": {
-    "axios": "^1.21.1",
+    "axios": "^1.22.0",
     "dompurify": "^3.5.0",
     "highlight.js": "^11.11.0",
     "katex": "^0.19.1",
