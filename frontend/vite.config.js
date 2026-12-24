@@ -5,6 +5,7 @@ import legacy from "@vitejs/plugin-legacy";
 const devProxyTarget = process.env.VITE_DEV_PROXY_TARGET || "http://127.0.0.1:8001";
 
 export default defineConfig({
+  esbuild: { jsx: "automatic" },
   plugins: [
     vue(),
     legacy({
@@ -24,6 +25,7 @@ export default defineConfig({
     }),
   ],
   build: {
+    rollupOptions: { input: { site: "index.html", replay: "replay/index.html" } },
     cssTarget: ["chrome58", "safari11"],
   },
   server: {

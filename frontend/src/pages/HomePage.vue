@@ -1,16 +1,14 @@
 ﻿<template>
   <section class="home-redesign">
     <div class="home-inner">
-      <Transition name="aw-collapse">
-        <PulseFirstVisitSheet
-          v-if="showPulseFirstVisit"
-          :progress="pulse.progressCount"
-          :question-complete="pulse.state.communityCompleted"
-          :challenge-complete="pulse.state.challengeCompleted"
-          :poll-complete="pulse.state.pollCompleted"
-          @close="showPulseFirstVisit = false"
-        />
-      </Transition>
+      <a class="replay-banner" href="/replay/" target="_blank" rel="noopener noreferrer">
+        <img src="/replay/trophy.svg" alt="" width="38" height="38" />
+        <span class="replay-label">
+          <strong>2026 年度刷题回顾</strong>
+          <span>Codeforces · AtCoder</span>
+        </span>
+        <span class="replay-cta">查看我的回顾 <span aria-hidden="true">↗</span></span>
+      </a>
       <section class="home-above-fold">
         <section class="hero-block">
           <div class="hero-kicker">ALGO WIKI</div>
@@ -202,19 +200,15 @@ import api from "../services/api";
 import EmptyErrorState from "../components/EmptyErrorState.vue";
 import ImageUploadHelper from "../components/ImageUploadHelper.vue";
 import SkeletonBlock from "../components/SkeletonBlock.vue";
-import PulseFirstVisitSheet from "../components/pulse-demo/PulseFirstVisitSheet.vue";
 import { renderMarkdown } from "../services/markdown";
 import { useAuthStore } from "../stores/auth";
-import { usePulseStore } from "../stores/pulse";
 import { useUiStore } from "../stores/ui";
 import { extractApiError, formatDateTime } from "../utils/format";
 import { sanitizeHref } from "../utils/url";
 
 const router = useRouter();
 const auth = useAuthStore();
-const pulse = usePulseStore();
 const ui = useUiStore();
-const showPulseFirstVisit = ref(false);
 const announcementHistory = ref([]);
 const loadingAnnouncements = ref(true);
 const announcementsError = ref("");
@@ -456,22 +450,7 @@ watch(
   { deep: false }
 );
 
-watch(
-  () => pulse.state.edition?.date,
-  (dateKey, previousDateKey) => {
-    if (previousDateKey && dateKey !== previousDateKey && pulse.showFirstVisit && !pulse.isComplete) {
-      showPulseFirstVisit.value = true;
-      pulse.dismissFirstVisit();
-    }
-  }
-);
-
 onMounted(async () => {
-  await pulse.initialize().catch(() => {});
-  if (pulse.showFirstVisit && !pulse.isComplete) {
-    showPulseFirstVisit.value = true;
-    pulse.dismissFirstVisit();
-  }
   await Promise.allSettled([loadAnnouncementHistory(), loadTeamMembers(), loadMyTeamMember()]);
 });
 </script>
@@ -588,9 +567,9 @@ onMounted(async () => {
 }
 
 .home-above-fold {
-  min-height: calc(100vh - 118px);
-  min-height: max(640px, calc(100vh - 118px));
-  min-height: max(640px, calc(100svh - 118px));
+  min-height: calc(100vh - 228px);
+  min-height: max(640px, calc(100vh - 228px));
+  min-height: max(640px, calc(100svh - 228px));
   display: grid;
   align-content: center;
   gap: clamp(18px, 2vw, 28px);
@@ -634,6 +613,51 @@ onMounted(async () => {
   font-weight: 500;
   line-height: 1.34;
   color: var(--text-quiet);
+}
+
+.replay-banner {
+  margin: 6px auto 16px;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  width: 100%;
+  min-height: 96px;
+  padding: 18px clamp(20px, 3vw, 48px);
+  text-align: left;
+  color: white;
+  border-radius: 16px;
+  border: 1px solid #637dee;
+  background: linear-gradient(90deg, #070e39 5%, #081846eb 22%, #0b195835 65%, #060c3499 100%),
+    url("/replay/rooftop.webp") right 88% / cover no-repeat;
+  box-shadow: 0 7px 18px #0a206823;
+  text-decoration: none;
+}
+.replay-banner img { image-rendering: pixelated; }
+.replay-label { display: grid; gap: 3px; color: #fff; line-height: 1.35; }
+.replay-label strong { font-size: 21px; font-weight: 750; letter-spacing: .02em; }
+.replay-label > span { font-size: 13px; color: #c8d9ff; }
+.replay-cta {
+  margin-left: auto;
+  color: #211b36;
+  background: #ffdc68;
+  padding: 9px 14px;
+  border-radius: 7px;
+  box-shadow: 0 3px #d88b20;
+  font-size: 14px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.replay-banner:hover .replay-cta { background: #fff1a8; }
+.replay-banner:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
+@media (max-width: 540px) {
+  .replay-banner { gap: 10px; padding: 12px; min-height: 84px; margin: 5px 0 11px; }
+  .replay-banner img { width: 26px; height: 26px; }
+  .replay-label strong { font-size: clamp(14px, 4.25vw, 19px); }
+  .replay-label > span { font-size: 11px; }
+  .replay-cta { padding: 8px; font-size: 12px; }
+}
+@media (max-width: 370px) {
+  .replay-banner img { display: none; }
 }
 
 .feature-grid {
