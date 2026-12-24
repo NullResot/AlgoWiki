@@ -76,7 +76,7 @@ export function AwardPage({ awards, actions }: { awards: Awards; actions: AwardA
         </button>
         <button className="copy-share" onClick={actions.copyLink}>
           <Icon name="link" />
-          复制链接
+          复制首页链接
         </button>
       </div>
     </article>

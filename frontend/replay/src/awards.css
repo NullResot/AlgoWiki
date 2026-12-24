@@ -211,7 +211,7 @@
 }
 @media (max-width: 360px) {
   .award-actions button {
-    padding-inline: 11px;
+    padding-inline: 8px;
     font-size: 14px;
     gap: 6px;
   }
@@ -224,28 +224,4 @@
   user-select: all;
   background: #081437;
   border-radius: 8px;
-}
-.share-settings input {
-  display: block;
-  background: #071333;
-  width: 100%;
-  min-height: 46px;
-  border: 1px solid #3d5798;
-  border-radius: 6px;
-  padding: 0 12px;
-  margin-top: 10px;
-}
-.share-settings > div {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  margin-top: 24px;
-}
-.local-address {
-  color: #ecd5a3;
-  font-size: 13px;
-  text-decoration: underline;
-  text-underline-offset: 3px;
-  line-height: 1.6;
-  margin: 8px 0;
 }
