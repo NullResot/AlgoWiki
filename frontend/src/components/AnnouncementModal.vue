@@ -2,21 +2,25 @@
   <Teleport to="body">
     <Transition name="aw-modal">
       <div v-if="visible && announcement" class="modal-wrap" @click.self="emit('close')">
-        <article
-          class="modal card aw-modal-panel"
-          role="dialog"
-          aria-modal="true"
-          :aria-label="announcement.title || '站内公告'"
-        >
-          <header class="modal-head">
-            <div>
-              <p class="modal-kicker">{{ levelLabel }}</p>
-              <h3>{{ announcement.title }}</h3>
-            </div>
-            <button type="button" class="btn btn-ghost" @click="emit('close')">{{ closeLabel }}</button>
+        <article ref="panel" class="modal aw-modal-panel" role="dialog" aria-modal="true"
+          :aria-label="announcement.title || '站内公告'" :data-level="announcement.level">
+          <header>
+            <span class="symbol"><component :is="announcement.level === 'emergency' ? TriangleAlert : Megaphone" :size="19" /></span>
+            <strong>{{ levelLabel }}</strong>
+            <time v-if="announcement.created_at" :datetime="announcement.created_at">{{ formatDate(announcement.created_at) }}</time>
+            <UButton variant="ghost" color="neutral" aria-label="关闭公告" @click="emit('close')"><X :size="17" /></UButton>
           </header>
-          <p v-if="announcement.summary" class="modal-summary">{{ announcement.summary }}</p>
-          <section ref="markdownRef" class="markdown" v-html="htmlContent"></section>
+          <div class="reading">
+            <h3>{{ announcement.title }}</h3>
+            <p v-if="announcement.summary && announcement.summary.trim() !== announcement.content_md?.trim()" class="summary">{{ announcement.summary }}</p>
+            <section ref="markdownRef" class="markdown" v-html="htmlContent"></section>
+          </div>
+          <footer>
+            <RouterLink v-if="!needsAck" to="/announcements" @click="emit('close')">
+              全部公告 <ChevronRight :size="14" />
+            </RouterLink>
+            <UButton class="confirm" @click="emit('close', true)">{{ needsAck ? "我已知晓" : "知道了" }}</UButton>
+          </footer>
         </article>
       </div>
     </Transition>
@@ -24,6 +28,8 @@
 </template>
 
 <script setup>
+import { ChevronRight, Megaphone, TriangleAlert, X } from "@lucide/vue";
+import { formatDate } from "../utils/format";
 import { computed, ref } from "vue";
 
 import { useMarkdownCodeCopy } from "../composables/useMarkdownCodeCopy";
@@ -31,6 +37,7 @@ import { useOverlayA11y } from "../composables/useOverlayA11y";
 import { renderMarkdown } from "../services/markdown";
 
 const props = defineProps({
+  preview: Boolean,
   visible: {
     type: Boolean,
     default: false,
@@ -46,7 +53,8 @@ const markdownRef = ref(null);
 
 const isOpen = computed(() => Boolean(props.visible && props.announcement));
 const htmlContent = computed(() => renderMarkdown(props.announcement?.content_md || ""));
-const closeLabel = computed(() => props.announcement?.requires_ack ? "我已知晓" : "关闭");
+const panel = ref(null);
+const needsAck = computed(() => props.announcement?.requires_ack && !props.preview);
 const levelLabel = computed(() => {
   const labels = {
     emergency: "紧急公告",
@@ -57,7 +65,7 @@ const levelLabel = computed(() => {
   return labels[props.announcement?.level] || "站内公告";
 });
 
-useOverlayA11y(isOpen, () => emit("close"));
+useOverlayA11y(isOpen, () => emit("close"), { containerRef: panel });
 useMarkdownCodeCopy(markdownRef, () => [props.visible, htmlContent.value]);
 </script>
 
@@ -75,66 +83,42 @@ useMarkdownCodeCopy(markdownRef, () => [props.visible, htmlContent.value]);
 }
 
 .modal {
-  width: 100%;
-  max-width: 780px;
-  max-height: calc(100dvh - 40px);
-  box-sizing: border-box;
-  padding: 20px;
-  overflow-x: hidden;
-  overflow-y: auto;
-  overflow-wrap: anywhere;
-  background: var(--surface-overlay);
-  box-shadow: var(--shadow-md);
+  --accent:var(--ui-primary-text);
+  --wash:var(--ui-color-primary-50);
+  display:flex;
+  flex-direction:column;
+  width:min(520px,100%);
+  min-width:0;
+  max-height:calc(100dvh - 40px);
+  box-sizing:border-box;
+  overflow:hidden;
+  overflow-wrap:anywhere;
+  border-radius:var(--radius-2xl);
+  background:var(--ui-bg);
+  box-shadow:0 20px 70px rgb(15 23 42 / .22);
 }
-
-.modal-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  margin-bottom: 12px;
-}
-
-.modal-head h3 {
-  margin: 0;
-  font-size: clamp(22px, 3vw, 30px);
-  overflow-wrap: anywhere;
-}
-
-.modal-kicker {
-  margin: 0 0 4px;
-  color: var(--accent);
-  font-size: 12px;
-  font-weight: 800;
-}
-
-.modal-summary {
-  margin: 0 0 12px;
-  color: var(--muted);
-  line-height: 1.7;
-}
-
-@media (max-width: 760px) {
-  .modal-wrap {
-    padding: 10px;
-  }
-
-  .modal {
-    max-height: calc(100dvh - 20px);
-    padding: 12px;
-  }
-
-  .modal-head {
-    align-items: flex-start;
-    flex-direction: column;
-  }
-
-  .modal-head h3 {
-    font-size: clamp(22px, 7vw, 28px);
-  }
-
-  .modal-head .btn {
-    min-height: 40px;
-  }
+[data-level="emergency"] {--accent:#b91c1c;--wash:#fef2f2;}
+[data-level="important"] {--accent:#92400e;--wash:#fffbeb;}
+header,footer,footer a {display:flex;align-items:center;gap:10px;}
+header,footer {flex:none;padding:16px 24px;font-size:14px;}
+header {color:var(--accent);padding-bottom:0;}
+header button,.confirm {margin-left:auto;}
+.symbol {display:grid;place-items:center;background:var(--wash);width:34px;height:34px;border-radius:10px;}
+time {font-size:12px;color:var(--ui-text-muted);}
+.reading {overflow-y:auto;overscroll-behavior:contain;padding:18px 24px 24px;}
+h3 {font-size:clamp(22px,3vw,25px);line-height:1.4;}
+.summary {color:var(--ui-text-muted);margin:10px 0;}
+.modal .markdown {font-size:15px;line-height:1.8;color:var(--ui-text-toned);}
+.markdown :deep(> :first-child) {margin-top:12px;}
+.markdown :deep(> :last-child) {margin-bottom:0;}
+footer {border-top:1px solid var(--ui-border);padding-block:13px;background:var(--ui-bg-muted);}
+footer a {gap:3px;color:var(--ui-text-muted);font-size:13px;}
+footer a:hover {color:var(--ui-primary-text);}
+.confirm {background:var(--ui-primary-text);padding:8px 19px;border-radius:var(--radius-lg);}
+.confirm:hover {background:var(--ui-color-primary-800);}
+@media(max-width:600px){
+  .modal-wrap {padding:10px;}
+  .modal {max-height:calc(100dvh - 20px);}
+  header,.reading,footer {padding-inline:18px;}
 }
 </style>

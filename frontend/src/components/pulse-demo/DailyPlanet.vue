@@ -70,7 +70,7 @@ const planet = computed(() => planets[getDailyPlanetId(props.businessDate)]);
     radial-gradient(circle at 38% 34%, rgba(200, 167, 92, 0.2), transparent 44%),
     radial-gradient(circle, rgba(78, 164, 166, 0.22) 10%, transparent 72%);
   opacity: 0.65;
-  transition: opacity var(--dur-slow) var(--ease-out), transform var(--dur-slow) var(--ease-out);
+  transition: opacity var(--dur-emphasis) var(--ease-out), transform var(--dur-emphasis) var(--ease-out);
 }
 
 .daily-planet::after {
@@ -127,8 +127,8 @@ const planet = computed(() => planets[getDailyPlanetId(props.businessDate)]);
   border-radius: 50%;
   pointer-events: none;
   transition:
-    border-color var(--dur-slow) var(--ease-out),
-    box-shadow var(--dur-slow) var(--ease-out);
+    border-color var(--dur-emphasis) var(--ease-out),
+    box-shadow var(--dur-emphasis) var(--ease-out);
 }
 
 .daily-planet__orbit--outer {
@@ -157,9 +157,9 @@ const planet = computed(() => planets[getDailyPlanetId(props.businessDate)]);
   background: #74c9d7;
   box-shadow: 0 0 18px #74c9d7;
   transition:
-    transform var(--dur-slow) var(--ease-out),
-    background-color var(--dur-slow) var(--ease-out),
-    box-shadow var(--dur-slow) var(--ease-out);
+    transform var(--dur-emphasis) var(--ease-out),
+    background-color var(--dur-emphasis) var(--ease-out),
+    box-shadow var(--dur-emphasis) var(--ease-out);
 }
 
 .daily-planet--stage-1::before {

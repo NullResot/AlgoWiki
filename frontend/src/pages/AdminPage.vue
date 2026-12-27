@@ -1,35 +1,55 @@
 <template>
   <section class="admin-shell">
+    <FieldSelect class="section-picker" aria-label="切换管理分区" :model-value="currentSection"
+      :items="adminSectionGroups.flatMap(group => group.items.map(item => ({ label: item.label, value: item.key })))"
+      @change="router.push(buildAdminSectionRoute($event))" />
+    <nav class="admin-nav-panels" aria-label="管理分区">
+      <label class="admin-search">
+        <UIcon name="i-lucide-search" />
+        <input v-model="navQuery" type="search" placeholder="查找管理分区" aria-label="查找管理分区" @keydown.esc="navQuery = ''" />
+      </label>
+      <p v-if="!filteredGroups.length" class="meta">未找到匹配的分区</p>
+      <section v-for="group in filteredGroups" :key="group.label" class="admin-nav-group">
+        <p class="admin-nav-group-title">{{ group.label }}</p>
+        <div class="admin-nav-grid">
+          <RouterLink
+            v-for="item in group.items"
+            :key="item.key"
+            :to="buildAdminSectionRoute(item.key)"
+            class="admin-nav-link" :title="item.description" :aria-current="item.key === currentSection ? 'page' : undefined"
+            :class="{ 'admin-nav-link--active': item.key === currentSection }"
+          >
+            <div class="admin-nav-top">
+              <component :size="16" :is="sectionIcons[item.key] || IconSettings2" /><strong>{{ item.label }}</strong>
+            </div>
+
+          </RouterLink>
+        </div>
+      </section>
+    </nav>
+
+
+    <div class="admin-main">
     <header class="admin-card admin-shell-head">
       <div class="admin-shell-copy">
-        <p class="admin-kicker">{{ currentSectionConfig.label }}</p>
-        <h1>AlgoWiki 管理台</h1>
-        <p class="meta">{{ currentSectionConfig.description }}</p>
-        <p class="meta admin-shell-note">
-          当前管理台涵盖用户与权限、百科/赛事/文档导航、公告与图库、动态社区与每日签到、归档、AI 助手与审核、验证码、邀请及系统日志。
-        </p>
+
+        <div class="workspace-label"><UIcon name="i-lucide-panels-top-left" />站点管理</div>
+        <h1>{{ currentSectionConfig.label }}</h1>
       </div>
       <div class="admin-shell-actions">
-        <a class="btn" href="/admin/" target="_blank" rel="noopener">打开 Django 后台</a>
+        <UButton to="/admin/" external target="_blank" variant="outline" color="neutral" trailing-icon="i-lucide-arrow-up-right">Django 后台</UButton>
       </div>
     </header>
 
-    <section class="admin-card pending-overview">
+    <section class="admin-card pending-overview" aria-live="polite">
       <div class="pending-overview-head">
-        <div>
-          <p class="admin-kicker">PENDING</p>
-          <h2>待处理摘要</h2>
-          <p class="meta">汇总审核、举报、图片、手机号验证等需要管理员介入的队列。</p>
-        </div>
-        <div class="pending-total">
-          <span>总待处理</span>
-          <strong>{{ pendingSummary.total }}</strong>
-        </div>
+        <UIcon :name="pendingSummary.total ? 'i-lucide-inbox' : 'i-lucide-circle-check'" />
+        <h2>{{ overviewLoading && !overview ? '正在加载待办' : !overview ? '待办加载失败' : pendingSummary.total ? '待处理事项' : '暂无待处理事项' }}</h2>
+        <UBadge v-if="pendingSummary.total" variant="soft">{{ pendingSummary.total }} 项</UBadge>
+        <UButton variant="ghost" color="neutral" size="sm" icon="i-lucide-refresh-cw" aria-label="刷新待办" title="刷新待办"
+          :loading="overviewLoading" @click="loadOverview" />
       </div>
-      <div v-if="overviewLoading" class="pending-skeleton">
-        <SkeletonBlock :lines="2" :line-height="44" label="正在加载待处理摘要" />
-      </div>
-      <div v-else class="pending-grid">
+      <div v-if="visiblePendingItems.length" class="pending-grid">
         <RouterLink
           v-for="item in visiblePendingItems"
           :key="item.key"
@@ -41,28 +61,8 @@
           <strong>{{ item.count }}</strong>
         </RouterLink>
       </div>
-      <p v-if="!overviewLoading && !visiblePendingItems.length" class="meta">当前没有待处理事项。</p>
-    </section>
 
-    <nav class="admin-nav-panels" aria-label="管理分区">
-      <section v-for="group in adminSectionGroups" :key="group.label" class="admin-nav-group">
-        <p class="admin-nav-group-title">{{ group.label }}</p>
-        <div class="admin-nav-grid">
-          <RouterLink
-            v-for="item in group.items"
-            :key="item.key"
-            :to="buildAdminSectionRoute(item.key)"
-            class="admin-nav-link"
-            :class="{ 'admin-nav-link--active': item.key === currentSection }"
-          >
-            <div class="admin-nav-top">
-              <strong>{{ item.label }}</strong>
-            </div>
-            <span class="admin-nav-desc">{{ item.description }}</span>
-          </RouterLink>
-        </div>
-      </section>
-    </nav>
+    </section>
 
     <section class="admin-layout">
       <Transition name="aw-swap" mode="out-in">
@@ -138,15 +138,28 @@
         </div>
       </Transition>
     </section>
+    </div>
   </section>
 </template>
 
 <script setup>
+import { Activity as IconActivity, BookOpen as IconBookOpen, Bot as IconBot, ChartColumn as IconChartColumn, Files as IconFiles, History as IconHistory, Images as IconImages, LockKeyhole as IconLockKeyhole, Mail as IconMail, Megaphone as IconMegaphone, MessagesSquare as IconMessagesSquare, ScanText as IconScanText, Settings2 as IconSettings2, ShieldCheck as IconShieldCheck, Trash2 as IconTrash2, Trophy as IconTrophy, Users as IconUsers } from "@lucide/vue";
+const sectionIcons = {
+  users: IconUsers, "competition-wiki": IconBookOpen,
+  "competition-zone": IconTrophy, "document-pages": IconFiles,
+  announcements: IconMegaphone, "image-gallery": IconImages,
+  moments: IconMessagesSquare, "deleted-content": IconTrash2,
+  assistant: IconBot, "ai-moderation": IconScanText,
+  captcha: IconShieldCheck, invitations: IconMail,
+  pulse: IconActivity, "site-visits": IconChartColumn,
+  events: IconHistory, security: IconLockKeyhole,
+};
+
 import { computed, onMounted, ref, watch } from "vue";
 import { RouterLink, useRouter } from "vue-router";
 
 import api from "../services/api";
-import SkeletonBlock from "../components/SkeletonBlock.vue";
+
 import AnnouncementManager from "../components/admin/AnnouncementManager.vue";
 import AIAssistantManager from "../components/admin/AIAssistantManager.vue";
 import AIModerationManager from "../components/admin/AIModerationManager.vue";
@@ -286,9 +299,17 @@ const adminSectionMap = new Map(adminSections.map((item) => [item.key, item]));
 const adminSectionGroups = computed(() => [
   {
     label: "基础管理",
-    items: ["users", "competition-wiki", "competition-zone", "document-pages", "announcements", "image-gallery", "moments", "deleted-content", "assistant", "ai-moderation", "pulse", "captcha", "invitations"].map((key) =>
+    items: ["users", "invitations", "pulse", "captcha"].map((key) =>
       adminSectionMap.get(key)
     ),
+  },
+  {
+    label: "内容管理",
+    items: ["competition-wiki", "competition-zone", "document-pages", "announcements", "image-gallery", "moments", "deleted-content"].map(key => adminSectionMap.get(key)),
+  },
+  {
+    label: "智能助手",
+    items: ["assistant", "ai-moderation"].map(key => adminSectionMap.get(key)),
   },
   {
     label: "审计日志",
@@ -297,6 +318,17 @@ const adminSectionGroups = computed(() => [
       .filter((item) => item && (!item.superadminOnly || auth.isSuperAdmin)),
   },
 ]);
+
+const navQuery = ref("");
+const filteredGroups = computed(() => {
+  const term = navQuery.value.trim().toLowerCase();
+  if (!term) return adminSectionGroups.value;
+  return adminSectionGroups.value.map(group => ({
+    ...group,
+    items: group.items.filter(item => [group.label, item.label, item.key]
+      .some(text => text.toLowerCase().includes(term))),
+  })).filter(group => group.items.length);
+});
 
 function normalizeAdminSection(rawSection) {
   const section = Array.isArray(rawSection) ? rawSection[0] : rawSection;
@@ -341,6 +373,7 @@ watch(
       return;
     }
     if (previousValue !== undefined) {
+      navQuery.value = "";
       safeScrollTo({ top: 0 });
     }
   },
@@ -359,9 +392,9 @@ onMounted(() => {
 }
 
 .admin-card {
-  border: 1px solid var(--hairline);
-  border-radius: 18px;
-  background: var(--surface);
+  border: 1px solid var(--ui-border);
+  border-radius: var(--radius-2xl);
+  background: var(--ui-bg);
   box-shadow: var(--shadow-sm);
   padding: 16px;
 }
@@ -390,7 +423,7 @@ onMounted(() => {
   font-weight: 700;
   letter-spacing: 0.12em;
   text-transform: uppercase;
-  color: var(--accent);
+  color: var(--ui-primary);
 }
 
 .admin-shell-head h1 {
@@ -401,7 +434,7 @@ onMounted(() => {
 .admin-shell-note,
 .meta {
   margin: 0;
-  color: var(--text-quiet);
+  color: var(--ui-text-muted);
 }
 
 .admin-shell-actions {
@@ -425,15 +458,15 @@ onMounted(() => {
 
 .pending-overview h2 {
   margin: 0 0 4px;
-  color: var(--text-strong);
+  color: var(--ui-text-highlighted);
   font-size: 24px;
 }
 
 .pending-total {
   min-width: 118px;
-  border: 1px solid var(--hairline);
-  border-radius: 14px;
-  background: var(--surface-strong);
+  border: 1px solid var(--ui-border);
+  border-radius: var(--radius-xl);
+  background: var(--ui-bg);
   padding: 10px 12px;
   display: grid;
   gap: 4px;
@@ -441,12 +474,12 @@ onMounted(() => {
 }
 
 .pending-total span {
-  color: var(--text-quiet);
+  color: var(--ui-text-muted);
   font-size: 12px;
 }
 
 .pending-total strong {
-  color: var(--text-strong);
+  color: var(--ui-text-highlighted);
   font-size: 28px;
   line-height: 1;
 }
@@ -458,9 +491,9 @@ onMounted(() => {
 }
 
 .pending-card {
-  border: 1px solid var(--hairline);
+  border: 1px solid var(--ui-border);
   border-radius: 13px;
-  background: var(--surface-strong);
+  background: var(--ui-bg);
   color: inherit;
   text-decoration: none;
   padding: 11px 12px;
@@ -474,17 +507,17 @@ onMounted(() => {
 
 .pending-card:hover {
   transform: translateY(-1px);
-  border-color: color-mix(in srgb, var(--accent) 30%, var(--hairline));
-  background: color-mix(in srgb, var(--accent) 8%, var(--surface-strong));
+  border-color: color-mix(in srgb, var(--ui-primary) 30%, var(--ui-border));
+  background: color-mix(in srgb, var(--ui-primary) 8%, var(--ui-bg));
 }
 
 .pending-card span {
-  color: var(--text-soft);
+  color: var(--ui-text-muted);
   font-size: 13px;
 }
 
 .pending-card strong {
-  color: var(--text-strong);
+  color: var(--ui-text-highlighted);
   font-size: 22px;
   font-variant-numeric: tabular-nums;
 }
@@ -500,82 +533,37 @@ onMounted(() => {
 }
 
 .pending-card--warning {
-  border-color: color-mix(in srgb, #f59e0b 32%, var(--hairline));
-  background: color-mix(in srgb, #f59e0b 6%, var(--surface-soft));
+  border-color: color-mix(in srgb, #f59e0b 32%, var(--ui-border));
+  background: color-mix(in srgb, #f59e0b 6%, var(--ui-bg-muted));
 }
 
 .pending-card--danger {
-  border-color: color-mix(in srgb, var(--danger) 36%, var(--hairline));
-  background: color-mix(in srgb, var(--danger) 7%, var(--surface-soft));
+  border-color: color-mix(in srgb, var(--ui-error) 36%, var(--ui-border));
+  background: color-mix(in srgb, var(--ui-error) 7%, var(--ui-bg-muted));
 }
 
-.admin-nav-panels {
-  display: grid;
-  gap: 12px;
+.admin-shell {grid-template-columns:218px minmax(0,1fr);column-gap:36px;align-items:start;}
+.admin-nav-panels {grid-column:1;grid-row:1;position:sticky;top:calc(var(--header-height) + 18px);max-height:calc(100vh - var(--header-height) - 36px);overflow:auto;scrollbar-width:thin;padding-right:14px;border-right:1px solid var(--ui-border);}
+.admin-nav-group + .admin-nav-group {margin-top:22px;}
+.admin-nav-group-title {margin:0 10px 8px;font-size:13px;font-weight:600;color:var(--ui-text-highlighted);}
+.admin-nav-grid {display:grid;gap:2px;}
+.admin-nav-link {display:block;padding:8px 10px;color:var(--ui-text-muted);border-radius:var(--radius-md);}
+.admin-nav-link:hover {background:var(--ui-bg-muted);}
+.admin-nav-link--active {background:var(--ui-bg-accented);color:var(--ui-primary);}
+.admin-nav-top {display:flex;align-items:center;gap:10px;}
+.admin-nav-top strong {font-size:14px;font-weight:500;}
+.admin-shell .admin-shell-head {border:0;padding:0;align-items:center;}
+.admin-shell-head h1 {font-size:28px;}
+.admin-layout,.admin-section-frame,.admin-layout .full {min-width:0;}
+.admin-card :deep(.toolbar) {gap:10px;}
+@media(max-width:960px){
+ .admin-shell {grid-template-columns:minmax(0,1fr);}
+ .admin-nav-panels {position:static;display:flex;gap:12px;grid-row:2;border:0;border-bottom:1px solid var(--ui-border);padding:0 0 12px;}
+ .admin-nav-group + .admin-nav-group {margin:0;}
+ .admin-nav-group-title {display:none;}
+ .admin-nav-grid {display:flex;white-space:nowrap;}
+ .admin-shell .pending-overview {grid-row:3;}
 }
-
-.admin-nav-group {
-  display: grid;
-  gap: 8px;
-}
-
-.admin-nav-group-title {
-  margin: 0;
-  font-size: 12px;
-  font-weight: 700;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
-  color: var(--text-quiet);
-}
-
-.admin-nav-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
-  gap: 10px;
-}
-
-.admin-nav-link {
-  border: 1px solid var(--hairline);
-  border-radius: 14px;
-  background: var(--surface);
-  box-shadow: var(--shadow-sm);
-  padding: 12px 14px;
-  display: grid;
-  gap: 8px;
-  transition: transform var(--dur-fast) var(--ease-out), border-color var(--dur-fast) var(--ease-out), background-color var(--dur-fast) var(--ease-out);
-}
-
-.admin-nav-link:hover {
-  transform: translate3d(0, -1px, 0);
-  border-color: color-mix(in srgb, var(--accent) 28%, transparent);
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .admin-nav-link {
-    transition: border-color var(--dur-fast) linear, background-color var(--dur-fast) linear;
-  }
-
-  .admin-nav-link:hover {
-    transform: none;
-  }
-}
-
-.admin-nav-link--active {
-  border-color: color-mix(in srgb, var(--accent) 42%, transparent);
-  background: color-mix(in srgb, var(--accent) 10%, var(--surface-strong));
-}
-
-.admin-nav-top strong {
-  font-size: 16px;
-  color: var(--text-strong);
-}
-
-.admin-nav-desc {
-  font-size: 13px;
-  color: var(--text-soft);
-  line-height: 1.55;
-}
-
 .admin-layout {
   display: grid;
 }
@@ -597,5 +585,63 @@ onMounted(() => {
     width: 100%;
     text-align: left;
   }
+}
+
+.admin-shell .admin-card {box-shadow:none;border-radius:var(--radius-md);}
+.admin-shell .admin-shell-head {border:0;}
+.admin-shell .admin-layout {grid-template-columns:minmax(0,1fr);}
+.admin-shell .admin-layout :deep(:is(.manager-stack,.panel,.section-block,.table-shell,.records-table,.form-grid,.panel-wide,.admin-section-frame)) {min-width:0;max-width:100%;}
+.admin-layout :deep(.admin-card.full) {overflow-x:auto;}
+.admin-layout :deep(.toolbar) {display:flex;flex-wrap:wrap;align-items:center;}
+.admin-layout :deep(.toolbar .field-select) {width:auto;flex:0 1 auto;padding:8px 12px;min-width:132px;font-size:14px;}
+.admin-layout :deep(.toolbar input.input) {flex:1 1 200px;width:auto;padding:8px 12px;min-width:0;font-size:14px;}
+.admin-layout :deep(.section-head h2) {font-size:20px;}
+.admin-layout :deep(.meta) {margin-block:6px;}
+.admin-shell .pending-overview {gap:8px;background:var(--ui-bg-muted);border:0;}
+.pending-overview-head h2 {font-size:18px;}
+@media(max-width:640px){
+ .admin-layout :deep(.toolbar .field-select) {flex:1;max-width:100%;}
+ .admin-layout :deep(.section-head) {flex-wrap:wrap;}
+}
+
+.admin-shell {max-width:1480px;margin:auto;row-gap:18px;}
+.admin-shell .admin-shell-head {grid-template-columns:minmax(0,1fr) auto;}
+.admin-shell .pending-overview {padding:12px 16px;border:1px solid var(--ui-border);border-radius:var(--radius-lg);}
+.pending-overview .pending-overview-head {display:flex;flex-direction:row;align-items:center;justify-content:flex-start;gap:9px;color:var(--ui-primary);}
+.pending-overview .pending-overview-head h2 {font-size:14px;color:var(--ui-text);font-weight:500;}
+.admin-layout .admin-card.full:not(.admin-card--gallery) {padding:22px;border-radius:var(--radius-xl);}
+.admin-layout :deep(.toolbar .field-shell) {flex:1 1 210px;min-width:0;}
+.admin-layout :deep(.toolbar .field-shell input.input) {width:100%;height:36px;}
+.admin-layout :deep(.toolbar .field-select) {min-height:36px;}
+.admin-shell > .section-picker {display:none;}
+@media(max-width:960px){
+ .admin-shell .admin-nav-panels {display:none;}
+ .admin-shell > .section-picker {display:flex;grid-row:1;}
+ .admin-shell .admin-shell-head h1 {font-size:23px;}
+ .admin-layout .admin-card.full:not(.admin-card--gallery) {padding:14px;}
+}
+
+.admin-main {min-width:0;display:grid;grid-template-columns:minmax(0,1fr);gap:18px}
+.admin-shell .admin-shell-head {background:transparent}
+.admin-search {display:flex;align-items:center;gap:8px;padding:0 10px;height:36px;color:var(--ui-text-muted);border:1px solid var(--ui-border);background:var(--ui-bg);border-radius:9px;margin:2px 2px 20px}
+.admin-search input {width:100%;min-width:0;outline:none;background:transparent;border:0;font:inherit;font-size:14px;color:var(--ui-text)}
+.admin-search:focus-within {outline:2px solid var(--ui-primary)}
+.admin-nav-panels {overscroll-behavior:contain;scrollbar-gutter:stable}
+.admin-nav-panels .admin-nav-link {border-radius:8px;min-height:36px}
+.admin-nav-panels .admin-nav-link--active {color:var(--ui-primary-text);background:var(--ui-color-primary-50)}
+.admin-nav-link--active strong {font-weight:600}
+.admin-nav-group + .admin-nav-group {margin-top:16px}
+.admin-main .pending-overview {padding:8px 14px;background:var(--ui-bg);grid-row:auto}
+.pending-overview-head button {margin-left:auto}
+.pending-overview .pending-grid {display:flex;flex-wrap:wrap;gap:8px;padding-bottom:6px}
+.pending-grid .pending-card {display:flex;align-items:center;gap:10px;padding:6px 10px;border-radius:8px}
+.pending-grid .pending-card strong {font-size:14px}
+.admin-layout :deep(.table-shell) {overflow-x:auto;scrollbar-width:thin}
+.admin-layout :deep(.section-head h2) {font-size:18px;line-height:1.45}
+@media(max-width:960px){
+ .admin-main {gap:12px}
+ .admin-shell .admin-main .pending-overview {grid-row:auto}
+ .admin-shell .admin-shell-head {gap:8px}
+ .admin-shell .admin-main .admin-layout {grid-row:auto}
 }
 </style>

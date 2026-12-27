@@ -2,7 +2,6 @@
   <section class="search-page">
     <header class="search-head">
       <div>
-        <p class="search-kicker">GLOBAL SEARCH</p>
         <h1>全站搜索</h1>
         <p class="search-subtitle">
           搜索竞赛 Wiki、Trick、赛事、文档与动态<span v-if="auth.isManager">；管理员可同时检索管理内容</span>。
@@ -10,17 +9,11 @@
       </div>
       <form class="search-form" role="search" @submit.prevent="submitSearch">
         <div class="search-input-wrap">
-          <input
-            ref="searchInputRef"
-            v-model="searchInput"
-            class="input search-input"
-            type="text"
-            enterkeyhint="search"
-            autocomplete="off"
-            placeholder="输入关键词、标题或内容 ID"
-            aria-label="全站搜索关键词"
-          />
-          <button
+          <IconSearch class="query-icon" :size="18" />
+          <UInput variant="none" ref="searchInputRef" v-model="searchInput" class="field-shell" :ui="{ base: 'input search-input query-field' }"
+            enterkeyhint="search" autocomplete="off" placeholder="输入关键词、标题或内容 ID"
+            aria-label="全站搜索关键词" />
+          <UButton variant="ghost" color="neutral"
             v-if="searchInput"
             type="button"
             class="search-clear-btn"
@@ -28,15 +21,15 @@
             @click="clearSearchInput"
           >
             ×
-          </button>
+          </UButton>
         </div>
-        <button
+        <UButton
           class="btn btn-accent"
           type="submit"
           :disabled="loading || !normalizeQuery(searchInput)"
         >
           {{ loading ? "搜索中..." : "搜索" }}
-        </button>
+        </UButton>
       </form>
     </header>
 
@@ -53,7 +46,7 @@
       role="tablist"
       aria-label="搜索结果分类"
     >
-      <button
+      <UButton variant="ghost" color="neutral"
         v-for="tab in scopeTabs"
         :key="tab.key"
         type="button"
@@ -65,12 +58,16 @@
       >
         <span>{{ tab.label }}</span>
         <strong class="tabular-nums">{{ tab.count }}</strong>
-      </button>
+      </UButton>
     </nav>
 
     <section v-if="!query" class="empty-panel">
-      <h2>输入关键词后开始搜索</h2>
-      <p>可以输入文章标题、动态 ID、赛事名称或 Trick 关键词。</p>
+      <h2>从竞赛主题开始</h2>
+      <div class="search-topics">
+        <UButton v-for="topic in ['算法竞赛','Codeforces','ICPC','动态规划','训练计划']"
+          :key="topic" color="neutral" variant="outline" :to="{ name: 'search', query: { q: topic } }"><IconHash />{{ topic }}
+        </UButton>
+      </div>
     </section>
 
     <SkeletonBlock
@@ -156,14 +153,14 @@
         </RouterLink>
 
         <div v-if="hasMoreInGroup(group)" class="result-group-more">
-          <button
+          <UButton variant="outline" color="neutral"
             type="button"
             class="btn btn-sm"
             :disabled="Boolean(loadingMoreGroup)"
             @click="loadMoreForGroup(group)"
           >
             {{ loadingMoreGroup === group.key ? "正在加载更多..." : "查看更多结果" }}
-          </button>
+          </UButton>
         </div>
       </article>
     </section>
@@ -171,6 +168,7 @@
 </template>
 
 <script setup>
+import { Hash as IconHash, Search as IconSearch } from "@lucide/vue";
 import { computed, nextTick, onMounted, reactive, ref, watch } from "vue";
 import { RouterLink, useRoute, useRouter } from "vue-router";
 
@@ -260,7 +258,7 @@ function highlightSegments(text, keyword) {
 async function clearSearchInput() {
   searchInput.value = "";
   await nextTick();
-  searchInputRef.value?.focus();
+  searchInputRef.value?.inputRef?.focus();
 }
 
 async function submitSearch() {
@@ -415,7 +413,7 @@ function displayMeta(item) {
 
 onMounted(() => {
   if (!normalizeQuery(route.query.q)) {
-    nextTick(() => searchInputRef.value?.focus());
+    nextTick(() => searchInputRef.value?.inputRef?.focus());
   }
 });
 
@@ -430,7 +428,7 @@ watch(
 
 <style scoped>
 .search-page {
-  width: min(1120px, calc(100vw - 32px));
+  width: min(var(--ui-container), calc(100vw - 32px));
   margin: 0 auto;
   padding: clamp(28px, 4vw, 56px) 0 72px;
   display: grid;
@@ -446,7 +444,7 @@ watch(
 
 .search-kicker {
   margin: 0 0 8px;
-  color: var(--accent);
+  color: var(--ui-primary-text);
   font-size: 12px;
   font-weight: 700;
   letter-spacing: 0.08em;
@@ -454,16 +452,17 @@ watch(
 
 .search-head h1 {
   margin: 0;
-  color: var(--text-strong);
+  color: var(--ui-text-highlighted);
   font-family: var(--font-display);
   font-size: clamp(34px, 5vw, 56px);
   line-height: 1;
+  letter-spacing: -0.03em;
 }
 
 .search-subtitle {
   max-width: 680px;
   margin: 12px 0 0;
-  color: var(--text-soft);
+  color: var(--ui-text-muted);
   font-size: 15px;
   line-height: 1.8;
 }
@@ -493,8 +492,8 @@ watch(
   height: 24px;
   border: 0;
   border-radius: 999px;
-  background: color-mix(in srgb, var(--text-quiet) 14%, transparent);
-  color: var(--text-soft);
+  background: color-mix(in srgb, var(--ui-text-muted) 14%, transparent);
+  color: var(--ui-text-muted);
   font-size: 16px;
   line-height: 1;
   display: inline-flex;
@@ -508,8 +507,8 @@ watch(
 }
 
 .search-clear-btn:hover {
-  background: color-mix(in srgb, var(--text-quiet) 24%, transparent);
-  color: var(--text-strong);
+  background: color-mix(in srgb, var(--ui-text-muted) 24%, transparent);
+  color: var(--ui-text-highlighted);
 }
 
 .search-clear-btn:active {
@@ -517,7 +516,7 @@ watch(
 }
 
 .search-state {
-  color: var(--text-soft);
+  color: var(--ui-text-muted);
   font-size: 14px;
 }
 
@@ -528,10 +527,10 @@ watch(
 }
 
 .scope-tab {
-  border: 1px solid var(--hairline);
+  border: 1px solid var(--ui-border);
   border-radius: 999px;
-  background: var(--surface-soft);
-  color: var(--text-soft);
+  background: var(--ui-bg-muted);
+  color: var(--ui-text-muted);
   padding: 8px 12px;
   display: inline-flex;
   align-items: center;
@@ -546,8 +545,8 @@ watch(
 }
 
 .scope-tab:hover {
-  border-color: color-mix(in srgb, var(--accent) 26%, var(--hairline));
-  color: var(--text-strong);
+  border-color: color-mix(in srgb, var(--ui-primary) 26%, var(--ui-border));
+  color: var(--ui-text-highlighted);
 }
 
 .scope-tab:active {
@@ -555,36 +554,36 @@ watch(
 }
 
 .scope-tab strong {
-  color: var(--text-strong);
+  color: var(--ui-text-highlighted);
   font-size: 12px;
 }
 
 .scope-tab--active {
-  color: var(--accent);
-  border-color: color-mix(in srgb, var(--accent) 36%, var(--hairline));
-  background: color-mix(in srgb, var(--accent) 10%, var(--surface-strong));
+  color: var(--ui-primary);
+  border-color: color-mix(in srgb, var(--ui-primary) 36%, var(--ui-border));
+  background: color-mix(in srgb, var(--ui-primary) 10%, var(--ui-bg));
 }
 
 .scope-tab--active strong {
-  color: var(--accent);
+  color: var(--ui-primary);
 }
 
 .empty-panel {
-  border: 1px dashed var(--hairline-strong);
-  border-radius: 16px;
+  border: 1px dashed var(--ui-border-accented);
+  border-radius: var(--radius-xl);
   padding: 28px;
-  background: color-mix(in srgb, var(--surface-soft) 82%, transparent);
+  background: color-mix(in srgb, var(--ui-bg-muted) 82%, transparent);
 }
 
 .empty-panel h2 {
   margin: 0 0 8px;
-  color: var(--text-strong);
+  color: var(--ui-text-highlighted);
   font-size: 20px;
 }
 
 .empty-panel p {
   margin: 0;
-  color: var(--text-soft);
+  color: var(--ui-text-muted);
   line-height: 1.7;
 }
 
@@ -600,9 +599,9 @@ watch(
 }
 
 .search-mark {
-  background: color-mix(in srgb, var(--accent) 18%, transparent);
-  color: var(--accent);
-  border-radius: 4px;
+  background: color-mix(in srgb, var(--ui-primary) 18%, transparent);
+  color: var(--ui-primary);
+  border-radius: var(--radius-sm);
   padding: 0 3px;
   font-weight: 700;
 }
@@ -623,18 +622,18 @@ watch(
   justify-content: space-between;
   gap: 16px;
   padding-top: 14px;
-  border-top: 1px solid var(--hairline);
+  border-top: 1px solid var(--ui-border);
 }
 
 .result-group-head h2 {
   margin: 0;
-  color: var(--text-strong);
+  color: var(--ui-text-highlighted);
   font-size: 21px;
 }
 
 .result-group-head p {
   margin: 5px 0 0;
-  color: var(--text-quiet);
+  color: var(--ui-text-muted);
   font-size: 13px;
 }
 
@@ -643,10 +642,10 @@ watch(
   grid-template-columns: minmax(0, 1fr) auto;
   gap: 16px;
   align-items: center;
-  border: 1px solid var(--hairline);
-  border-radius: 14px;
+  border: 1px solid var(--ui-border);
+  border-radius: var(--radius-xl);
   padding: 15px 16px;
-  background: var(--surface-strong);
+  background: var(--ui-bg);
   color: inherit;
   text-decoration: none;
   transition:
@@ -658,7 +657,7 @@ watch(
 @media (hover: hover) {
   .result-row:hover {
     transform: translate3d(0, -1px, 0);
-    border-color: color-mix(in srgb, var(--accent) 28%, var(--hairline));
+    border-color: color-mix(in srgb, var(--ui-primary) 28%, var(--ui-border));
     box-shadow: var(--shadow-sm);
   }
 
@@ -682,28 +681,28 @@ watch(
 }
 
 .result-title-line strong {
-  color: var(--text-strong);
+  color: var(--ui-text-highlighted);
   font-size: 16px;
   line-height: 1.5;
 }
 
 .result-type {
   border-radius: 999px;
-  background: var(--pill-bg);
-  color: var(--pill-text);
+  background: var(--ui-bg-accented);
+  color: var(--ui-primary);
   font-size: 12px;
   font-weight: 700;
   padding: 4px 8px;
 }
 
 .result-id {
-  color: var(--text-quiet);
+  color: var(--ui-text-muted);
   font-size: 12px;
 }
 
 .result-summary {
   margin: 0;
-  color: var(--text-soft);
+  color: var(--ui-text-muted);
   font-size: 14px;
   line-height: 1.7;
 }
@@ -712,7 +711,7 @@ watch(
   display: flex;
   flex-wrap: wrap;
   gap: 8px 12px;
-  color: var(--text-quiet);
+  color: var(--ui-text-muted);
   font-size: 12px;
 }
 
@@ -722,8 +721,8 @@ watch(
   border-radius: 999px;
   display: inline-grid;
   place-items: center;
-  color: var(--accent);
-  background: color-mix(in srgb, var(--accent) 10%, transparent);
+  color: var(--ui-primary);
+  background: color-mix(in srgb, var(--ui-primary) 10%, transparent);
   font-size: 22px;
   line-height: 1;
   transition: transform var(--dur-fast, 150ms) var(--ease-out, ease);
@@ -752,4 +751,17 @@ watch(
     display: none;
   }
 }
+
+.search-page { width: min(900px,100%); gap:28px; }
+.search-head {grid-template-columns:minmax(0,1fr); gap:24px; }
+.search-head h1 {font-size:32px;}
+.query-field {width:100%;}
+.query-icon {position:absolute;left:14px;top:50%;transform:translateY(-50%);z-index:1;pointer-events:none;color:var(--ui-text-muted);}
+.query-field.search-input {padding:12px 42px;height:46px;}
+.search-form .btn-accent {height:100%;padding-inline:24px;}
+.search-page .empty-panel {border:0; padding:6px 0; text-align:left;}
+.empty-panel h2 {font-size:15px; font-weight:500;color:var(--ui-text-muted);}
+.search-topics {display:flex;gap:10px;flex-wrap:wrap;margin-top:16px;}
+.search-topics a {padding:7px 12px; border:1px solid var(--ui-border); border-radius:var(--radius-md); color:var(--ui-text-muted);}
+.search-topics a:hover {color:var(--ui-primary);border-color:currentColor;}
 </style>

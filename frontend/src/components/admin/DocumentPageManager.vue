@@ -7,26 +7,26 @@
           这里管理“文档”左侧子页面的显示名称、顺序、显隐、删除和新增。新增时会自动创建对应的文档页面。
         </p>
       </div>
-      <button class="btn" type="button" :disabled="loading" @click="loadAll">
+      <UButton variant="outline" color="neutral" class="btn" type="button" :disabled="loading" @click="loadAll">
         {{ loading ? "刷新中..." : "刷新文档页面" }}
-      </button>
+      </UButton>
     </header>
 
     <div class="form-card">
       <div class="form-grid">
-        <input v-model.trim="form.title" class="input" placeholder="显示标题" />
-        <input v-model.trim="form.key" class="input" placeholder="唯一 key，例如 trick-guide" />
-        <input v-model.trim="form.page_slug" class="input" placeholder="页面 slug，例如 trick-guide" />
+        <UInput variant="none" v-model.trim="form.title" class="field-shell" :ui="{ base: 'input' }" placeholder="显示标题" />
+        <UInput variant="none" v-model.trim="form.key" class="field-shell" :ui="{ base: 'input' }" placeholder="唯一 key，例如 trick-guide" />
+        <UInput variant="none" v-model.trim="form.page_slug" class="field-shell" :ui="{ base: 'input' }" placeholder="页面 slug，例如 trick-guide" />
       </div>
       <div class="toolbar">
         <label class="check-line">
-          <input v-model="form.is_visible" type="checkbox" />
+          <UCheckbox v-model="form.is_visible" />
           <span>显示</span>
         </label>
-        <button class="btn btn-accent" type="button" :disabled="saving" @click="saveSection">
+        <UButton class="btn btn-accent" type="button" :disabled="saving" @click="saveSection">
           {{ saving ? "保存中..." : (editingSectionId ? "保存文档子页面" : "新增文档子页面") }}
-        </button>
-        <button v-if="editingSectionId" class="btn" type="button" @click="resetForm">取消编辑</button>
+        </UButton>
+        <UButton variant="outline" color="neutral" v-if="editingSectionId" class="btn" type="button" @click="resetForm">取消编辑</UButton>
       </div>
     </div>
 
@@ -45,17 +45,17 @@
           </p>
         </div>
         <div class="row-actions">
-          <button class="btn btn-mini" type="button" :disabled="actingId === item.id" @click="startEdit(item)">编辑</button>
-          <button class="btn btn-mini" type="button" :disabled="!canMoveUp(item) || actingId === item.id" @click="moveSection(item, 'up')">
+          <UButton variant="outline" color="neutral" size="sm" class="btn btn-mini" type="button" :disabled="actingId === item.id" @click="startEdit(item)">编辑</UButton>
+          <UButton variant="outline" color="neutral" size="sm" class="btn btn-mini" type="button" :disabled="!canMoveUp(item) || actingId === item.id" @click="moveSection(item, 'up')">
             上移
-          </button>
-          <button class="btn btn-mini" type="button" :disabled="!canMoveDown(item) || actingId === item.id" @click="moveSection(item, 'down')">
+          </UButton>
+          <UButton variant="outline" color="neutral" size="sm" class="btn btn-mini" type="button" :disabled="!canMoveDown(item) || actingId === item.id" @click="moveSection(item, 'down')">
             下移
-          </button>
-          <button class="btn btn-mini" type="button" :disabled="actingId === item.id" @click="toggleVisibility(item)">
+          </UButton>
+          <UButton variant="outline" color="neutral" size="sm" class="btn btn-mini" type="button" :disabled="actingId === item.id" @click="toggleVisibility(item)">
             {{ item.is_visible ? "隐藏" : "显示" }}
-          </button>
-          <button class="btn btn-mini btn-danger" type="button" :disabled="actingId === item.id" @click="deleteSection(item)">删除</button>
+          </UButton>
+          <UButton color="error" size="sm" class="btn btn-mini btn-danger" type="button" :disabled="actingId === item.id" @click="deleteSection(item)">删除</UButton>
         </div>
       </article>
 
@@ -324,9 +324,9 @@ onMounted(() => {
   display: grid;
   gap: 10px;
   padding: 14px;
-  border-radius: 14px;
-  background: var(--surface-soft);
-  border: 1px solid var(--hairline);
+  border-radius: var(--radius-xl);
+  background: var(--ui-bg-muted);
+  border: 1px solid var(--ui-border);
 }
 
 .form-grid {
@@ -346,9 +346,9 @@ onMounted(() => {
   grid-template-columns: minmax(0, 1fr) auto;
   gap: 12px;
   padding: 12px;
-  border-radius: 14px;
-  background: var(--surface-soft);
-  border: 1px solid var(--hairline);
+  border-radius: var(--radius-xl);
+  background: var(--ui-bg-muted);
+  border: 1px solid var(--ui-border);
 }
 
 .row-main {
@@ -357,7 +357,7 @@ onMounted(() => {
 
 .meta {
   margin: 0;
-  color: var(--text-quiet);
+  color: var(--ui-text-muted);
 }
 
 @media (max-width: 960px) {

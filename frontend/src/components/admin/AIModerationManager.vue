@@ -8,15 +8,15 @@
         </p>
       </div>
       <div class="head-actions">
-        <button class="btn" type="button" :disabled="loading" @click="loadAll">
+        <UButton variant="outline" color="neutral" class="btn" type="button" :disabled="loading" @click="loadAll">
           {{ loading ? "刷新中..." : "刷新" }}
-        </button>
-        <button v-if="auth.isSuperAdmin" class="btn" type="button" :disabled="testing" @click="testConnection">
+        </UButton>
+        <UButton variant="outline" color="neutral" v-if="auth.isSuperAdmin" class="btn" type="button" :disabled="testing" @click="testConnection">
           {{ testing ? "测试中..." : "测试连接" }}
-        </button>
-        <button class="btn btn-accent" type="button" :disabled="saving" @click="saveConfig">
+        </UButton>
+        <UButton class="btn btn-accent" type="button" :disabled="saving" @click="saveConfig">
           {{ saving ? "保存中..." : "保存配置" }}
-        </button>
+        </UButton>
       </div>
     </header>
 
@@ -51,23 +51,23 @@
 
         <div class="switch-list">
           <label class="switch-line">
-            <input v-model="form.is_enabled" type="checkbox" :disabled="!auth.isSuperAdmin" />
+            <UCheckbox v-model="form.is_enabled" :disabled="!auth.isSuperAdmin" />
             <span>启用 AI 自动审核</span>
           </label>
           <label class="switch-line">
-            <input v-model="form.comment_enabled" type="checkbox" />
+            <UCheckbox v-model="form.comment_enabled" />
             <span>审核评论</span>
           </label>
           <label class="switch-line">
-            <input v-model="form.ticket_enabled" type="checkbox" />
+            <UCheckbox v-model="form.ticket_enabled" />
             <span>审核工单</span>
           </label>
           <label class="switch-line">
-            <input v-model="form.moment_enabled" type="checkbox" />
+            <UCheckbox v-model="form.moment_enabled" />
             <span>审核动态</span>
           </label>
           <label class="switch-line">
-            <input v-model="form.moment_comment_enabled" type="checkbox" />
+            <UCheckbox v-model="form.moment_comment_enabled" />
             <span>审核动态评论</span>
           </label>
         </div>
@@ -75,22 +75,17 @@
         <div class="form-grid">
           <label>
             <span>配置名称</span>
-            <input v-model.trim="form.label" class="input" />
+            <UInput variant="none" v-model.trim="form.label" class="field-shell" :ui="{ base: 'input' }" />
           </label>
           <label>
             <span>疑似内容</span>
-            <select v-model="form.suspicious_action" class="select">
-              <option value="pending">保留人工审核</option>
-              <option value="approve">直接通过</option>
-              <option value="reject">直接驳回</option>
-            </select>
+            <FieldSelect v-model="form.suspicious_action" class="select"
+              :items="[{ label: '保留人工审核', value: 'pending' }, { label: '直接通过', value: 'approve' }, { label: '直接驳回', value: 'reject' }]" />
           </label>
           <label>
             <span>AI 失败时</span>
-            <select v-model="form.failure_action" class="select" :disabled="!auth.isSuperAdmin">
-              <option value="pending">保留人工审核</option>
-              <option value="approve">直接通过</option>
-            </select>
+            <FieldSelect v-model="form.failure_action" class="select" :disabled="!auth.isSuperAdmin"
+              :items="[{ label: '保留人工审核', value: 'pending' }, { label: '直接通过', value: 'approve' }]" />
           </label>
         </div>
       </article>
@@ -105,52 +100,50 @@
         <div class="form-grid">
           <label>
             <span>提供商</span>
-            <select v-model="form.provider" class="select" :disabled="!auth.isSuperAdmin">
-              <option value="deepseek">DeepSeek</option>
-            </select>
+            <FieldSelect v-model="form.provider" class="select" :disabled="!auth.isSuperAdmin"
+              :items="[{ label: 'DeepSeek', value: 'deepseek' }]" />
           </label>
           <label>
             <span>模型</span>
-            <input v-model.trim="form.model_name" class="input" :disabled="!auth.isSuperAdmin" />
+            <UInput variant="none" v-model.trim="form.model_name" class="field-shell" :ui="{ base: 'input' }" :disabled="!auth.isSuperAdmin" />
           </label>
           <label class="span-2">
             <span>Base URL</span>
-            <input v-model.trim="form.base_url" class="input" :disabled="!auth.isSuperAdmin" />
+            <UInput variant="none" v-model.trim="form.base_url" class="field-shell" :ui="{ base: 'input' }" :disabled="!auth.isSuperAdmin" />
           </label>
           <label class="span-2">
             <span>API Key</span>
-            <input
+            <UInput variant="none"
               v-model.trim="form.api_key_input"
-              class="input"
+              class="field-shell" :ui="{ base: 'input' }"
               type="password"
               autocomplete="new-password"
               :disabled="!auth.isSuperAdmin"
-              :placeholder="form.has_api_key ? '已保存，输入新值才会覆盖' : '请输入 API Key'"
-            />
+              :placeholder="form.has_api_key ? '已保存，输入新值才会覆盖' : '请输入 API Key'" />
           </label>
           <label>
             <span>Temperature</span>
-            <input v-model.number="form.temperature" class="input" type="number" step="0.1" min="0" max="2" :disabled="!auth.isSuperAdmin" />
+            <UInput variant="none" v-model.number="form.temperature" class="field-shell" :ui="{ base: 'input' }" type="number" step="0.1" min="0" max="2" :disabled="!auth.isSuperAdmin" />
           </label>
           <label>
             <span>输出 tokens</span>
-            <input v-model.number="form.max_output_tokens" class="input" type="number" min="128" max="4096" :disabled="!auth.isSuperAdmin" />
+            <UInput variant="none" v-model.number="form.max_output_tokens" class="field-shell" :ui="{ base: 'input' }" type="number" min="128" max="4096" :disabled="!auth.isSuperAdmin" />
           </label>
           <label>
             <span>超时秒数</span>
-            <input v-model.number="form.request_timeout_seconds" class="input" type="number" min="5" max="120" :disabled="!auth.isSuperAdmin" />
+            <UInput variant="none" v-model.number="form.request_timeout_seconds" class="field-shell" :ui="{ base: 'input' }" type="number" min="5" max="120" :disabled="!auth.isSuperAdmin" />
           </label>
           <label>
             <span>输入截断字数</span>
-            <input v-model.number="form.max_input_chars" class="input" type="number" min="500" max="20000" />
+            <UInput variant="none" v-model.number="form.max_input_chars" class="field-shell" :ui="{ base: 'input' }" type="number" min="500" max="20000" />
           </label>
           <label>
             <span>每日请求上限（0 不限）</span>
-            <input v-model.number="form.daily_request_limit" class="input" type="number" min="0" :disabled="!auth.isSuperAdmin" />
+            <UInput variant="none" v-model.number="form.daily_request_limit" class="field-shell" :ui="{ base: 'input' }" type="number" min="0" :disabled="!auth.isSuperAdmin" />
           </label>
           <label>
             <span>每日 token 上限（0 不限）</span>
-            <input v-model.number="form.daily_token_limit" class="input" type="number" min="0" :disabled="!auth.isSuperAdmin" />
+            <UInput variant="none" v-model.number="form.daily_token_limit" class="field-shell" :ui="{ base: 'input' }" type="number" min="0" :disabled="!auth.isSuperAdmin" />
           </label>
         </div>
       </article>
@@ -163,44 +156,44 @@
         <div class="rules-grid">
           <label>
             <span>白名单关键词</span>
-            <textarea v-model="whitelistText" class="textarea" placeholder="每行一个。命中后直接通过。"></textarea>
+            <UTextarea variant="none" v-model="whitelistText" class="field-shell" :ui="{ base: 'textarea' }" placeholder="每行一个。命中后直接通过。" />
           </label>
           <label>
             <span>黑名单关键词</span>
-            <textarea v-model="blacklistText" class="textarea" placeholder="每行一个。命中后直接驳回。"></textarea>
+            <UTextarea variant="none" v-model="blacklistText" class="field-shell" :ui="{ base: 'textarea' }" placeholder="每行一个。命中后直接驳回。" />
           </label>
           <label>
             <span>禁止域名</span>
-            <textarea v-model="blockedDomainsText" class="textarea" placeholder="例如 example.com，每行一个。"></textarea>
+            <UTextarea variant="none" v-model="blockedDomainsText" class="field-shell" :ui="{ base: 'textarea' }" placeholder="例如 example.com，每行一个。" />
           </label>
           <label>
             <span>补充规则</span>
-            <textarea v-model="form.supplemental_rules" class="textarea textarea-tall" placeholder="写给 AI 的站内审核规则，例如禁止广告、禁止无关内容、哪些内容必须人工复核。"></textarea>
+            <UTextarea variant="none" v-model="form.supplemental_rules" class="field-shell" :ui="{ base: 'textarea textarea-tall' }" placeholder="写给 AI 的站内审核规则，例如禁止广告、禁止无关内容、哪些内容必须人工复核。" />
           </label>
         </div>
 
         <div class="form-grid form-grid-bottom">
           <label>
             <span>新用户严格天数</span>
-            <input v-model.number="form.new_user_strict_days" class="input" type="number" min="0" />
+            <UInput variant="none" v-model.number="form.new_user_strict_days" class="field-shell" :ui="{ base: 'input' }" type="number" min="0" />
           </label>
           <label>
             <span>低提交数阈值</span>
-            <input v-model.number="form.new_user_strict_max_items" class="input" type="number" min="0" />
+            <UInput variant="none" v-model.number="form.new_user_strict_max_items" class="field-shell" :ui="{ base: 'input' }" type="number" min="0" />
           </label>
           <label class="span-2">
             <span>驳回通知模板</span>
-            <input v-model.trim="form.reject_notice_template" class="input" placeholder="支持 {reason} 占位符" />
+            <UInput variant="none" v-model.trim="form.reject_notice_template" class="field-shell" :ui="{ base: 'input' }" placeholder="支持 {reason} 占位符" />
           </label>
         </div>
 
         <div class="switch-list switch-list-inline">
           <label class="switch-line">
-            <input v-model="form.auto_approve_safe" type="checkbox" />
+            <UCheckbox v-model="form.auto_approve_safe" />
             <span>安全内容自动通过</span>
           </label>
           <label class="switch-line">
-            <input v-model="form.auto_reject_unsafe" type="checkbox" />
+            <UCheckbox v-model="form.auto_reject_unsafe" />
             <span>违规内容自动驳回</span>
           </label>
         </div>
@@ -211,23 +204,12 @@
       <div class="panel-title">
         <h3>审核记录</h3>
         <div class="filters">
-          <select v-model="filters.target_type" class="select compact" @change="loadRecords">
-            <option value="">全部类型</option>
-            <option value="comment">评论</option>
-            <option value="ticket">工单</option>
-            <option value="moment">动态</option>
-            <option value="moment_comment">动态评论</option>
-          </select>
-          <select v-model="filters.decision" class="select compact" @change="loadRecords">
-            <option value="">全部结果</option>
-            <option value="approve">通过</option>
-            <option value="reject">驳回</option>
-            <option value="manual">人工</option>
-            <option value="error">错误</option>
-            <option value="skipped">跳过</option>
-          </select>
-          <input v-model.trim="filters.author" class="input compact" placeholder="用户名" @keyup.enter="loadRecords" />
-          <button class="btn btn-mini" type="button" @click="loadRecords">筛选</button>
+          <FieldSelect v-model="filters.target_type" class="select compact" @change="loadRecords"
+            :items="[{ label: '全部类型', value: '' }, { label: '评论', value: 'comment' }, { label: '工单', value: 'ticket' }, { label: '动态', value: 'moment' }, { label: '动态评论', value: 'moment_comment' }]" />
+          <FieldSelect v-model="filters.decision" class="select compact" @change="loadRecords"
+            :items="[{ label: '全部结果', value: '' }, { label: '通过', value: 'approve' }, { label: '驳回', value: 'reject' }, { label: '人工', value: 'manual' }, { label: '错误', value: 'error' }, { label: '跳过', value: 'skipped' }]" />
+          <UInput variant="none" v-model.trim="filters.author" class="field-shell" :ui="{ base: 'input compact' }" placeholder="用户名" @keyup.enter="loadRecords" />
+          <UButton variant="outline" color="neutral" size="sm" class="btn btn-mini" type="button" @click="loadRecords">筛选</UButton>
         </div>
       </div>
 
@@ -568,9 +550,9 @@ onMounted(() => {
 
 .stat-card,
 .panel {
-  border: 1px solid var(--hairline);
-  border-radius: 18px;
-  background: var(--surface-strong);
+  border: 1px solid var(--ui-border);
+  border-radius: var(--radius-2xl);
+  background: var(--ui-bg);
   box-shadow: var(--shadow-sm);
   padding: 16px;
 }
@@ -587,7 +569,7 @@ onMounted(() => {
 .stat-card span,
 .hint,
 .empty {
-  color: var(--text-quiet);
+  color: var(--ui-text-muted);
 }
 
 .hint {
@@ -597,16 +579,16 @@ onMounted(() => {
 
 .status-pill {
   border-radius: 999px;
-  background: var(--surface);
-  color: var(--text-soft);
+  background: var(--ui-bg);
+  color: var(--ui-text-muted);
   font-size: 12px;
   font-weight: 700;
   padding: 5px 9px;
 }
 
 .status-pill--on {
-  background: color-mix(in srgb, var(--accent) 14%, var(--surface));
-  color: var(--accent);
+  background: color-mix(in srgb, var(--ui-primary) 14%, var(--ui-bg));
+  color: var(--ui-primary);
 }
 
 .switch-list {
@@ -626,7 +608,7 @@ onMounted(() => {
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  color: var(--text-strong);
+  color: var(--ui-text-highlighted);
   font-weight: 700;
 }
 
@@ -651,7 +633,7 @@ onMounted(() => {
 
 .form-grid label span,
 .rules-grid label span {
-  color: var(--text-soft);
+  color: var(--ui-text-muted);
   font-size: 13px;
   font-weight: 700;
 }
@@ -664,10 +646,10 @@ onMounted(() => {
 .select,
 .textarea {
   width: 100%;
-  border: 1px solid var(--hairline);
-  border-radius: 12px;
-  background: var(--surface);
-  color: var(--text-strong);
+  border: 1px solid var(--ui-border);
+  border-radius: var(--radius-lg);
+  background: var(--ui-bg);
+  color: var(--ui-text-highlighted);
   font: inherit;
   outline: none;
   padding: 10px 12px;
@@ -676,8 +658,8 @@ onMounted(() => {
 .input:focus,
 .select:focus,
 .textarea:focus {
-  border-color: color-mix(in srgb, var(--accent) 45%, var(--hairline));
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 12%, transparent);
+  border-color: color-mix(in srgb, var(--ui-primary) 45%, var(--ui-border));
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--ui-primary) 12%, transparent);
 }
 
 .input:disabled,
@@ -712,15 +694,15 @@ onMounted(() => {
   gap: 10px;
   align-items: center;
   min-width: 840px;
-  border: 1px solid var(--hairline);
-  border-radius: 12px;
+  border: 1px solid var(--ui-border);
+  border-radius: var(--radius-lg);
   padding: 10px 12px;
 }
 
 .records-head {
   border-color: transparent;
-  background: var(--surface);
-  color: var(--text-soft);
+  background: var(--ui-bg);
+  color: var(--ui-text-muted);
   font-size: 13px;
   font-weight: 800;
 }
@@ -740,24 +722,24 @@ onMounted(() => {
 }
 
 .decision-approve {
-  background: color-mix(in srgb, var(--success) 15%, transparent);
-  color: var(--success);
+  background: color-mix(in srgb, var(--ui-success) 15%, transparent);
+  color: var(--ui-success);
 }
 
 .decision-reject,
 .decision-error {
-  background: color-mix(in srgb, var(--danger) 15%, transparent);
-  color: var(--danger);
+  background: color-mix(in srgb, var(--ui-error) 15%, transparent);
+  color: var(--ui-error);
 }
 
 .decision-manual {
   background: color-mix(in srgb, #f59e0b 16%, transparent);
-  color: color-mix(in srgb, #f59e0b 84%, var(--text-strong));
+  color: color-mix(in srgb, #f59e0b 84%, var(--ui-text-highlighted));
 }
 
 .decision-skipped {
-  background: var(--surface-soft);
-  color: var(--text-soft);
+  background: var(--ui-bg-muted);
+  color: var(--ui-text-muted);
 }
 
 @media (max-width: 980px) {

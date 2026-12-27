@@ -7,9 +7,9 @@
         class="toast-item card"
         :class="`toast-${toast.type}`"
         @mouseenter="ui.pauseToast(toast.id)"
-        @mouseleave="ui.resumeToast(toast.id)"
+        @mouseleave="resumeToastIfIdle($event, toast.id)"
         @focusin="ui.pauseToast(toast.id)"
-        @focusout="ui.resumeToast(toast.id)"
+        @focusout="resumeToastIfIdle($event, toast.id)"
       >
         <span class="toast-indicator" aria-hidden="true">
           <svg v-if="toast.type === 'success'" viewBox="0 0 20 20" fill="none">
@@ -25,23 +25,23 @@
         <div class="toast-main">
           <strong v-if="toast.title">{{ toast.title }}</strong>
           <p>{{ toast.message }}</p>
-          <button
+          <UButton variant="ghost" color="neutral"
             v-if="toast.action"
             type="button"
             class="toast-action-btn"
             @click="triggerToastAction(toast)"
           >
             {{ toast.action.label }}
-          </button>
+          </UButton>
         </div>
-        <button
+        <UButton variant="ghost" color="neutral"
           type="button"
           class="toast-close"
           aria-label="关闭通知"
           @click="ui.removeToast(toast.id)"
         >
           ×
-        </button>
+        </UButton>
       </article>
     </TransitionGroup>
   </section>
@@ -51,6 +51,12 @@
 import { useUiStore } from "../stores/ui";
 
 const ui = useUiStore();
+
+function resumeToastIfIdle(event, id) {
+  const item = event.currentTarget;
+  const focused = event.type === "focusout" ? item.contains(event.relatedTarget) : item.contains(document.activeElement);
+  if (!focused && !item.matches(":hover")) ui.resumeToast(id);
+}
 
 async function triggerToastAction(toast) {
   if (!toast?.action?.onClick) return;
@@ -79,7 +85,7 @@ async function triggerToastAction(toast) {
   gap: 10px;
   align-items: start;
   pointer-events: auto;
-  border-color: var(--panel-border-strong);
+  border-color: var(--ui-border-accented);
 }
 
 .toast-indicator {
@@ -99,18 +105,18 @@ async function triggerToastAction(toast) {
 }
 
 .toast-success .toast-indicator {
-  background: color-mix(in srgb, var(--success) 18%, transparent);
-  color: var(--success);
+  background: color-mix(in srgb, var(--ui-success) 18%, transparent);
+  color: var(--ui-success);
 }
 
 .toast-error .toast-indicator {
-  background: color-mix(in srgb, var(--danger) 18%, transparent);
-  color: var(--danger);
+  background: color-mix(in srgb, var(--ui-error) 18%, transparent);
+  color: var(--ui-error);
 }
 
 .toast-info .toast-indicator {
-  background: color-mix(in srgb, var(--accent) 18%, transparent);
-  color: var(--accent);
+  background: color-mix(in srgb, var(--ui-primary) 18%, transparent);
+  color: var(--ui-primary);
 }
 
 .toast-main {
@@ -120,25 +126,25 @@ async function triggerToastAction(toast) {
 .toast-main strong {
   display: block;
   font-size: 14px;
-  color: var(--text-strong);
+  color: var(--ui-text-highlighted);
   line-height: 1.3;
 }
 
 .toast-main p {
   margin: 3px 0 0;
   font-size: 13.5px;
-  color: var(--text);
+  color: var(--ui-text-highlighted);
   line-height: 1.5;
   overflow-wrap: anywhere;
 }
 
 .toast-action-btn {
   margin-top: 6px;
-  border: 1px solid color-mix(in srgb, var(--accent) 34%, transparent);
+  border: 1px solid color-mix(in srgb, var(--ui-primary) 34%, transparent);
   border-radius: 999px;
   padding: 4px 10px;
-  background: color-mix(in srgb, var(--accent) 12%, var(--surface-strong));
-  color: var(--accent);
+  background: color-mix(in srgb, var(--ui-primary) 12%, var(--ui-bg));
+  color: var(--ui-primary);
   font-size: 12px;
   font-weight: 700;
   cursor: pointer;
@@ -148,7 +154,7 @@ async function triggerToastAction(toast) {
 }
 
 .toast-action-btn:hover {
-  background: color-mix(in srgb, var(--accent) 20%, var(--surface-strong));
+  background: color-mix(in srgb, var(--ui-primary) 20%, var(--ui-bg));
 }
 
 .toast-action-btn:active {
@@ -161,7 +167,7 @@ async function triggerToastAction(toast) {
   border: 0;
   border-radius: 999px;
   background: transparent;
-  color: var(--text-quiet);
+  color: var(--ui-text-muted);
   font-size: 18px;
   line-height: 1;
   cursor: pointer;
@@ -175,25 +181,15 @@ async function triggerToastAction(toast) {
 }
 
 .toast-close:hover {
-  background: var(--surface-soft);
-  color: var(--text-strong);
+  background: var(--ui-bg-muted);
+  color: var(--ui-text-highlighted);
 }
 
 .toast-close:active {
   transform: scale(0.92);
 }
 
-.toast-success {
-  background: color-mix(in srgb, var(--success) 14%, var(--surface-overlay));
-}
-
-.toast-error {
-  background: color-mix(in srgb, var(--danger) 14%, var(--surface-overlay));
-}
-
-.toast-info {
-  background: color-mix(in srgb, var(--accent) 10%, var(--surface-overlay));
-}
+.toast-success, .toast-error, .toast-info { background: var(--ui-bg); }
 
 .toast-enter-active {
   transition:

@@ -2,72 +2,60 @@
   <section class="manager-stack">
     <header class="section-head">
       <div>
-        <h2>用户管理</h2>
-        <p class="meta">集中处理用户筛选、封禁、恢复、删除、彻底删除和角色调整。</p>
+        <h2>用户列表</h2>
+        <p class="meta">共 {{ meta.count }} 位用户，选中用户可批量管理。</p>
       </div>
-      <button class="btn" type="button" :disabled="loadingUsers" @click="loadUsers(1, false)">
-        {{ loadingUsers ? "刷新中..." : "刷新用户列表" }}
-      </button>
+      <UButton variant="outline" color="neutral" icon="i-lucide-refresh-cw" class="btn" type="button" :disabled="loadingUsers" @click="loadUsers(1, false)">
+        {{ loadingUsers ? "刷新中..." : "刷新" }}
+      </UButton>
     </header>
 
     <div class="toolbar">
-      <select v-model="filters.role" class="select" @change="loadUsers(1, false)">
-        <option value="">全部角色</option>
-        <option value="normal">普通用户 (normal)</option>
-        <option value="school">学校用户 (school)</option>
-        <option value="admin">管理员 (admin)</option>
-        <option value="superadmin">超级管理员 (superadmin)</option>
-      </select>
-      <select v-model="filters.is_active" class="select" @change="loadUsers(1, false)">
-        <option value="">全部激活状态</option>
-        <option value="1">正常激活</option>
-        <option value="0">已删除 / 停用</option>
-      </select>
-      <select v-model="filters.is_banned" class="select" @change="loadUsers(1, false)">
-        <option value="">全部封禁状态</option>
-        <option value="1">已封禁</option>
-        <option value="0">未封禁</option>
-      </select>
-      <input
+      <FieldSelect v-model="filters.role" class="select" @change="loadUsers(1, false)"
+        :items="[{ label: '全部角色', value: '' }, { label: '普通用户 (normal)', value: 'normal' }, { label: '学校用户 (school)', value: 'school' }, { label: '管理员 (admin)', value: 'admin' }, { label: '超级管理员 (superadmin)', value: 'superadmin' }]" />
+      <FieldSelect v-model="filters.is_active" class="select" @change="loadUsers(1, false)"
+        :items="[{ label: '全部激活状态', value: '' }, { label: '正常激活', value: '1' }, { label: '已删除 / 停用', value: '0' }]" />
+      <FieldSelect v-model="filters.is_banned" class="select" @change="loadUsers(1, false)"
+        :items="[{ label: '全部封禁状态', value: '' }, { label: '已封禁', value: '1' }, { label: '未封禁', value: '0' }]" />
+      <UInput variant="none"
         v-model="filters.search"
-        class="input grow"
+        class="field-shell" :ui="{ base: 'input grow' }"
         placeholder="搜索用户名 / 邮箱 / 学校"
-        @keyup.enter="loadUsers(1, false)"
-      />
-      <button class="btn" type="button" :disabled="loadingUsers" @click="loadUsers(1, false)">筛选</button>
-      <button class="btn" type="button" :disabled="loadingUsers" @click="resetFilters">重置</button>
+        @keyup.enter="loadUsers(1, false)" />
+      <UButton icon="i-lucide-search" class="btn" type="button" :disabled="loadingUsers" @click="loadUsers(1, false)">筛选</UButton>
+      <UButton variant="outline" color="neutral" class="btn" type="button" :disabled="loadingUsers" @click="resetFilters">重置</UButton>
     </div>
 
     <div class="toolbar">
       <label class="check-line">
-        <input type="checkbox" :checked="allUsersChecked" @change="toggleSelectAll($event.target.checked)" />
+        <UCheckbox :model-value="allUsersChecked" @update:model-value="toggleSelectAll($event)" />
         <span>全选当前结果</span>
       </label>
-      <button class="btn btn-danger" type="button" :disabled="!selectedUserIds.length || bulkBusy" @click="confirmBulkBan">
-        批量封禁 ({{ selectedUserIds.length }})
-      </button>
-      <button class="btn" type="button" :disabled="!selectedUserIds.length || bulkBusy" @click="bulkAction('unban', '批量解封用户')">
-        批量解封 ({{ selectedUserIds.length }})
-      </button>
-      <button class="btn" type="button" :disabled="!selectedUserIds.length || bulkBusy" @click="bulkAction('reactivate', '批量恢复用户')">
-        批量恢复 ({{ selectedUserIds.length }})
-      </button>
-      <button class="btn btn-danger" type="button" :disabled="!selectedUserIds.length || bulkBusy" @click="bulkSoftDelete">
-        批量删除 ({{ selectedUserIds.length }})
-      </button>
+      <template v-if="selectedUserIds.length">
+      <UBadge variant="soft">已选 {{ selectedUserIds.length }} 人</UBadge>
+      <UButton color="error" class="btn btn-danger" type="button" :disabled="!selectedUserIds.length || bulkBusy" @click="confirmBulkBan">
+        批量封禁
+      </UButton>
+      <UButton variant="outline" color="neutral" class="btn" type="button" :disabled="!selectedUserIds.length || bulkBusy" @click="bulkAction('unban', '批量解封用户')">
+        批量解封
+      </UButton>
+      <UButton variant="outline" color="neutral" class="btn" type="button" :disabled="!selectedUserIds.length || bulkBusy" @click="bulkAction('reactivate', '批量恢复用户')">
+        批量恢复
+      </UButton>
+      <UButton color="error" class="btn btn-danger" type="button" :disabled="!selectedUserIds.length || bulkBusy" @click="bulkSoftDelete">
+        批量删除
+      </UButton>
       <template v-if="auth.isSuperAdmin">
-        <select v-model="bulkRole" class="select">
-          <option value="normal">普通用户</option>
-          <option value="school">学校用户</option>
-          <option value="admin">管理员</option>
-        </select>
-        <button class="btn" type="button" :disabled="!selectedUserIds.length || bulkBusy" @click="bulkSetRole">
-          批量设角色 ({{ selectedUserIds.length }})
-        </button>
+        <FieldSelect v-model="bulkRole" class="select"
+          :items="[{ label: '普通用户', value: 'normal' }, { label: '学校用户', value: 'school' }, { label: '管理员', value: 'admin' }]" />
+        <UButton variant="outline" color="neutral" class="btn" type="button" :disabled="!selectedUserIds.length || bulkBusy" @click="bulkSetRole">
+          批量设角色
+        </UButton>
+      </template>
       </template>
     </div>
 
-    <p class="meta">共 {{ meta.count }} 个用户</p>
+
 
     <div v-if="loadingUsers && !users.length" class="user-loading-box">
       <SkeletonBlock :lines="4" :line-height="22" label="正在加载用户列表" />
@@ -80,6 +68,7 @@
       tone="error"
       @action="loadUsers(1, false)"
     />
+    <EmptyErrorState v-else-if="!users.length" title="没有匹配的用户" action-label="重置筛选" @action="resetFilters" />
     <div v-else class="user-card-list" :class="{ 'is-dimmed': loadingUsers }">
       <article
         v-for="item in users"
@@ -88,10 +77,10 @@
         :class="{ 'user-card--focused': Number(item.id) === Number(focusedUserId) }"
       >
         <label class="check-line user-card-check">
-          <input type="checkbox" :value="item.id" v-model="selectedUserIds" />
+          <UCheckbox :model-value="selectedUserIds.includes(item.id)" @update:model-value="selectedUserIds = $event ? [...selectedUserIds, item.id] : selectedUserIds.filter(id => id !== item.id)" />
           <span class="sr-only">选择 {{ item.username }}</span>
         </label>
-        <button
+        <UButton variant="ghost" color="neutral"
           type="button"
           class="user-card-trigger"
           :aria-label="`管理用户 ${item.username}`"
@@ -106,19 +95,19 @@
           <div class="user-card-main">
             <div class="user-card-title">
               <strong>{{ item.username }}</strong>
-              <span class="role-pill">{{ formatRole(item.role) }}</span>
+              <UBadge variant="soft" size="sm">{{ formatRole(item.role) }}</UBadge>
             </div>
             <p class="meta">{{ item.email || "未填写邮箱" }} · {{ item.school_name || "未填写学校" }}</p>
             <p class="meta">{{ formatUserState(item) }} · 手机号{{ formatPhoneVerificationStatus(item.phone_verification?.status) }}</p>
           </div>
           <span class="user-card-more">管理</span>
-        </button>
+        </UButton>
       </article>
     </div>
 
-    <button v-if="meta.hasMore" class="btn" type="button" :disabled="loadingUsers" @click="loadMoreUsers">
+    <UButton variant="outline" color="neutral" v-if="meta.hasMore" class="btn" type="button" :disabled="loadingUsers" @click="loadMoreUsers">
       {{ loadingUsers ? "加载中..." : "加载更多用户" }}
-    </button>
+    </UButton>
     <p v-if="!loadingUsers && !loadError && !users.length" class="meta">当前没有匹配的用户。</p>
 
     <Teleport to="body">
@@ -142,7 +131,7 @@
             <h3>{{ activeUserDetails.username }}</h3>
             <p class="meta">ID #{{ activeUserDetails.id }} · {{ formatRole(activeUserDetails.role) }}</p>
           </div>
-          <button class="btn btn-mini" type="button" @click="closeUserModal">关闭</button>
+          <UButton variant="outline" color="neutral" size="sm" class="btn btn-mini" type="button" @click="closeUserModal">关闭</UButton>
         </header>
 
         <dl class="user-detail-grid">
@@ -188,11 +177,11 @@
         <section class="modal-section">
           <h4>账号操作</h4>
           <div class="modal-actions">
-            <button v-if="!activeUserDetails.is_banned" class="btn btn-danger" type="button" :disabled="modalActionBusy" @click="banUser(activeUserDetails)">封禁</button>
-            <button v-else class="btn" type="button" :disabled="modalActionBusy" @click="unbanUser(activeUserDetails)">解封</button>
-            <button v-if="!activeUserDetails.is_active" class="btn" type="button" :disabled="modalActionBusy" @click="reactivateUser(activeUserDetails)">恢复</button>
-            <button v-if="activeUserDetails.is_active" class="btn btn-danger" type="button" :disabled="modalActionBusy" @click="softDeleteUser(activeUserDetails)">删除</button>
-            <button
+            <UButton color="error" v-if="!activeUserDetails.is_banned" class="btn btn-danger" type="button" :disabled="modalActionBusy" @click="banUser(activeUserDetails)">封禁</UButton>
+            <UButton variant="outline" color="neutral" v-else class="btn" type="button" :disabled="modalActionBusy" @click="unbanUser(activeUserDetails)">解封</UButton>
+            <UButton variant="outline" color="neutral" v-if="!activeUserDetails.is_active" class="btn" type="button" :disabled="modalActionBusy" @click="reactivateUser(activeUserDetails)">恢复</UButton>
+            <UButton color="error" v-if="activeUserDetails.is_active" class="btn btn-danger" type="button" :disabled="modalActionBusy" @click="softDeleteUser(activeUserDetails)">删除</UButton>
+            <UButton color="error"
               v-if="!activeUserDetails.is_active && activeUserDetails.role !== 'superadmin'"
               class="btn btn-danger"
               type="button"
@@ -200,37 +189,35 @@
               @click="hardDeleteUser(activeUserDetails)"
             >
               彻底删除
-            </button>
+            </UButton>
           </div>
         </section>
 
         <section v-if="auth.isSuperAdmin" class="modal-section">
           <h4>角色调整</h4>
           <div class="modal-actions">
-            <button v-if="activeUserDetails.role !== 'admin'" class="btn" type="button" :disabled="modalActionBusy" @click="setRole(activeUserDetails, 'admin')">设为管理员</button>
-            <button v-if="activeUserDetails.role !== 'school'" class="btn" type="button" :disabled="modalActionBusy" @click="setRole(activeUserDetails, 'school')">设为学校用户</button>
-            <button v-if="activeUserDetails.role !== 'normal'" class="btn" type="button" :disabled="modalActionBusy" @click="setRole(activeUserDetails, 'normal')">设为普通用户</button>
+            <UButton variant="outline" color="neutral" v-if="activeUserDetails.role !== 'admin'" class="btn" type="button" :disabled="modalActionBusy" @click="setRole(activeUserDetails, 'admin')">设为管理员</UButton>
+            <UButton variant="outline" color="neutral" v-if="activeUserDetails.role !== 'school'" class="btn" type="button" :disabled="modalActionBusy" @click="setRole(activeUserDetails, 'school')">设为学校用户</UButton>
+            <UButton variant="outline" color="neutral" v-if="activeUserDetails.role !== 'normal'" class="btn" type="button" :disabled="modalActionBusy" @click="setRole(activeUserDetails, 'normal')">设为普通用户</UButton>
           </div>
         </section>
 
         <section class="modal-section">
           <h4>发送站内通知</h4>
           <div class="modal-notice-form">
-            <input v-model="notificationForm.title" class="input" placeholder="通知标题" />
-            <select v-model="notificationForm.level" class="select">
-              <option value="info">普通</option>
-              <option value="warning">提醒</option>
-            </select>
-            <input v-model="notificationForm.link" class="input" placeholder="跳转链接（可选，如 /profile）" />
-            <textarea v-model="notificationForm.content" class="textarea" placeholder="站内通知内容"></textarea>
-            <button
+            <UInput variant="none" v-model="notificationForm.title" class="field-shell" :ui="{ base: 'input' }" placeholder="通知标题" />
+            <FieldSelect v-model="notificationForm.level" class="select"
+              :items="[{ label: '普通', value: 'info' }, { label: '提醒', value: 'warning' }]" />
+            <UInput variant="none" v-model="notificationForm.link" class="field-shell" :ui="{ base: 'input' }" placeholder="跳转链接（可选，如 /profile）" />
+            <UTextarea variant="none" v-model="notificationForm.content" class="field-shell" :ui="{ base: 'textarea' }" placeholder="站内通知内容" />
+            <UButton
               class="btn btn-accent"
               type="button"
               :disabled="sendingNotificationUserId !== null || modalActionBusy"
               @click="sendNotificationToUser"
             >
               {{ sendingNotificationUserId !== null ? "发送中..." : "发送给该用户" }}
-            </button>
+            </UButton>
           </div>
         </section>
           </section>
@@ -900,22 +887,22 @@ watch(
   min-width: 0;
   min-height: 108px;
   padding: 12px;
-  border-radius: 14px;
-  background: var(--surface-soft);
-  border: 1px solid var(--hairline);
+  border-radius: var(--radius-xl);
+  background: var(--ui-bg-muted);
+  border: 1px solid var(--ui-border);
   transition: border-color var(--dur-fast) var(--ease-out), background-color var(--dur-fast) var(--ease-out), box-shadow var(--dur-fast) var(--ease-out), transform var(--dur-fast) var(--ease-out);
 }
 
 .user-card:hover {
-  border-color: color-mix(in srgb, var(--accent) 36%, var(--hairline));
-  background: color-mix(in srgb, var(--accent) 5%, var(--surface-soft));
+  border-color: color-mix(in srgb, var(--ui-primary) 36%, var(--ui-border));
+  background: color-mix(in srgb, var(--ui-primary) 5%, var(--ui-bg-muted));
   transform: translate3d(0, -1px, 0);
 }
 
 .user-card--focused {
-  border-color: color-mix(in srgb, var(--accent) 45%, var(--hairline));
-  background: color-mix(in srgb, var(--accent) 8%, var(--surface-soft));
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 10%, transparent);
+  border-color: color-mix(in srgb, var(--ui-primary) 45%, var(--ui-border));
+  background: color-mix(in srgb, var(--ui-primary) 8%, var(--ui-bg-muted));
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--ui-primary) 10%, transparent);
 }
 
 .user-card-trigger {
@@ -935,9 +922,9 @@ watch(
 }
 
 .user-card-trigger:focus-visible {
-  outline: 2px solid color-mix(in srgb, var(--accent) 70%, transparent);
+  outline: 2px solid color-mix(in srgb, var(--ui-primary) 70%, transparent);
   outline-offset: 4px;
-  border-radius: 10px;
+  border-radius: var(--radius-lg);
 }
 
 .user-card-check {
@@ -948,8 +935,8 @@ watch(
 .user-modal-avatar {
   border-radius: 999px;
   object-fit: cover;
-  background: var(--surface-muted);
-  border: 1px solid color-mix(in srgb, var(--hairline) 78%, transparent);
+  background: var(--ui-bg-muted);
+  border: 1px solid color-mix(in srgb, var(--ui-border) 78%, transparent);
 }
 
 .user-avatar {
@@ -991,14 +978,14 @@ watch(
   min-height: 22px;
   padding: 2px 8px;
   border-radius: 999px;
-  background: color-mix(in srgb, var(--accent) 10%, transparent);
-  color: var(--accent);
+  background: color-mix(in srgb, var(--ui-primary) 10%, transparent);
+  color: var(--ui-primary);
   font-size: 12px;
   font-weight: 700;
 }
 
 .user-card-more {
-  color: var(--text-quiet);
+  color: var(--ui-text-muted);
   font-size: 13px;
   font-weight: 700;
 }
@@ -1014,9 +1001,9 @@ watch(
   max-height: min(760px, calc(100dvh - 40px));
   overflow: auto;
   padding: 20px;
-  border-radius: 18px;
-  background: var(--surface-strong);
-  border: 1px solid var(--hairline);
+  border-radius: var(--radius-2xl);
+  background: var(--ui-bg);
+  border: 1px solid var(--ui-border);
   box-shadow: var(--shadow-md);
 }
 
@@ -1051,14 +1038,14 @@ watch(
 .user-detail-grid div {
   min-width: 0;
   padding: 12px;
-  border-radius: 12px;
-  background: var(--surface-soft);
-  border: 1px solid color-mix(in srgb, var(--hairline) 78%, transparent);
+  border-radius: var(--radius-lg);
+  background: var(--ui-bg-muted);
+  border: 1px solid color-mix(in srgb, var(--ui-border) 78%, transparent);
 }
 
 .user-detail-grid dt {
   margin-bottom: 6px;
-  color: var(--text-quiet);
+  color: var(--ui-text-muted);
   font-size: 12px;
 }
 
@@ -1066,7 +1053,7 @@ watch(
   margin: 0;
   min-width: 0;
   overflow-wrap: anywhere;
-  color: var(--text-strong);
+  color: var(--ui-text-highlighted);
   font-size: 14px;
   font-weight: 600;
 }
@@ -1074,7 +1061,7 @@ watch(
 .phone-hint {
   display: block;
   margin-top: 4px;
-  color: var(--text-quiet);
+  color: var(--ui-text-muted);
   font-size: 12px;
   font-weight: 400;
 }
@@ -1111,7 +1098,7 @@ watch(
 
 .meta {
   margin: 0;
-  color: var(--text-quiet);
+  color: var(--ui-text-muted);
 }
 
 @media (max-width: 960px) {
@@ -1151,4 +1138,8 @@ watch(
     transform: none;
   }
 }
+.user-card-list .user-card {background:var(--ui-bg);border-radius:var(--radius-lg);box-shadow:none;}
+.user-card-list .user-card:has([aria-checked=true]) {background:var(--ui-bg-muted);border-color:var(--ui-primary);}
+.user-card-list .user-card:hover {border-color:var(--ui-border-accented);box-shadow:var(--shadow-sm);}
+.user-card .user-card-more {color:var(--ui-primary);}
 </style>

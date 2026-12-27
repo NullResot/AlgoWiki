@@ -12,7 +12,7 @@
         @action="loadProposal"
       />
       <div class="head-actions">
-        <button class="btn" type="button" @click="goBack">返回审核列表</button>
+        <UButton variant="outline" color="neutral" class="btn" type="button" @click="goBack">返回审核列表</UButton>
       </div>
     </div>
     <article v-else-if="proposal" class="detail-card">
@@ -25,17 +25,17 @@
           <p class="meta">修订说明：{{ proposal.reason || "无" }}</p>
         </div>
         <div class="head-actions">
-          <button class="btn" type="button" @click="goBack">返回审核列表</button>
-          <button class="btn" type="button" @click="toggleCompareMode">
+          <UButton variant="outline" color="neutral" class="btn" type="button" @click="goBack">返回审核列表</UButton>
+          <UButton variant="outline" color="neutral" class="btn" type="button" @click="toggleCompareMode">
             {{ compareMode ? "退出对照视图" : "切换对照视图" }}
-          </button>
+          </UButton>
         </div>
       </header>
 
       <section class="card preview-card" :class="{ 'preview-card--online': compareMode && pressingOriginal }">
         <div class="preview-head">
           <h3>{{ compareMode ? "对照预览" : "渲染预览" }}</h3>
-          <button
+          <UButton variant="outline" color="neutral"
             v-if="compareMode"
             type="button"
             class="btn btn-press"
@@ -43,7 +43,7 @@
             @click="setPressingOriginal(!pressingOriginal)"
           >
             {{ pressingOriginal ? "切回修改版本" : "对照当前线上版本" }}
-          </button>
+          </UButton>
         </div>
         <div v-if="compareMode" class="preview-mode-row">
           <span class="preview-mode-pill" :class="{ 'is-online': pressingOriginal }">
@@ -74,19 +74,18 @@
           </p>
           <label class="field-label">
             <span>合并后的标题</span>
-            <input class="input" v-model="resolutionForm.title" placeholder="请输入最终采用的标题" />
+            <UInput variant="none" class="field-shell" :ui="{ base: 'input' }" v-model="resolutionForm.title" placeholder="请输入最终采用的标题" />
           </label>
           <label class="field-label">
             <span>合并后的摘要（可选）</span>
-            <textarea class="textarea" v-model="resolutionForm.summary" placeholder="可选填写最终摘要"></textarea>
+            <UTextarea variant="none" class="field-shell" :ui="{ base: 'textarea' }" v-model="resolutionForm.summary" placeholder="可选填写最终摘要" />
           </label>
           <label class="field-label">
             <span>合并后的正文</span>
-            <textarea
-              class="textarea resolution-textarea"
+            <UTextarea variant="none"
+              class="field-shell" :ui="{ base: 'textarea resolution-textarea' }"
               v-model="resolutionForm.content_md"
-              placeholder="在此删除冲突标记并整理最终正文内容"
-            ></textarea>
+              placeholder="在此删除冲突标记并整理最终正文内容" />
           </label>
           <p class="meta">已预填后端自动合并草稿。确认并消除冲突标记后，在下方点击「解决冲突并通过」。</p>
         </section>
@@ -94,14 +93,14 @@
 
       <section v-if="proposal.status === 'pending'" class="card review-action-card">
         <h3>审核操作</h3>
-        <textarea class="textarea" v-model="reviewNote" placeholder="审核备注（可选，驳回建议写明原因）"></textarea>
+        <UTextarea variant="none" class="field-shell" :ui="{ base: 'textarea' }" v-model="reviewNote" placeholder="审核备注（可选，驳回建议写明原因）" />
         <div class="review-actions">
-          <button class="btn btn-accent" type="button" :disabled="submittingReview" @click="approve">
+          <UButton class="btn btn-accent" type="button" :disabled="submittingReview" @click="approve">
             {{ submittingReview ? "处理中..." : mergeConflict ? "解决冲突并通过" : "通过" }}
-          </button>
-          <button class="btn btn-danger" type="button" :disabled="submittingReview" @click="reject">
+          </UButton>
+          <UButton color="error" class="btn btn-danger" type="button" :disabled="submittingReview" @click="reject">
             {{ submittingReview ? "处理中..." : "驳回" }}
-          </button>
+          </UButton>
         </div>
       </section>
 
@@ -357,7 +356,7 @@ onMounted(async () => {
 }
 
 .preview-card--online {
-  border-color: color-mix(in srgb, var(--accent) 42%, var(--hairline));
+  border-color: color-mix(in srgb, var(--ui-primary) 42%, var(--ui-border));
 }
 
 .preview-mode-row {
@@ -372,27 +371,27 @@ onMounted(async () => {
   border-radius: 999px;
   font-size: 12px;
   font-weight: 600;
-  color: var(--text-soft);
-  background: var(--surface-soft);
-  border: 1px solid var(--hairline);
+  color: var(--ui-text-muted);
+  background: var(--ui-bg-muted);
+  border: 1px solid var(--ui-border);
 }
 
 .preview-mode-pill.is-online {
-  color: var(--accent);
-  border-color: color-mix(in srgb, var(--accent) 45%, var(--hairline));
-  background: color-mix(in srgb, var(--accent) 12%, var(--surface-soft));
+  color: var(--ui-primary);
+  border-color: color-mix(in srgb, var(--ui-primary) 45%, var(--ui-border));
+  background: color-mix(in srgb, var(--ui-primary) 12%, var(--ui-bg-muted));
 }
 
 .conflict-card {
-  border-color: color-mix(in srgb, var(--danger) 40%, var(--hairline));
-  background: color-mix(in srgb, var(--danger) 5%, var(--surface));
+  border-color: color-mix(in srgb, var(--ui-error) 40%, var(--ui-border));
+  background: color-mix(in srgb, var(--ui-error) 5%, var(--ui-bg));
 }
 
 .field-label {
   display: grid;
   gap: 6px;
   font-size: 13px;
-  color: var(--text-soft);
+  color: var(--ui-text-muted);
 }
 
 .preview-head {
@@ -413,10 +412,10 @@ onMounted(async () => {
 .rendered-area {
   max-height: 72vh;
   overflow: auto;
-  border-radius: 12px;
-  border: 1px solid var(--hairline);
+  border-radius: var(--radius-lg);
+  border: 1px solid var(--ui-border);
   padding: 12px;
-  background: var(--surface-strong);
+  background: var(--ui-bg);
 }
 
 .btn-press {
@@ -424,9 +423,9 @@ onMounted(async () => {
 }
 
 .diff-render {
-  border-radius: 12px;
-  border: 1px solid var(--hairline);
-  background: var(--surface-strong);
+  border-radius: var(--radius-lg);
+  border: 1px solid var(--ui-border);
+  background: var(--ui-bg);
   max-height: 58vh;
   overflow: auto;
 }
@@ -443,21 +442,21 @@ onMounted(async () => {
 }
 
 .diff-render :deep(.diff-line--insert) {
-  background: color-mix(in srgb, var(--success) 15%, transparent);
-  color: var(--success);
+  background: color-mix(in srgb, var(--ui-success) 15%, transparent);
+  color: var(--ui-success);
 }
 
 .diff-render :deep(.diff-line--delete) {
-  background: color-mix(in srgb, var(--danger) 15%, transparent);
-  color: var(--danger);
+  background: color-mix(in srgb, var(--ui-error) 15%, transparent);
+  color: var(--ui-error);
 }
 
 .diff-render :deep(.diff-line--equal) {
-  color: var(--text);
+  color: var(--ui-text-highlighted);
 }
 
 .diff-render :deep(.diff-line--ellipsis) {
-  color: var(--muted);
+  color: var(--ui-text-muted);
 }
 
 .diff-render :deep(.diff-sign) {
@@ -466,18 +465,18 @@ onMounted(async () => {
 }
 
 .diff-render :deep(.diff-inline-delete) {
-  background: color-mix(in srgb, var(--danger) 24%, transparent);
-  color: var(--danger);
+  background: color-mix(in srgb, var(--ui-error) 24%, transparent);
+  color: var(--ui-error);
   text-decoration: line-through;
   padding: 0 2px;
-  border-radius: 4px;
+  border-radius: var(--radius-sm);
 }
 
 .diff-render :deep(.diff-inline-insert) {
-  background: color-mix(in srgb, var(--success) 24%, transparent);
-  color: var(--success);
+  background: color-mix(in srgb, var(--ui-success) 24%, transparent);
+  color: var(--ui-success);
   padding: 0 2px;
-  border-radius: 4px;
+  border-radius: var(--radius-sm);
 }
 
 .review-actions {

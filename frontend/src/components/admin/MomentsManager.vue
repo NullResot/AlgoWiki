@@ -6,10 +6,10 @@
         <p class="meta">管理手机号验证动态、评论、举报、热门前十、验证记录和一键开关。</p>
       </div>
       <div class="toolbar">
-        <button class="btn" type="button" :disabled="loading" @click="loadAll">{{ loading ? "刷新中..." : "刷新" }}</button>
-        <button class="btn btn-accent" type="button" :disabled="savingSettings" @click="saveSettings">
+        <UButton variant="outline" color="neutral" class="btn" type="button" :disabled="loading" @click="loadAll">{{ loading ? "刷新中..." : "刷新" }}</UButton>
+        <UButton class="btn btn-accent" type="button" :disabled="savingSettings" @click="saveSettings">
           {{ savingSettings ? "保存中..." : "保存设置" }}
-        </button>
+        </UButton>
       </div>
     </header>
 
@@ -27,47 +27,47 @@
       </div>
       <div class="switch-grid">
         <label v-for="item in switchItems" :key="item.key" class="switch-line">
-          <input v-model="settingsForm[item.key]" type="checkbox" />
+          <UCheckbox v-model="settingsForm[item.key]" />
           <span>{{ item.label }}</span>
         </label>
       </div>
       <div class="form-grid">
         <label>
           <span>每日发帖上限</span>
-          <input v-model.number="settingsForm.daily_post_limit" class="input" type="number" min="1" />
+          <UInput variant="none" v-model.number="settingsForm.daily_post_limit" class="field-shell" :ui="{ base: 'input' }" type="number" min="1" />
         </label>
         <label>
           <span>每日评论上限</span>
-          <input v-model.number="settingsForm.daily_comment_limit" class="input" type="number" min="1" />
+          <UInput variant="none" v-model.number="settingsForm.daily_comment_limit" class="field-shell" :ui="{ base: 'input' }" type="number" min="1" />
         </label>
         <label>
           <span>每条最多图片</span>
-          <input v-model.number="settingsForm.max_images_per_post" class="input" type="number" min="0" max="9" />
+          <UInput variant="none" v-model.number="settingsForm.max_images_per_post" class="field-shell" :ui="{ base: 'input' }" type="number" min="0" max="9" />
         </label>
         <label>
           <span>单图大小 MB</span>
-          <input v-model.number="settingsForm.max_image_size_mb" class="input" type="number" min="1" max="20" />
+          <UInput variant="none" v-model.number="settingsForm.max_image_size_mb" class="field-shell" :ui="{ base: 'input' }" type="number" min="1" max="20" />
         </label>
         <label>
           <span>热门窗口天数</span>
-          <input v-model.number="settingsForm.hot_window_days" class="input" type="number" min="1" />
+          <UInput variant="none" v-model.number="settingsForm.hot_window_days" class="field-shell" :ui="{ base: 'input' }" type="number" min="1" />
         </label>
         <label>
           <span>热门前十数量</span>
-          <input v-model.number="settingsForm.hot_limit" class="input" type="number" min="1" max="10" />
+          <UInput variant="none" v-model.number="settingsForm.hot_limit" class="field-shell" :ui="{ base: 'input' }" type="number" min="1" max="10" />
         </label>
         <label>
           <span>新用户人工复核条数</span>
-          <input v-model.number="settingsForm.new_user_manual_review_count" class="input" type="number" min="0" max="50" />
+          <UInput variant="none" v-model.number="settingsForm.new_user_manual_review_count" class="field-shell" :ui="{ base: 'input' }" type="number" min="0" max="50" />
         </label>
         <label>
           <span>举报自动隐藏阈值</span>
-          <input v-model.number="settingsForm.auto_hide_report_threshold" class="input" type="number" min="1" />
+          <UInput variant="none" v-model.number="settingsForm.auto_hide_report_threshold" class="field-shell" :ui="{ base: 'input' }" type="number" min="1" />
         </label>
       </div>
       <label class="rules-block">
         <span>规范说明</span>
-        <textarea v-model.trim="settingsForm.rules_summary" class="textarea" rows="4"></textarea>
+        <UTextarea variant="none" v-model.trim="settingsForm.rules_summary" class="field-shell" :ui="{ base: 'textarea' }" :rows="4" />
       </label>
     </section>
 
@@ -75,12 +75,10 @@
       <div class="panel-title">
         <h3>动态列表</h3>
         <div class="filter-row">
-          <select v-model="filters.status" class="select compact" @change="loadMoments">
-            <option value="">全部状态</option>
-            <option v-for="item in momentStatusOptions" :key="item.value" :value="item.value">{{ item.label }}</option>
-          </select>
-          <input v-model.trim="filters.search" class="input compact" placeholder="搜索 ID / 内容 / 用户" @keyup.enter="loadMoments" />
-          <button class="btn btn-mini" type="button" @click="loadMoments">筛选</button>
+          <FieldSelect v-model="filters.status" class="select compact" @change="loadMoments"
+            :items="[{ label: '全部状态', value: '' }, ...(momentStatusOptions).map(item => ({ label: (item.label), value: item.value }))]" />
+          <UInput variant="none" v-model.trim="filters.search" class="field-shell" :ui="{ base: 'input compact' }" placeholder="搜索 ID / 内容 / 用户" @keyup.enter="loadMoments" />
+          <UButton variant="outline" color="neutral" size="sm" class="btn btn-mini" type="button" @click="loadMoments">筛选</UButton>
         </div>
       </div>
       <div class="table-shell">
@@ -97,28 +95,16 @@
           <span>{{ labelMap.momentStatus[item.status] || item.status }}</span>
           <span class="tabular-nums">{{ item.like_count || 0 }} / {{ item.favorite_count || 0 }} / {{ item.comment_count || 0 }} / {{ item.report_count || 0 }}</span>
           <span class="action-inline">
-            <select v-model="momentActions[item.id]" class="select compact">
-              <option value="">选择</option>
-              <option value="approve">通过</option>
-              <option value="reject">驳回</option>
-              <option value="hide">隐藏</option>
-              <option value="restore">恢复</option>
-              <option value="hot_on">允许热门</option>
-              <option value="hot_off">禁止热门</option>
-              <option value="feature_on">设为精选</option>
-              <option value="feature_off">取消精选</option>
-              <option value="lock_comments">锁定评论</option>
-              <option value="unlock_comments">解锁评论</option>
-              <option value="delete">删除</option>
-            </select>
-            <button
+            <FieldSelect v-model="momentActions[item.id]" class="select compact"
+              :items="[{ label: '选择', value: '' }, { label: '通过', value: 'approve' }, { label: '驳回', value: 'reject' }, { label: '隐藏', value: 'hide' }, { label: '恢复', value: 'restore' }, { label: '允许热门', value: 'hot_on' }, { label: '禁止热门', value: 'hot_off' }, { label: '设为精选', value: 'feature_on' }, { label: '取消精选', value: 'feature_off' }, { label: '锁定评论', value: 'lock_comments' }, { label: '解锁评论', value: 'unlock_comments' }, { label: '删除', value: 'delete' }]" />
+            <UButton variant="outline" color="neutral" size="sm"
               class="btn btn-mini"
               type="button"
               :disabled="!momentActions[item.id] || busyMomentId === item.id"
               @click="applyMomentAction(item)"
             >
               {{ busyMomentId === item.id ? "执行中..." : "执行" }}
-            </button>
+            </UButton>
           </span>
         </div>
       </div>
@@ -129,15 +115,9 @@
       <div class="panel-title">
         <h3>评论管理</h3>
         <div class="filter-row">
-          <select v-model="filters.commentStatus" class="select compact" @change="loadComments">
-            <option value="">全部状态</option>
-            <option value="pending">待审</option>
-            <option value="visible">可见</option>
-            <option value="rejected">驳回</option>
-            <option value="hidden">隐藏</option>
-            <option value="deleted">删除</option>
-          </select>
-          <button class="btn btn-mini" type="button" @click="loadComments">刷新</button>
+          <FieldSelect v-model="filters.commentStatus" class="select compact" @change="loadComments"
+            :items="[{ label: '全部状态', value: '' }, { label: '待审', value: 'pending' }, { label: '可见', value: 'visible' }, { label: '驳回', value: 'rejected' }, { label: '隐藏', value: 'hidden' }, { label: '删除', value: 'deleted' }]" />
+          <UButton variant="outline" color="neutral" size="sm" class="btn btn-mini" type="button" @click="loadComments">刷新</UButton>
         </div>
       </div>
       <div class="table-shell">
@@ -154,22 +134,16 @@
           <span class="ellipsis">{{ item.moment_summary || item.moment?.content || `#${item.moment}` }}</span>
           <span>{{ labelMap.commentStatus[item.status] || item.status }}</span>
           <span class="action-inline">
-            <select v-model="commentActions[item.id]" class="select compact">
-              <option value="">选择</option>
-              <option value="approve">通过</option>
-              <option value="reject">驳回</option>
-              <option value="hide">隐藏</option>
-              <option value="restore">恢复</option>
-              <option value="delete">删除</option>
-            </select>
-            <button
+            <FieldSelect v-model="commentActions[item.id]" class="select compact"
+              :items="[{ label: '选择', value: '' }, { label: '通过', value: 'approve' }, { label: '驳回', value: 'reject' }, { label: '隐藏', value: 'hide' }, { label: '恢复', value: 'restore' }, { label: '删除', value: 'delete' }]" />
+            <UButton variant="outline" color="neutral" size="sm"
               class="btn btn-mini"
               type="button"
               :disabled="!commentActions[item.id] || busyCommentId === item.id"
               @click="applyCommentAction(item)"
             >
               {{ busyCommentId === item.id ? "执行中..." : "执行" }}
-            </button>
+            </UButton>
           </span>
         </div>
       </div>
@@ -182,15 +156,10 @@
           <p class="meta">图片驳回会使对应动态离开公开列表；被驳回/隐藏的图片会进入到期清理队列。</p>
         </div>
         <div class="filter-row">
-          <select v-model="filters.imageStatus" class="select compact" @change="loadMomentImages">
-            <option value="">全部状态</option>
-            <option value="pending">待审</option>
-            <option value="approved">通过</option>
-            <option value="rejected">驳回</option>
-            <option value="hidden">隐藏</option>
-          </select>
-          <input v-model.trim="filters.imageSearch" class="input compact" placeholder="搜索图片 / 动态 ID / 用户" @keyup.enter="loadMomentImages" />
-          <button class="btn btn-mini" type="button" @click="loadMomentImages">筛选</button>
+          <FieldSelect v-model="filters.imageStatus" class="select compact" @change="loadMomentImages"
+            :items="[{ label: '全部状态', value: '' }, { label: '待审', value: 'pending' }, { label: '通过', value: 'approved' }, { label: '驳回', value: 'rejected' }, { label: '隐藏', value: 'hidden' }]" />
+          <UInput variant="none" v-model.trim="filters.imageSearch" class="field-shell" :ui="{ base: 'input compact' }" placeholder="搜索图片 / 动态 ID / 用户" @keyup.enter="loadMomentImages" />
+          <UButton variant="outline" color="neutral" size="sm" class="btn btn-mini" type="button" @click="loadMomentImages">筛选</UButton>
         </div>
       </div>
       <div class="table-shell">
@@ -212,22 +181,16 @@
           <span>{{ labelMap.imageStatus[item.status] || item.status }}</span>
           <span class="ellipsis" :title="formatImageTrace(item)">{{ formatImageTrace(item) }}</span>
           <span class="action-inline">
-            <select v-model="imageActions[item.id]" class="select compact">
-              <option value="">选择</option>
-              <option value="approve">通过</option>
-              <option value="reject">驳回</option>
-              <option value="hide">隐藏</option>
-              <option value="restore">恢复待审</option>
-              <option value="remoderate">重新机审</option>
-            </select>
-            <button
+            <FieldSelect v-model="imageActions[item.id]" class="select compact"
+              :items="[{ label: '选择', value: '' }, { label: '通过', value: 'approve' }, { label: '驳回', value: 'reject' }, { label: '隐藏', value: 'hide' }, { label: '恢复待审', value: 'restore' }, { label: '重新机审', value: 'remoderate' }]" />
+            <UButton variant="outline" color="neutral" size="sm"
               class="btn btn-mini"
               type="button"
               :disabled="!imageActions[item.id] || busyImageId === item.id"
               @click="applyImageAction(item)"
             >
               {{ busyImageId === item.id ? "执行中..." : "执行" }}
-            </button>
+            </UButton>
           </span>
         </div>
       </div>
@@ -238,13 +201,9 @@
       <div class="panel-title">
         <h3>举报中心</h3>
         <div class="filter-row">
-          <select v-model="filters.reportStatus" class="select compact" @change="loadReports">
-            <option value="">全部状态</option>
-            <option value="pending">待处理</option>
-            <option value="resolved">已处理</option>
-            <option value="rejected">已驳回</option>
-          </select>
-          <button class="btn btn-mini" type="button" @click="loadReports">刷新</button>
+          <FieldSelect v-model="filters.reportStatus" class="select compact" @change="loadReports"
+            :items="[{ label: '全部状态', value: '' }, { label: '待处理', value: 'pending' }, { label: '已处理', value: 'resolved' }, { label: '已驳回', value: 'rejected' }]" />
+          <UButton variant="outline" color="neutral" size="sm" class="btn btn-mini" type="button" @click="loadReports">刷新</UButton>
         </div>
       </div>
       <div class="table-shell">
@@ -261,19 +220,16 @@
           <span>{{ labelMap.reportStatus[item.status] || item.status }}</span>
           <span class="ellipsis" :title="item.description">{{ item.description || "-" }}</span>
           <span class="action-inline">
-            <select v-model="reportActions[item.id]" class="select compact">
-              <option value="">选择</option>
-              <option value="resolve">删除目标并处理</option>
-              <option value="reject">驳回举报</option>
-            </select>
-            <button
+            <FieldSelect v-model="reportActions[item.id]" class="select compact"
+              :items="[{ label: '选择', value: '' }, { label: '删除目标并处理', value: 'resolve' }, { label: '驳回举报', value: 'reject' }]" />
+            <UButton variant="outline" color="neutral" size="sm"
               class="btn btn-mini"
               type="button"
               :disabled="!reportActions[item.id] || busyReportId === item.id"
               @click="applyReportAction(item)"
             >
               {{ busyReportId === item.id ? "执行中..." : "执行" }}
-            </button>
+            </UButton>
           </span>
         </div>
       </div>
@@ -286,14 +242,9 @@
           <p class="meta">用户通过阿里云短信认证服务完成验证；管理员只处理异常拒绝、撤销和必要的超管手动通过。</p>
         </div>
         <div class="filter-row">
-          <select v-model="filters.phoneStatus" class="select compact" @change="loadVerifications">
-            <option value="">全部状态</option>
-            <option value="pending">认证中</option>
-            <option value="verified">已验证</option>
-            <option value="rejected">未通过</option>
-            <option value="revoked">撤销</option>
-          </select>
-          <button class="btn btn-mini" type="button" @click="loadVerifications">刷新</button>
+          <FieldSelect v-model="filters.phoneStatus" class="select compact" @change="loadVerifications"
+            :items="[{ label: '全部状态', value: '' }, { label: '认证中', value: 'pending' }, { label: '已验证', value: 'verified' }, { label: '未通过', value: 'rejected' }, { label: '撤销', value: 'revoked' }]" />
+          <UButton variant="outline" color="neutral" size="sm" class="btn btn-mini" type="button" @click="loadVerifications">刷新</UButton>
         </div>
       </div>
       <div class="table-shell">
@@ -310,20 +261,16 @@
           <span>{{ labelMap.phoneStatus[item.status] || item.status }}</span>
           <span class="ellipsis" :title="formatVerificationTrace(item)">{{ formatVerificationTrace(item) }}</span>
           <span class="action-inline">
-            <select v-model="verificationActions[item.id]" class="select compact">
-              <option value="">选择</option>
-              <option value="approve">手动通过</option>
-              <option value="reject">异常拒绝</option>
-              <option value="revoke">撤销</option>
-            </select>
-            <button
+            <FieldSelect v-model="verificationActions[item.id]" class="select compact"
+              :items="[{ label: '选择', value: '' }, { label: '手动通过', value: 'approve' }, { label: '异常拒绝', value: 'reject' }, { label: '撤销', value: 'revoke' }]" />
+            <UButton variant="outline" color="neutral" size="sm"
               class="btn btn-mini"
               type="button"
               :disabled="!verificationActions[item.id] || busyVerificationId === item.id"
               @click="applyVerificationAction(item)"
             >
               {{ busyVerificationId === item.id ? "执行中..." : "执行" }}
-            </button>
+            </UButton>
           </span>
         </div>
       </div>
@@ -333,49 +280,48 @@
       <div class="panel-title">
         <h3>权限限制</h3>
         <div class="filter-row">
-          <input
+          <UInput variant="none"
             v-model.trim="restrictionForm.username"
-            class="input compact"
+            class="field-shell" :ui="{ base: 'input compact' }"
             placeholder="用户名"
             @input="restrictionForm.user = null"
-            @keyup.enter="loadRestriction"
-          />
-          <button class="btn btn-mini btn-accent" type="button" :disabled="loadingRestriction" @click="loadRestriction">
+            @keyup.enter="loadRestriction" />
+          <UButton size="sm" class="btn btn-mini btn-accent" type="button" :disabled="loadingRestriction" @click="loadRestriction">
             {{ loadingRestriction ? "载入中..." : "载入" }}
-          </button>
+          </UButton>
         </div>
       </div>
       <div class="form-grid">
         <label>
           <span>用户 ID</span>
-          <input v-model.number="restrictionForm.user" class="input" type="number" min="1" />
+          <UInput variant="none" v-model.number="restrictionForm.user" class="field-shell" :ui="{ base: 'input' }" type="number" min="1" />
         </label>
         <label>
           <span>临时禁言至</span>
-          <input v-model="restrictionForm.muted_until" class="input" type="datetime-local" />
+          <UInput variant="none" v-model="restrictionForm.muted_until" class="field-shell" :ui="{ base: 'input' }" type="datetime-local" />
         </label>
       </div>
       <div class="switch-grid">
         <label v-for="item in restrictionSwitchItems" :key="item.key" class="switch-line">
-          <input v-model="restrictionForm[item.key]" type="checkbox" />
+          <UCheckbox v-model="restrictionForm[item.key]" />
           <span>{{ item.label }}</span>
         </label>
       </div>
       <label class="rules-block">
         <span>限制原因</span>
-        <textarea v-model.trim="restrictionForm.reason" class="textarea" rows="3"></textarea>
+        <UTextarea variant="none" v-model.trim="restrictionForm.reason" class="field-shell" :ui="{ base: 'textarea' }" :rows="3" />
       </label>
       <div class="toolbar">
-        <button class="btn btn-accent" type="button" :disabled="savingRestriction" @click="saveRestriction">
+        <UButton class="btn btn-accent" type="button" :disabled="savingRestriction" @click="saveRestriction">
           {{ savingRestriction ? "保存中..." : "保存限制" }}
-        </button>
+        </UButton>
       </div>
     </section>
 
     <section class="card-block">
       <div class="panel-title">
         <h3>审计日志</h3>
-        <button class="btn btn-mini" type="button" @click="loadAuditLogs">刷新</button>
+        <UButton variant="outline" color="neutral" size="sm" class="btn btn-mini" type="button" @click="loadAuditLogs">刷新</UButton>
       </div>
       <div class="table-shell">
         <div class="table-row table-head">
@@ -1074,9 +1020,9 @@ onMounted(() => {
 .stat-card,
 .settings-panel,
 .card-block {
-  border: 1px solid var(--hairline);
-  border-radius: 16px;
-  background: var(--surface-strong);
+  border: 1px solid var(--ui-border);
+  border-radius: var(--radius-xl);
+  background: var(--ui-bg);
   box-shadow: var(--shadow-sm);
   padding: 14px;
 }
@@ -1116,17 +1062,17 @@ onMounted(() => {
 .form-grid label span {
   font-size: 13px;
   font-weight: 700;
-  color: var(--text-soft);
+  color: var(--ui-text-muted);
 }
 
 .input,
 .select,
 .textarea {
   width: 100%;
-  border: 1px solid var(--hairline);
-  border-radius: 12px;
-  background: var(--surface);
-  color: var(--text-strong);
+  border: 1px solid var(--ui-border);
+  border-radius: var(--radius-lg);
+  background: var(--ui-bg);
+  color: var(--ui-text-highlighted);
   font: inherit;
   padding: 10px 12px;
 }
@@ -1152,8 +1098,8 @@ onMounted(() => {
   gap: 10px;
   align-items: center;
   min-width: 920px;
-  border: 1px solid var(--hairline);
-  border-radius: 12px;
+  border: 1px solid var(--ui-border);
+  border-radius: var(--radius-lg);
   padding: 10px 12px;
 }
 
@@ -1166,25 +1112,25 @@ onMounted(() => {
   width: 56px;
   height: 56px;
   object-fit: cover;
-  border-radius: 10px;
-  border: 1px solid var(--hairline);
-  background: var(--surface-muted);
+  border-radius: var(--radius-lg);
+  border: 1px solid var(--ui-border);
+  background: var(--ui-bg-muted);
 }
 
 .image-thumb--empty {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  color: var(--text-quiet);
+  color: var(--ui-text-muted);
   font-size: 12px;
 }
 
 .table-head {
   border-color: transparent;
-  background: var(--surface-muted);
+  background: var(--ui-bg-muted);
   font-size: 13px;
   font-weight: 800;
-  color: var(--text-soft);
+  color: var(--ui-text-muted);
 }
 
 .ellipsis {
@@ -1194,7 +1140,7 @@ onMounted(() => {
 }
 
 .empty {
-  color: var(--text-quiet);
+  color: var(--ui-text-muted);
   text-align: center;
 }
 

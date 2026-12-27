@@ -1,17 +1,8 @@
 <template>
   <section class="extra-layout">
     <article class="trick-space" v-if="isTricksPanel">
-      <header class="trick-hero trick-hero--single-action">
-        <button
-          type="button"
-          class="trick-hero-action"
-          @click="toggleTrickComposer"
-        >
-          <span aria-hidden="true">{{ auth.isAuthenticated ? (showTrickForm ? "×" : "＋") : "→" }}</span>
-          <span>{{ auth.isAuthenticated ? (showTrickForm ? "收起发布表单" : "提交 Trick") : "登录后提交 Trick" }}</span>
-        </button>
-      </header>
-
+      <template v-if="!detailId">
+      <div class="trick-heading">
       <section class="section-contributors-card">
         <ContributorsPanel
           :contributors="trickPageContributors"
@@ -21,6 +12,18 @@
         />
       </section>
 
+      <header class="trick-hero trick-hero--single-action">
+        <UButton variant="ghost" color="neutral"
+          type="button"
+          class="trick-hero-action"
+          @click="toggleTrickComposer"
+        >
+          <component :is="auth.isAuthenticated ? (showTrickForm ? X : Plus) : LogIn" :size="16" />
+          <span>{{ auth.isAuthenticated ? (showTrickForm ? "收起发布表单" : "提交 Trick") : "登录后提交 Trick" }}</span>
+        </UButton>
+      </header>
+
+      </div>
       <section
         v-if="auth.isAuthenticated && trickContributionSummary"
         class="trick-contribution-card card"
@@ -32,7 +35,7 @@
               trickContributionSummary.score ?? 0
             }}</strong>
           </div>
-          <button
+          <UButton variant="outline" color="neutral" size="sm"
             type="button"
             class="btn btn-mini"
             :disabled="loadingTrickContribution"
@@ -41,7 +44,7 @@
             {{
               showTrickContributionDetails ? "收起明细" : "查看贡献值明细"
             }}
-          </button>
+          </UButton>
         </div>
         <div class="trick-contribution-meta">
           <span>
@@ -108,18 +111,18 @@
               v-if="trickContributionTotalPages > 1"
               class="trick-contribution-pagination"
             >
-              <button
+              <UButton variant="outline" color="neutral" size="sm"
                 type="button"
                 class="btn btn-mini"
                 :disabled="loadingTrickContribution || trickContributionPage <= 1"
                 @click="loadTrickContributionPage(trickContributionPage - 1)"
               >
                 上一页
-              </button>
+              </UButton>
               <span class="meta">
                 第 {{ trickContributionPage }} / {{ trickContributionTotalPages }} 页
               </span>
-              <button
+              <UButton variant="outline" color="neutral" size="sm"
                 type="button"
                 class="btn btn-mini"
                 :disabled="
@@ -129,7 +132,7 @@
                 @click="loadTrickContributionPage(trickContributionPage + 1)"
               >
                 下一页
-              </button>
+              </UButton>
             </div>
           </div>
         </Transition>
@@ -143,58 +146,53 @@
               <span class="trick-submit-hint"
                 >已选词条 {{ selectedTrickTerms.length }} 个 · 至少选择 1 个</span
               >
-              <button
+              <UButton variant="outline" color="neutral" size="sm"
                 type="button"
                 class="btn btn-mini trick-collapse-btn"
                 @click="showTrickForm = false"
               >
                 收起
-              </button>
+              </UButton>
             </div>
           </div>
-          <input
-            class="input"
+          <UInput variant="none"
+            class="field-shell" :ui="{ base: 'input' }"
             v-model="trickForm.title"
             placeholder="标题（必填）"
             required
-            aria-label="Trick 标题"
-          />
+            aria-label="Trick 标题" />
           <label class="trick-field-stack">
             <span class="trick-field-label">关键词（必填）</span>
-            <input
-              class="input"
+            <UInput variant="none"
+              class="field-shell" :ui="{ base: 'input' }"
               v-model="trickForm.keywords_text"
               placeholder="使用空格分隔，例如：lowbit 前缀和 位运算"
-              required
-            />
+              required />
           </label>
           <div class="term-picker">
             <div class="term-picker-head">
               <strong>词条</strong>
               <span class="meta">固定分类，支持多选</span>
             </div>
-            <input
-              class="input"
+            <UInput variant="none"
+              class="field-shell" :ui="{ base: 'input' }"
               v-model="trickTermSearch"
-              placeholder="搜索词条（如：数学 / 图论）"
-            />
+              placeholder="搜索词条（如：数学 / 图论）" />
             <div class="term-options">
               <label
                 v-for="term in filteredTrickTerms"
                 :key="term.id"
                 class="term-option"
               >
-                <input
-                  type="checkbox"
-                  :value="term.id"
-                  :checked="trickForm.term_ids.includes(term.id)"
-                  @change="toggleTrickTerm(term.id)"
+                <UCheckbox
+                  :model-value="trickForm.term_ids.includes(term.id)"
+                  @update:model-value="toggleTrickTerm(term.id)"
                 />
                 <span>{{ term.name }}</span>
               </label>
             </div>
             <div class="term-selected" v-if="selectedTrickTerms.length">
-              <button
+              <UButton variant="ghost" color="neutral"
                 type="button"
                 v-for="term in selectedTrickTerms"
                 :key="`selected-${term.id}`"
@@ -202,7 +200,7 @@
                 @click="removeSelectedTrickTerm(term.id)"
               >
                 {{ term.name }} ×
-              </button>
+              </UButton>
             </div>
             <p v-else class="meta">当前未选择词条，提交前至少选择 1 个。</p>
           </div>
@@ -212,22 +210,21 @@
           >
             <div class="editor-toolbar">
               <span class="editor-toolbar-label">左侧编写，右侧实时预览</span>
-              <button
+              <UButton variant="outline" color="neutral" size="sm"
                 type="button"
                 class="btn btn-mini"
                 @click="submitEditorExpanded = !submitEditorExpanded"
               >
                 {{ submitEditorExpanded ? "收起编写" : "展开编写" }}
-              </button>
+              </UButton>
             </div>
             <div class="trick-editor-grid">
               <section class="trick-editor-pane">
                 <header class="trick-editor-pane-head">Markdown 原文</header>
-                <textarea
-                  class="textarea trick-editor-textarea"
+                <UTextarea variant="none"
+                  class="field-shell" :ui="{ base: 'textarea trick-editor-textarea' }"
                   v-model="trickForm.content_md"
-                  placeholder="使用 Markdown 编写 trick 内容"
-                ></textarea>
+                  placeholder="使用 Markdown 编写 trick 内容" />
               </section>
               <section class="trick-editor-pane">
                 <header class="trick-editor-pane-head">渲染预览</header>
@@ -238,27 +235,26 @@
               </section>
             </div>
           </div>
-          <button
+          <UButton
             class="btn btn-accent trick-submit-btn"
             :disabled="submittingTrick"
             @click="submitTrick"
           >
             {{ submittingTrick ? "提交中..." : "提交 trick" }}
-          </button>
+          </UButton>
         </section>
       </Transition>
 
       <section class="trick-toolbar">
         <div class="trick-search-field">
-          <span class="trick-search-icon" aria-hidden="true">⌕</span>
-          <input
-            class="trick-search-input"
+          <Search class="trick-search-icon" :size="17" />
+          <UInput variant="none"
+            class="field-shell" :ui="{ base: 'trick-search-input' }"
             v-model="trickFilters.search"
             placeholder="搜索 trick 标题、关键词或内容"
             aria-label="搜索 trick"
-            @keyup.enter="loadTricks(1)"
-          />
-          <button
+            @keyup.enter="loadTricks(1)" />
+          <UButton variant="ghost" color="neutral"
             v-if="trickFilters.search"
             type="button"
             class="trick-search-clear"
@@ -266,34 +262,28 @@
             @click="clearTrickSearch"
           >
             ×
-          </button>
-          <button
+          </UButton>
+          <UButton variant="outline" color="neutral" size="sm"
             type="button"
             class="btn btn-mini trick-search-submit"
             :disabled="trickMeta.loading"
             @click="loadTricks(1)"
           >
             搜索
-          </button>
+          </UButton>
         </div>
         <div class="trick-toolbar-actions">
-          <select
+          <div class="trick-term-slot">
+          <FieldSelect
             class="select trick-term-filter"
             v-model="trickFilters.termId"
             aria-label="按词条筛选"
             @change="loadTricks(1)"
-          >
-            <option value="">全部词条</option>
-            <option
-              v-for="term in sortedTrickTerms"
-              :key="`filter-term-${term.id}`"
-              :value="String(term.id)"
-            >
-              {{ term.name }}
-            </option>
-          </select>
+
+            :items="[{ label: '全部词条', value: '' }, ...(sortedTrickTerms).map(term => ({ label: (term.name), value: String(term.id) }))]" />
+          </div>
           <div class="trick-sort-switch" role="tablist" aria-label="排序方式">
-            <button
+            <UButton variant="ghost" color="neutral"
               type="button"
               role="tab"
               :aria-selected="trickFilters.order === 'likes_desc'"
@@ -302,8 +292,8 @@
               @click="setTrickOrder('likes_desc')"
             >
               点赞优先
-            </button>
-            <button
+            </UButton>
+            <UButton variant="ghost" color="neutral"
               type="button"
               role="tab"
               :aria-selected="trickFilters.order === 'created_newest'"
@@ -312,9 +302,9 @@
               @click="setTrickOrder('created_newest')"
             >
               最新发布
-            </button>
+            </UButton>
           </div>
-          <button
+          <UButton variant="outline" color="neutral"
             v-if="auth.isAuthenticated"
             type="button"
             class="btn trick-master-filter-btn"
@@ -323,15 +313,7 @@
             @click="toggleShowMasteredTricks"
           >
             {{ showMasteredTricks ? "隐藏已掌握的 trick" : "显示掌握的 trick" }}
-          </button>
-          <button
-            v-if="hasActiveTrickFilters"
-            type="button"
-            class="btn trick-reset-btn"
-            @click="resetTrickFilters"
-          >
-            重置
-          </button>
+          </UButton>
         </div>
       </section>
 
@@ -391,7 +373,7 @@
             </div>
 
           <h5 class="trick-card-heading">
-            <button
+            <UButton variant="ghost" color="neutral"
               type="button"
               class="trick-card-title-btn"
               @click.stop="openTrick(item)"
@@ -400,9 +382,10 @@
                 class="trick-card-title"
                 v-html="renderInlineMarkdown(item.title || '未命名 trick')"
               ></span>
-            </button>
+            </UButton>
           </h5>
 
+          <p v-if="item.content_md" class="trick-excerpt">{{ trickExcerpt(item) }}</p>
           <div class="trick-card-keywords" v-if="item.keywords?.length">
             <span
               v-for="keyword in visibleTrickKeywords(item)"
@@ -419,21 +402,21 @@
             </span>
           </div>
 
-          <button
+          <UButton variant="ghost" color="neutral"
             type="button"
             class="trick-card-copy"
             :class="{ 'is-copied': copiedTrickId === item.id }"
             @click.stop="copyTrickMarkdown(item)"
           >
-            {{ copiedTrickId === item.id ? "✓ 已复制 Markdown" : "一键复制 Markdown" }}
-          </button>
+            <Copy :size="14" /> {{ copiedTrickId === item.id ? "✓ 已复制 Markdown" : "一键复制 Markdown" }}
+          </UButton>
 
           <footer class="trick-card-footer">
             <div class="trick-card-author">
-              <span class="trick-card-author-icon" aria-hidden="true">◌</span>
+              <UserRound :size="15" />
               <span>{{ item.author?.username || "-" }}</span>
             </div>
-            <button
+            <UButton variant="ghost" color="neutral"
               type="button"
               class="trick-card-like"
               :class="{
@@ -444,9 +427,9 @@
               :disabled="isTrickLikeBusy(item.id)"
               @click.stop="toggleTrickLike(item)"
             >
-              <span aria-hidden="true">{{ item.is_liked ? "♥" : "♡" }}</span>
+              <Heart :size="15" :fill="item.is_liked ? 'currentColor' : 'none'" />
               <span class="tabular-nums">{{ item.like_count || 0 }}</span>
-            </button>
+            </UButton>
           </footer>
         </article>
       </section>
@@ -464,14 +447,14 @@
         v-if="trickTotalPages > 1"
         aria-label="trick 分页"
       >
-        <button
+        <UButton variant="ghost" color="neutral"
           type="button"
           class="trick-page-nav"
           :disabled="trickMeta.loading || trickMeta.page <= 1"
           @click="loadTrickPage(trickMeta.page - 1)"
         >
           上一页
-        </button>
+        </UButton>
         <div class="trick-page-list" role="list" aria-label="页码">
           <template v-for="item in trickPageItems" :key="item.key">
             <span
@@ -480,7 +463,7 @@
               aria-hidden="true"
               >…</span
             >
-            <button
+            <UButton variant="ghost" color="neutral"
               v-else
               type="button"
               class="trick-page-number"
@@ -489,33 +472,27 @@
               @click="loadTrickPage(item.page)"
             >
               {{ item.page }}
-            </button>
+            </UButton>
           </template>
         </div>
-        <button
+        <UButton variant="ghost" color="neutral"
           type="button"
           class="trick-page-nav"
           :disabled="trickMeta.loading || trickMeta.page >= trickTotalPages"
           @click="loadTrickPage(trickMeta.page + 1)"
         >
           下一页
-        </button>
+        </UButton>
       </div>
 
-      <Teleport to="body">
-        <Transition name="aw-modal">
-          <div
-            v-if="selectedTrick"
-            class="trick-modal"
-            role="dialog"
-            aria-modal="true"
-            aria-label="Trick 详情"
-            @click.self="requestCloseTrickModal"
-          >
-            <div class="trick-modal-backdrop" @click="requestCloseTrickModal"></div>
-            <article ref="trickModalCardRef" class="trick-modal-card aw-modal-panel" tabindex="-1">
-              <header class="trick-modal-head">
-                <div class="trick-modal-head-copy">
+      </template>
+      <section v-else class="trick-reader">
+        <button type="button" class="reader-back" @click="returnToTricks">
+          <ArrowLeft :size="16" /> 返回技巧列表
+        </button>
+        <SkeletonBlock v-if="!selectedTrick" :lines="6" label="加载技巧详情" />
+        <article v-else>
+              <header v-if="selectedTrick.terms?.length || showStatus(selectedTrick)" class="reader-tags">
                   <div class="trick-card-tags" v-if="selectedTrick.terms?.length">
                     <span
                       v-for="term in sortTermItems(selectedTrick.terms)"
@@ -528,35 +505,26 @@
                   <span class="trick-status-badge" v-if="showStatus(selectedTrick)">{{
                     statusText(selectedTrick.status)
                   }}</span>
-                </div>
-                <button
-                  type="button"
-                  class="trick-modal-close"
-                  aria-label="关闭弹窗"
-                  @click="requestCloseTrickModal"
-                >
-                  ×
-                </button>
               </header>
 
-            <div class="trick-modal-body">
-              <section class="trick-modal-overview">
-                <h3
-                  class="trick-modal-title"
+            <div class="trick-reader-body">
+              <section class="trick-reader-overview">
+                <h1
+                  class="trick-reader-title"
                   v-html="renderInlineMarkdown(selectedTrick.title || '未命名 trick')"
-                ></h3>
+                ></h1>
 
-                <div class="trick-modal-meta">
-                  <span>发布者：{{ selectedTrick.author?.username || "-" }}</span>
-                  <span>发布时间：{{ formatTime(selectedTrick.created_at) }}</span>
-                  <span>点赞：{{ selectedTrick.like_count || 0 }}</span>
+                <div class="trick-reader-meta">
+                  <span><UserRound :size="15" aria-hidden="true" /><span class="sr-only">发布者</span>{{ selectedTrick.author?.username || "-" }}</span>
+                  <span><Clock3 :size="15" aria-hidden="true" /><time :datetime="selectedTrick.created_at">{{ formatTime(selectedTrick.created_at) }}</time></span>
+
                   <span v-if="deleteVoteStatusText(selectedTrick)">{{
                     deleteVoteStatusText(selectedTrick)
                   }}</span>
                 </div>
 
                 <div
-                  class="trick-card-keywords trick-modal-keywords"
+                  class="trick-card-keywords trick-reader-keywords"
                   v-if="selectedTrick.keywords?.length"
                 >
                   <span
@@ -569,14 +537,14 @@
                 </div>
 
                 <div
-                  class="trick-action-row trick-modal-manage"
+                  class="trick-action-row trick-reader-manage"
                   v-if="
                     canEditTrick(selectedTrick) ||
                     canDeleteTrick(selectedTrick) ||
                     canModerateTrick(selectedTrick)
                   "
                 >
-                  <button
+                  <UButton variant="outline" color="neutral" size="sm"
                     class="btn btn-mini"
                     v-if="canEditTrick(selectedTrick)"
                     @click.stop="editingTrickId === selectedTrick.id ? cancelEditTrick() : startEditTrick(selectedTrick)"
@@ -584,48 +552,48 @@
                     {{
                       editingTrickId === selectedTrick.id ? "取消编辑" : "编辑"
                     }}
-                  </button>
-                  <button
+                  </UButton>
+                  <UButton color="error" size="sm"
                     class="btn btn-mini btn-danger"
                     v-if="canDeleteTrick(selectedTrick) && !canResolveDeleteReview(selectedTrick)"
                     @click.stop="deleteTrick(selectedTrick)"
                   >
                     删除
-                  </button>
-                  <button
+                  </UButton>
+                  <UButton variant="outline" color="neutral" size="sm"
                     class="btn btn-mini"
                     v-if="canModerateTrick(selectedTrick)"
                     @click.stop="setTrickStatus(selectedTrick, 'approved')"
                   >
                     通过
-                  </button>
-                  <button
+                  </UButton>
+                  <UButton variant="outline" color="neutral" size="sm"
                     class="btn btn-mini"
                     v-if="canModerateTrick(selectedTrick)"
                     @click.stop="setTrickStatus(selectedTrick, 'rejected')"
                   >
                     拒绝
-                  </button>
-                  <button
+                  </UButton>
+                  <UButton variant="outline" color="neutral" size="sm"
                     class="btn btn-mini"
                     v-if="canResolveDeleteReview(selectedTrick)"
                     @click.stop="resolveTrickDeleteReview(selectedTrick, 'keep')"
                   >
                     保留
-                  </button>
-                  <button
+                  </UButton>
+                  <UButton color="error" size="sm"
                     class="btn btn-mini btn-danger"
                     v-if="canResolveDeleteReview(selectedTrick)"
                     @click.stop="deleteTrick(selectedTrick)"
                   >
                     删除
-                  </button>
+                  </UButton>
                 </div>
               </section>
 
               <div
                 v-if="editingTrickId === selectedTrick.id"
-                class="trick-edit-zone trick-modal-editor"
+                class="trick-edit-zone trick-reader-editor"
               >
                 <p
                   v-if="!auth.isManager && selectedTrick.status === 'approved'"
@@ -635,62 +603,57 @@
                 </p>
                 <label class="trick-field-stack">
                   <span class="trick-field-label">标题（必填）</span>
-                  <input
-                    class="input"
+                  <UInput variant="none"
+                    class="field-shell" :ui="{ base: 'input' }"
                     v-model="editForm.title"
                     placeholder="用简短语言概括 trick 的核心内容"
-                    required
-                  />
+                    required />
                 </label>
                 <label class="trick-field-stack">
                   <span class="trick-field-label">关键词（必填）</span>
-                  <input
-                    class="input"
+                  <UInput variant="none"
+                    class="field-shell" :ui="{ base: 'input' }"
                     v-model="editForm.keywords_text"
                     placeholder="使用空格分隔，例如：lowbit 前缀和 位运算"
-                    required
-                  />
+                    required />
                 </label>
                 <div class="trick-action-row">
                   <span class="trick-status"
                     >已选词条 {{ editSelectedTrickTerms.length }} 个 · 至少选择
                     1 个</span
                   >
-                  <button
+                  <UButton variant="outline" color="neutral" size="sm"
                     class="btn btn-mini"
                     type="button"
                     @click="editTagEditorVisible = !editTagEditorVisible"
                   >
                     {{ editTagEditorVisible ? "收起词条选择" : "编辑词条" }}
-                  </button>
+                  </UButton>
                 </div>
                 <div class="term-picker" v-if="editTagEditorVisible">
                   <div class="term-picker-head">
                     <strong>词条</strong>
                     <span class="meta">固定分类，支持多选</span>
                   </div>
-                  <input
-                    class="input"
+                  <UInput variant="none"
+                    class="field-shell" :ui="{ base: 'input' }"
                     v-model="editTrickTermSearch"
-                    placeholder="搜索词条（如：数学 / 图论）"
-                  />
+                    placeholder="搜索词条（如：数学 / 图论）" />
                   <div class="term-options">
                     <label
                       v-for="term in filteredEditTrickTerms"
                       :key="`edit-term-${term.id}`"
                       class="term-option"
                     >
-                      <input
-                        type="checkbox"
-                        :value="term.id"
-                        :checked="editForm.term_ids.includes(term.id)"
-                        @change="toggleEditTrickTerm(term.id)"
+                      <UCheckbox
+                        :model-value="editForm.term_ids.includes(term.id)"
+                        @update:model-value="toggleEditTrickTerm(term.id)"
                       />
                       <span>{{ term.name }}</span>
                     </label>
                   </div>
                   <div class="term-selected" v-if="editSelectedTrickTerms.length">
-                    <button
+                    <UButton variant="ghost" color="neutral"
                       type="button"
                       v-for="term in editSelectedTrickTerms"
                       :key="`edit-selected-${term.id}`"
@@ -698,7 +661,7 @@
                       @click="removeEditSelectedTrickTerm(term.id)"
                     >
                       {{ term.name }} ×
-                    </button>
+                    </UButton>
                   </div>
                   <p v-else class="meta">当前未选择词条，保存前至少选择 1 个。</p>
                 </div>
@@ -710,21 +673,20 @@
                     <span class="editor-toolbar-label"
                       >左侧编写，右侧实时预览</span
                     >
-                    <button
+                    <UButton variant="outline" color="neutral" size="sm"
                       type="button"
                       class="btn btn-mini"
                       @click="editEditorExpanded = !editEditorExpanded"
                     >
                       {{ editEditorExpanded ? "收起编写" : "展开编写" }}
-                    </button>
+                    </UButton>
                   </div>
                   <div class="trick-editor-grid">
                     <section class="trick-editor-pane">
                       <header class="trick-editor-pane-head">Markdown 原文</header>
-                      <textarea
-                        class="textarea trick-editor-textarea"
-                        v-model="editForm.content_md"
-                      ></textarea>
+                      <UTextarea variant="none"
+                        class="field-shell" :ui="{ base: 'textarea trick-editor-textarea' }"
+                        v-model="editForm.content_md" />
                     </section>
                     <section class="trick-editor-pane">
                       <header class="trick-editor-pane-head">渲染预览</header>
@@ -735,34 +697,34 @@
                     </section>
                   </div>
                 </div>
-                <button
+                <UButton
                   class="btn btn-accent"
                   :disabled="savingEdit"
                   @click="saveEditTrick(selectedTrick)"
                 >
                   {{ savingEdit ? "保存中..." : "保存修改" }}
-                </button>
+                </UButton>
               </div>
 
               <section
                 v-else
                 ref="detailMarkdownRef"
                 class="markdown trick-detail-markdown"
-                v-html="renderMarkdown(selectedTrick.content_md || '')"
+                v-html="renderMarkdown(readerContent)"
               ></section>
             </div>
 
-            <footer class="trick-modal-foot">
-              <button
+            <footer class="trick-reader-foot">
+              <UButton variant="ghost" color="neutral"
                 type="button"
                 class="trick-like-pill trick-like-pill--copy"
                 :class="{ 'is-copied': copiedTrickId === selectedTrick.id }"
                 @click.stop="copyTrickMarkdown(selectedTrick)"
               >
-                <span aria-hidden="true">{{ copiedTrickId === selectedTrick.id ? "✓" : "⎘" }}</span>
+                <component :is="copiedTrickId === selectedTrick.id ? Check : Copy" :size="16" />
                 <span>{{ copiedTrickId === selectedTrick.id ? "已复制 Markdown" : "复制 Markdown" }}</span>
-              </button>
-              <button
+              </UButton>
+              <UButton variant="ghost" color="neutral"
                 v-if="
                   auth.isAuthenticated && selectedTrick.status === 'approved'
                 "
@@ -775,52 +737,48 @@
                 "
                 @click.stop="masterTrick(selectedTrick)"
               >
-                <span aria-hidden="true">✓</span>
+                <Check :size="16" />
                 <span>{{ selectedTrick.is_mastered ? "已掌握" : "掌握" }}</span>
-              </button>
-              <button
+              </UButton>
+              <UButton variant="ghost" color="neutral"
                 type="button"
                 class="trick-like-pill"
                 :class="{
                   'is-liked': Boolean(selectedTrick.is_liked),
                   'is-blocked': Boolean(getTrickLikeBlockedReason(selectedTrick)),
                 }"
+                :aria-pressed="Boolean(selectedTrick.is_liked)"
                 :title="getTrickLikeBlockedReason(selectedTrick) || (selectedTrick.is_liked ? '取消点赞' : '点赞')"
                 :disabled="isTrickLikeBusy(selectedTrick.id)"
                 @click.stop="toggleTrickLike(selectedTrick)"
               >
-                <span aria-hidden="true">{{
-                  selectedTrick.is_liked ? "♥" : "♡"
-                }}</span>
+                <Heart :size="16" :fill="selectedTrick.is_liked ? 'currentColor' : 'none'" />
                 <span class="tabular-nums"
                   >{{ selectedTrick.is_liked ? "已点赞" : "点赞" }} ({{
                     selectedTrick.like_count || 0
                   }})</span
                 >
-              </button>
-              <button
+              </UButton>
+              <UButton variant="ghost" color="neutral"
                 type="button"
                 class="trick-like-pill trick-like-pill--downvote"
                 :class="{
                   'is-downvoted': Boolean(selectedTrick.is_downvoted),
                   'is-blocked': Boolean(getTrickDownvoteBlockedReason(selectedTrick)),
                 }"
+                :aria-pressed="Boolean(selectedTrick.is_downvoted)"
                 :title="getTrickDownvoteBlockedReason(selectedTrick) || (selectedTrick.is_downvoted ? '取消点踩' : '点踩')"
                 :disabled="isTrickDownvoteBusy(selectedTrick.id)"
                 @click.stop="toggleTrickDownvote(selectedTrick)"
               >
-                <span aria-hidden="true">{{
-                  selectedTrick.is_downvoted ? "⚑" : "⚐"
-                }}</span>
+                <ThumbsDown :size="16" :fill="selectedTrick.is_downvoted ? 'currentColor' : 'none'" />
                 <span>{{
                   selectedTrick.is_downvoted ? "取消点踩" : "点踩"
                 }}</span>
-              </button>
+              </UButton>
             </footer>
-            </article>
-          </div>
-        </Transition>
-      </Teleport>
+        </article>
+      </section>
 
       <Teleport to="body">
         <Transition name="aw-modal">
@@ -844,7 +802,7 @@
                     不填写删除说明时，将直接删除；填写后会把说明发送到对应用户通知中。
                   </p>
                 </div>
-                <button
+                <UButton variant="ghost" color="neutral"
                   type="button"
                   class="trick-modal-close"
                   aria-label="关闭弹窗"
@@ -852,7 +810,7 @@
                   @click="closeTrickDeleteDialog"
                 >
                   ×
-                </button>
+                </UButton>
               </header>
               <div class="trick-delete-modal-body">
                 <p
@@ -872,15 +830,15 @@
                 />
               </div>
               <footer class="trick-delete-modal-foot">
-                <button
+                <UButton variant="outline" color="neutral"
                   type="button"
                   class="btn"
                   :disabled="deletingTrickId === trickDeleteDialogTarget.id"
                   @click="closeTrickDeleteDialog"
                 >
                   取消
-                </button>
-                <button
+                </UButton>
+                <UButton color="error"
                   type="button"
                   class="btn btn-danger"
                   :disabled="deletingTrickId === trickDeleteDialogTarget.id"
@@ -891,7 +849,7 @@
                       ? "删除中..."
                       : "确认删除"
                   }}
-                </button>
+                </UButton>
               </footer>
             </article>
           </div>
@@ -901,26 +859,19 @@
 
     <div v-else class="extra-docs-layout">
       <aside v-if="isDocsPanel" class="extra-doc-sidebar">
-        <div class="extra-doc-sidebar-head">
-          <span class="extra-doc-sidebar-kicker">文档</span>
-          <strong>子页面</strong>
-        </div>
-        <button
-          v-for="doc in resolvedDocPages"
-          :key="doc.key"
-          type="button"
-          class="extra-doc-link"
-          :class="{ 'extra-doc-link--active': doc.key === activeDocKey }"
-          @click="selectDocPage(doc.key)"
-        >
-          {{ doc.label }}
-        </button>
+        <ChapterNavigation
+          v-model:open="docsOpen"
+          title="文档目录"
+          :items="docNavigation"
+          :active-id="activeDocKey"
+          @select="selectDocPage($event.id)"
+        />
       </aside>
 
       <article class="extra-main extra-main--page">
         <header class="extra-head">
           <div class="extra-head-copy">
-            <div class="section-title" v-html="renderedPageTitle"></div>
+            <h1 class="page-title" v-html="renderedPageTitle"></h1>
             <p
               v-if="renderedPageDescription"
               class="meta"
@@ -928,48 +879,45 @@
             ></p>
           </div>
           <div v-if="canEditPage" class="extra-head-actions">
-            <button type="button" class="btn" @click="togglePageEditor">
+            <UButton variant="outline" color="neutral" type="button" class="btn" @click="togglePageEditor">
               {{ showPageEditor ? "收起编辑" : "编辑页面" }}
-            </button>
+            </UButton>
           </div>
         </header>
 
         <Transition name="aw-collapse">
           <section v-if="canEditPage && showPageEditor" class="page-editor card">
             <div class="page-editor-grid">
-              <input
+              <UInput variant="none"
                 v-model.trim="pageForm.title"
-                class="input"
-                placeholder="页面标题"
-              />
-              <input
+                class="field-shell" :ui="{ base: 'input' }"
+                placeholder="页面标题" />
+              <UInput variant="none"
                 v-model.trim="pageForm.description"
-                class="input"
-                placeholder="页面简介"
-              />
+                class="field-shell" :ui="{ base: 'input' }"
+                placeholder="页面简介" />
             </div>
-            <textarea
+            <UTextarea variant="none"
               v-model="pageForm.content_md"
-              class="textarea"
-              placeholder="使用 Markdown 编写页面内容"
-            ></textarea>
+              class="field-shell" :ui="{ base: 'textarea' }"
+              placeholder="使用 Markdown 编写页面内容" />
             <div class="trick-action-row">
-              <button
+              <UButton
                 type="button"
                 class="btn btn-accent"
                 :disabled="savingPage"
                 @click="savePage"
               >
                 {{ savingPage ? "保存中..." : "保存页面" }}
-              </button>
-              <button
+              </UButton>
+              <UButton variant="outline" color="neutral"
                 type="button"
                 class="btn"
                 :disabled="savingPage"
                 @click="resetPageEditor"
               >
                 重置
-              </button>
+              </UButton>
             </div>
           </section>
         </Transition>
@@ -1005,6 +953,8 @@
 </template>
 
 <script setup>
+import { ArrowLeft, Check, Clock3, ThumbsDown, Search, UserRound, Copy, Heart, LogIn, Plus, X, Info, BookOpen, Vote, Megaphone, ShieldCheck, Link2, Plug } from "@lucide/vue";
+import ChapterNavigation from "../components/ChapterNavigation.vue";
 import {
   computed,
   onBeforeUnmount,
@@ -1013,7 +963,7 @@ import {
   ref,
   watch,
 } from "vue";
-import { useRoute, useRouter } from "vue-router";
+import { onBeforeRouteLeave, onBeforeRouteUpdate, useRoute, useRouter } from "vue-router";
 
 import ContributorsPanel from "../components/ContributorsPanel.vue";
 import EmptyErrorState from "../components/EmptyErrorState.vue";
@@ -1128,7 +1078,13 @@ const editTagEditorVisible = ref(false);
 const trickPageContributors = ref([]);
 const trickContributorsLoaded = ref(false);
 const selectedTrickId = ref(null);
-const trickModalCardRef = ref(null);
+const detailId = computed(() => normalizePositiveId(route.query.trick));
+const readerContent = computed(() => {
+  const item = selectedTrick.value;
+  const text = item?.content_md || "";
+  const heading = text.match(/^\s*#\s+([^\n]+)\n?/);
+  return heading && heading[1].trim() === item.title?.trim() ? text.slice(heading[0].length) : text;
+});
 const copiedTrickId = ref(null);
 const detailMarkdownRef = ref(null);
 const pageMarkdownRef = ref(null);
@@ -1245,6 +1201,22 @@ const resolvedDocPages = computed(() => {
     })
     .filter((item) => item?.key && item?.slug);
 });
+const docsOpen = ref(false);
+const docIcons = new Map([
+  ["about", Info],
+  ["trick-guide", BookOpen],
+  ["trick-regulation", Vote],
+  ["announcement-guide", Megaphone],
+  ["admin-guide", ShieldCheck],
+  ["friendly-links", Link2],
+  [MCP_DOC_KEY, Plug],
+]);
+const docNavigation = computed(() => resolvedDocPages.value.map(doc => ({
+  id: doc.key,
+  text: doc.label,
+  depth: 0,
+  icon: docIcons.get(doc.key),
+})));
 const activeDocKey = computed(() => {
   if (!isDocsPanel.value) return currentPageSlug.value;
   const requestedKey = String(route.query.doc || "").trim().toLowerCase();
@@ -1464,6 +1436,13 @@ async function copyTextToClipboard(text) {
   }
 }
 
+function trickExcerpt(item) {
+  const text = item.content_md.slice(0, 400)
+    .replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1")
+    .replace(/[#*`>]+/g, "").replace(/\s+/g, " ").trim();
+  return item.title && text.startsWith(item.title) ? text.slice(item.title.length).trim() : text;
+}
+
 async function copyTrickMarkdown(item) {
   const content = String(item?.content_md || "");
   if (!content.trim()) {
@@ -1674,8 +1653,12 @@ async function cancelEditTrick() {
 }
 
 function openTrick(item) {
-  selectedTrickId.value = Number(item?.id) || null;
-  syncTrickQuery(selectedTrickId.value);
+  router.push({ query: { ...route.query, trick: String(item.id) }, state: { fromTrickList: true } });
+}
+
+function returnToTricks() {
+  if (window.history.state?.fromTrickList) router.back();
+  else syncTrickQuery(null);
 }
 
 function closeTrickModal() {
@@ -1694,32 +1677,19 @@ function closeTrickModal() {
   syncTrickQuery(null);
 }
 
-async function requestCloseTrickModal() {
-  if (
-    selectedTrickId.value &&
-    editingTrickId.value &&
-    Number(editingTrickId.value) === Number(selectedTrickId.value) &&
-    isEditTrickDirty()
-  ) {
-    const confirmed = await ui.confirm({
-      title: "放弃未保存修改",
-      message: "当前 Trick 仍有未保存修改，关闭弹窗会丢失本次编辑，确定关闭吗？",
-      confirmText: "放弃并关闭",
-      cancelText: "继续编辑",
-      tone: "danger",
-    });
-    if (!confirmed) return;
-  }
-  closeTrickModal();
+async function confirmLeavingTrick(to, from) {
+  if (to.path === from.path && to.query.tab === from.query.tab && to.query.trick === from.query.trick) return true;
+  if (!selectedTrickId.value || editingTrickId.value !== selectedTrickId.value || !isEditTrickDirty()) return true;
+  return await ui.confirm({
+    title: "放弃未保存修改",
+    message: "离开页面会丢失本次编辑，确定离开吗？",
+    confirmText: "放弃并离开",
+    cancelText: "继续编辑",
+    tone: "danger",
+  });
 }
-
-function handleSelectedTrickOverlayEscape() {
-  if (editEditorExpanded.value) {
-    editEditorExpanded.value = false;
-    return;
-  }
-  requestCloseTrickModal();
-}
+onBeforeRouteUpdate(confirmLeavingTrick);
+onBeforeRouteLeave(confirmLeavingTrick);
 
 function syncTrickQuery(trickId) {
   if (!isTricksPanel.value) return;
@@ -1734,17 +1704,23 @@ function syncTrickQuery(trickId) {
 async function applyRouteTrickQuery(rawTrickId) {
   if (!isTricksPanel.value) return;
   const trickId = normalizePositiveId(rawTrickId);
-  if (!trickId) return;
+  if (!trickId) {
+    if (selectedTrickId.value) closeTrickModal();
+    return;
+  }
   if (tricks.value.some((item) => Number(item.id) === trickId)) {
     selectedTrickId.value = trickId;
     return;
   }
   try {
     const { data } = await api.get(`/tricks/${trickId}/`);
-    if (!data?.id) return;
+    if (detailId.value !== trickId) return;
+    if (!data?.id) return syncTrickQuery(null);
     tricks.value = [data, ...tricks.value.filter((item) => Number(item.id) !== Number(data.id))];
     selectedTrickId.value = Number(data.id);
   } catch (error) {
+    if (detailId.value !== trickId) return;
+    syncTrickQuery(null);
     selectedTrickId.value = null;
     ui.error(getErrorText(error, "目标 trick 暂时不可查看"));
   }
@@ -1910,6 +1886,7 @@ function applyPageToForm(item) {
 }
 
 function selectDocPage(key) {
+  docsOpen.value = false;
   if (!isDocsPanel.value) return;
   const targetKey = String(key || "").trim().toLowerCase();
   if (!resolvedDocPages.value.some((item) => item.key === targetKey)) return;
@@ -1948,6 +1925,7 @@ async function loadPage() {
     applyPageToForm(null);
     if (error?.response?.status !== 404) {
       pageError.value = extractApiError(error, "页面加载失败，请稍后重试");
+      ui.error(pageError.value);
     }
   } finally {
     if (requests.release("extra-page", controller)) {
@@ -2459,12 +2437,6 @@ watch(
 );
 
 useOverlayA11y(
-  () => Boolean(selectedTrick.value),
-  handleSelectedTrickOverlayEscape,
-  { containerRef: trickModalCardRef },
-);
-
-useOverlayA11y(
   () => Boolean(trickDeleteDialogVisible.value && trickDeleteDialogTarget.value),
   closeTrickDeleteDialog,
 );
@@ -2504,6 +2476,7 @@ onMounted(async () => {
     await Promise.all([loadTrickTerms(), loadTrickContribution()]);
   };
   const handleKeydown = (event) => {
+    if (event.key === "Escape" && !trickDeleteDialogVisible.value) editEditorExpanded.value = false;
     if (
       event.key === "Escape" &&
       submitEditorExpanded.value &&
@@ -2537,79 +2510,53 @@ onMounted(async () => {
 }
 
 .extra-docs-layout {
-  display: grid;
-  grid-template-columns: minmax(220px, 260px) minmax(0, 1fr);
-  gap: 16px;
-  align-items: start;
+  display:grid;
+  max-width:var(--site-width);
+  margin:auto;
+  padding:18px 24px;
+  gap:clamp(30px,4vw,68px);
+  align-items:start;
 }
-
+.extra-docs-layout:has(.extra-doc-sidebar) {
+  grid-template-columns:270px minmax(0,1fr);
+}
 .extra-doc-sidebar {
-  position: sticky;
-  top: 92px;
-  display: grid;
-  gap: 10px;
-  padding: 14px;
-  border: 1px solid var(--hairline);
-  border-radius: 16px;
-  background: color-mix(in srgb, var(--surface) 98%, white 2%);
-  box-shadow: var(--shadow-sm);
+  position:sticky;
+  top:94px;
+  padding-right:18px;
+  border-right:1px solid var(--ui-border);
 }
-
-.extra-doc-sidebar-head {
-  display: grid;
-  gap: 2px;
-}
-
-.extra-doc-sidebar-kicker {
-  font-size: 11px;
-  font-weight: 700;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: var(--text-quiet);
-}
-
-.extra-doc-link {
-  width: 100%;
-  border: 1px solid color-mix(in srgb, var(--hairline) 86%, transparent);
-  border-radius: 12px;
-  background: color-mix(in srgb, var(--surface-strong) 92%, white 8%);
-  padding: 10px 12px;
-  text-align: left;
-  font-size: 14px;
-  font-weight: 600;
-  color: var(--text-soft);
-  transition:
-    border-color 0.18s ease,
-    background-color 0.18s ease,
-    color 0.18s ease,
-    transform 0.18s ease;
-}
-
-.extra-doc-link:hover {
-  transform: translateY(-1px);
-  border-color: color-mix(in srgb, var(--accent) 18%, transparent);
-  color: var(--text-strong);
-}
-
-.extra-doc-link--active {
-  color: var(--accent);
-  border-color: color-mix(in srgb, var(--accent) 28%, transparent);
-  background: color-mix(in srgb, var(--accent) 12%, var(--surface-strong));
-}
-
-.extra-main {
-  border: 1px solid var(--hairline);
-  border-radius: 16px;
-  background: var(--surface);
-  padding: 18px;
-  box-shadow: var(--shadow-sm);
-}
-
 .extra-main--page {
-  display: grid;
-  gap: 14px;
+  display:grid;
+  grid-template-columns:minmax(0,1fr);
+  gap:14px;
+  max-width:860px;
+  min-width:0;
 }
-
+.page-title {
+  margin:0;
+  font:700 clamp(26px,2.5vw,36px)/1.3 var(--font-display);
+  letter-spacing:-.025em;
+  overflow-wrap:anywhere;
+}
+.extra-head-copy .meta {
+  margin:10px 0 0;
+  font-size:16px;
+  line-height:1.7;
+}
+.extra-main .extra-head {
+  padding-bottom:22px;
+  border-bottom:1px solid var(--ui-border);
+}
+@media(max-width:1200px) {
+  .extra-docs-layout, .extra-docs-layout:has(.extra-doc-sidebar) {
+    padding:6px 0;
+    grid-template-columns:minmax(0,1fr);
+    gap:24px;
+    max-width:860px;
+  }
+  .extra-doc-sidebar {position:static;border:0;padding:0;}
+}
 .extra-head {
   display: flex;
   justify-content: space-between;
@@ -2646,7 +2593,7 @@ onMounted(async () => {
 .page-markdown :deep(img) {
   max-width: 100%;
   height: auto;
-  border-radius: 10px;
+  border-radius: var(--radius-lg);
 }
 
 .trick-space {
@@ -2678,7 +2625,7 @@ onMounted(async () => {
   border: none;
   border-radius: 999px;
   background: var(--accent-gradient);
-  color: var(--accent-contrast, #fff);
+  color: var(--ui-text-inverted, #fff);
   padding: 14px 22px;
   display: inline-flex;
   align-items: center;
@@ -2703,7 +2650,7 @@ onMounted(async () => {
   display: grid;
   gap: 12px;
   padding: 18px 20px;
-  border-radius: 24px;
+  border-radius: var(--radius-2xl);
 }
 
 .trick-contribution-head {
@@ -2715,7 +2662,7 @@ onMounted(async () => {
 
 .trick-contribution-kicker {
   margin: 0 0 6px;
-  color: var(--text-soft);
+  color: var(--ui-text-muted);
   font-size: 13px;
   font-weight: 700;
 }
@@ -2723,14 +2670,14 @@ onMounted(async () => {
 .trick-contribution-score {
   font-size: clamp(28px, 3vw, 40px);
   line-height: 1;
-  color: var(--text-strong);
+  color: var(--ui-text-highlighted);
 }
 
 .trick-contribution-meta {
   display: flex;
   flex-wrap: wrap;
   gap: 10px 18px;
-  color: var(--text-soft);
+  color: var(--ui-text-muted);
   font-size: 13px;
 }
 
@@ -2745,9 +2692,9 @@ onMounted(async () => {
   justify-content: space-between;
   gap: 12px;
   padding: 12px 14px;
-  border-radius: 16px;
-  border: 1px solid color-mix(in srgb, var(--hairline) 88%, transparent);
-  background: color-mix(in srgb, var(--surface-soft) 90%, white 10%);
+  border-radius: var(--radius-xl);
+  border: 1px solid color-mix(in srgb, var(--ui-border) 88%, transparent);
+  background: color-mix(in srgb, var(--ui-bg-muted) 90%, white 10%);
 }
 
 .trick-contribution-row-main {
@@ -2766,15 +2713,15 @@ onMounted(async () => {
 .trick-contribution-delta {
   font-size: 18px;
   font-weight: 800;
-  color: var(--text-strong);
+  color: var(--ui-text-highlighted);
 }
 
 .trick-contribution-delta.is-positive {
-  color: color-mix(in srgb, var(--success, #16a34a) 84%, var(--text-strong));
+  color: color-mix(in srgb, var(--ui-success, #16a34a) 84%, var(--ui-text-highlighted));
 }
 
 .trick-contribution-delta.is-negative {
-  color: color-mix(in srgb, var(--danger, #dc2626) 84%, var(--text-strong));
+  color: color-mix(in srgb, var(--ui-error, #dc2626) 84%, var(--ui-text-highlighted));
 }
 
 .trick-contribution-rollback {
@@ -2784,8 +2731,8 @@ onMounted(async () => {
   padding: 3px 8px;
   font-size: 11px;
   font-weight: 700;
-  color: color-mix(in srgb, #d97706 82%, var(--text-strong));
-  background: color-mix(in srgb, #f59e0b 16%, var(--surface-strong));
+  color: color-mix(in srgb, #d97706 82%, var(--ui-text-highlighted));
+  background: color-mix(in srgb, #f59e0b 16%, var(--ui-bg));
 }
 
 .trick-contribution-pagination {
@@ -2806,9 +2753,9 @@ onMounted(async () => {
   gap: 12px;
   align-items: center;
   padding: 10px 14px;
-  border: 1px solid color-mix(in srgb, var(--hairline) 88%, transparent);
-  border-radius: 24px;
-  background: var(--surface);
+  border: 1px solid color-mix(in srgb, var(--ui-border) 88%, transparent);
+  border-radius: var(--radius-2xl);
+  background: var(--ui-bg);
   box-shadow: var(--shadow-sm);
 }
 
@@ -2826,8 +2773,8 @@ onMounted(async () => {
   height: 24px;
   border: 0;
   border-radius: 999px;
-  background: color-mix(in srgb, var(--text-quiet) 14%, transparent);
-  color: var(--text-soft);
+  background: color-mix(in srgb, var(--ui-text-muted) 14%, transparent);
+  color: var(--ui-text-muted);
   font-size: 16px;
   line-height: 1;
   display: inline-flex;
@@ -2837,8 +2784,8 @@ onMounted(async () => {
 }
 
 .trick-search-clear:hover {
-  background: color-mix(in srgb, var(--text-quiet) 24%, transparent);
-  color: var(--text-strong);
+  background: color-mix(in srgb, var(--ui-text-muted) 24%, transparent);
+  color: var(--ui-text-highlighted);
 }
 
 .trick-search-submit {
@@ -2847,7 +2794,7 @@ onMounted(async () => {
 
 .trick-search-icon {
   flex: 0 0 auto;
-  color: var(--text-quiet);
+  color: var(--ui-text-muted);
   font-size: 18px;
 }
 
@@ -2857,11 +2804,11 @@ onMounted(async () => {
   outline: none;
   background: transparent;
   font-size: 15px;
-  color: var(--text-strong);
+  color: var(--ui-text-highlighted);
 }
 
 .trick-search-input::placeholder {
-  color: var(--muted);
+  color: var(--ui-text-muted);
 }
 
 .trick-toolbar-actions {
@@ -2881,14 +2828,14 @@ onMounted(async () => {
   align-items: center;
   padding: 4px;
   border-radius: 999px;
-  background: var(--surface-soft);
-  border: 1px solid color-mix(in srgb, var(--hairline) 86%, transparent);
+  background: var(--ui-bg-muted);
+  border: 1px solid color-mix(in srgb, var(--ui-border) 86%, transparent);
 }
 
 .trick-sort-btn {
   border: none;
   background: transparent;
-  color: var(--text-soft);
+  color: var(--ui-text-muted);
   padding: 8px 14px;
   border-radius: 999px;
   font-size: 13px;
@@ -2901,23 +2848,19 @@ onMounted(async () => {
 }
 
 .trick-sort-btn.is-active {
-  background: var(--surface-overlay);
-  color: var(--text-strong);
+  background: var(--ui-bg);
+  color: var(--ui-text-highlighted);
   box-shadow: var(--shadow-sm);
 }
 
-.trick-reset-btn {
-  border-radius: 14px;
-}
-
 .trick-master-filter-btn {
-  border-radius: 14px;
+  border-radius: var(--radius-xl);
 }
 
 .trick-master-filter-btn.is-active {
-  color: color-mix(in srgb, var(--success, #10b981) 85%, var(--text-strong));
-  border-color: color-mix(in srgb, var(--success, #10b981) 45%, var(--hairline));
-  background: color-mix(in srgb, var(--success, #10b981) 14%, var(--surface-strong));
+  color: color-mix(in srgb, var(--ui-success, #10b981) 85%, var(--ui-text-highlighted));
+  border-color: color-mix(in srgb, var(--ui-success, #10b981) 45%, var(--ui-border));
+  background: color-mix(in srgb, var(--ui-success, #10b981) 14%, var(--ui-bg));
 }
 
 .trick-grid {
@@ -2935,12 +2878,12 @@ onMounted(async () => {
 
 .trick-card {
   min-height: 176px;
-  border: 1px solid color-mix(in srgb, var(--hairline) 88%, transparent);
-  border-radius: 24px;
+  border: 1px solid color-mix(in srgb, var(--ui-border) 88%, transparent);
+  border-radius: var(--radius-2xl);
   padding: 18px 20px;
   background:
-    radial-gradient(circle at top right, color-mix(in srgb, var(--accent) 8%, transparent), transparent 34%),
-    var(--surface);
+    radial-gradient(circle at top right, color-mix(in srgb, var(--ui-primary) 8%, transparent), transparent 34%),
+    var(--ui-bg);
   box-shadow: var(--shadow-sm);
   display: flex;
   flex-direction: column;
@@ -2955,7 +2898,7 @@ onMounted(async () => {
 @media (hover: hover) {
   .trick-card:hover {
     transform: translate3d(0, -2px, 0);
-    border-color: color-mix(in srgb, var(--accent) 28%, var(--hairline));
+    border-color: color-mix(in srgb, var(--ui-primary) 28%, var(--ui-border));
     box-shadow: var(--shadow-md);
   }
 }
@@ -2980,58 +2923,58 @@ onMounted(async () => {
   border-radius: 999px;
   font-size: 12px;
   font-weight: 700;
-  color: color-mix(in srgb, var(--accent) 85%, var(--text-strong));
-  background: color-mix(in srgb, var(--accent) 12%, var(--surface-strong));
+  color: color-mix(in srgb, var(--ui-primary) 85%, var(--ui-text-highlighted));
+  background: color-mix(in srgb, var(--ui-primary) 12%, var(--ui-bg));
 }
 
 .trick-term-tone--default {
-  color: color-mix(in srgb, #0b84ff 80%, var(--text-strong));
-  background: color-mix(in srgb, #0b84ff 13%, var(--surface-strong));
+  color: color-mix(in srgb, #0b84ff 80%, var(--ui-text-highlighted));
+  background: color-mix(in srgb, #0b84ff 13%, var(--ui-bg));
 }
 
 .trick-term-tone--math {
-  color: color-mix(in srgb, #3b82f6 82%, var(--text-strong));
-  background: color-mix(in srgb, #3b82f6 14%, var(--surface-strong));
+  color: color-mix(in srgb, #3b82f6 82%, var(--ui-text-highlighted));
+  background: color-mix(in srgb, #3b82f6 14%, var(--ui-bg));
 }
 
 .trick-term-tone--dp {
-  color: color-mix(in srgb, #ea580c 82%, var(--text-strong));
-  background: color-mix(in srgb, #fb923c 16%, var(--surface-strong));
+  color: color-mix(in srgb, #ea580c 82%, var(--ui-text-highlighted));
+  background: color-mix(in srgb, #fb923c 16%, var(--ui-bg));
 }
 
 .trick-term-tone--string {
-  color: color-mix(in srgb, #ef4444 82%, var(--text-strong));
-  background: color-mix(in srgb, #f87171 15%, var(--surface-strong));
+  color: color-mix(in srgb, #ef4444 82%, var(--ui-text-highlighted));
+  background: color-mix(in srgb, #f87171 15%, var(--ui-bg));
 }
 
 .trick-term-tone--geometry {
-  color: color-mix(in srgb, #6366f1 82%, var(--text-strong));
-  background: color-mix(in srgb, #818cf8 16%, var(--surface-strong));
+  color: color-mix(in srgb, #6366f1 82%, var(--ui-text-highlighted));
+  background: color-mix(in srgb, #818cf8 16%, var(--ui-bg));
 }
 
 .trick-term-tone--ds {
-  color: color-mix(in srgb, #10b981 82%, var(--text-strong));
-  background: color-mix(in srgb, #34d399 15%, var(--surface-strong));
+  color: color-mix(in srgb, #10b981 82%, var(--ui-text-highlighted));
+  background: color-mix(in srgb, #34d399 15%, var(--ui-bg));
 }
 
 .trick-term-tone--graph {
-  color: color-mix(in srgb, #8b5cf6 82%, var(--text-strong));
-  background: color-mix(in srgb, #c4b5fd 18%, var(--surface-strong));
+  color: color-mix(in srgb, #8b5cf6 82%, var(--ui-text-highlighted));
+  background: color-mix(in srgb, #c4b5fd 18%, var(--ui-bg));
 }
 
 .trick-term-tone--other {
-  color: var(--text-soft);
-  background: var(--surface-soft);
+  color: var(--ui-text-muted);
+  background: var(--ui-bg-muted);
 }
 
 .trick-card-tag--muted {
-  color: var(--text-soft);
-  background: var(--surface-soft);
+  color: var(--ui-text-muted);
+  background: var(--ui-bg-muted);
 }
 
 .trick-status-badge--warning {
-  color: color-mix(in srgb, #d97706 82%, var(--text-strong));
-  background: color-mix(in srgb, #fbbf24 18%, var(--surface-strong));
+  color: color-mix(in srgb, #d97706 82%, var(--ui-text-highlighted));
+  background: color-mix(in srgb, #fbbf24 18%, var(--ui-bg));
 }
 
 .trick-card-heading {
@@ -3049,11 +2992,11 @@ onMounted(async () => {
   width: 100%;
   display: block;
   cursor: pointer;
-  border-radius: 8px;
+  border-radius: var(--radius-md);
 }
 
 .trick-card-title-btn:focus-visible {
-  outline: 2px solid color-mix(in srgb, var(--accent) 82%, var(--text-strong));
+  outline: 2px solid color-mix(in srgb, var(--ui-primary) 82%, var(--ui-text-highlighted));
   outline-offset: 3px;
 }
 
@@ -3061,7 +3004,7 @@ onMounted(async () => {
   margin: 0;
   font-size: clamp(18px, 1.8vw, 21px);
   line-height: 1.28;
-  color: var(--text-strong);
+  color: var(--ui-text-highlighted);
   letter-spacing: -0.02em;
   word-break: break-word;
   display: -webkit-box;
@@ -3084,11 +3027,11 @@ onMounted(async () => {
 
 .trick-card-copy {
   align-self: flex-start;
-  border: 1px solid color-mix(in srgb, var(--hairline) 84%, transparent);
+  border: 1px solid color-mix(in srgb, var(--ui-border) 84%, transparent);
   border-radius: 999px;
   padding: 8px 12px;
-  background: var(--surface-soft);
-  color: var(--text-strong);
+  background: var(--ui-bg-muted);
+  color: var(--ui-text-highlighted);
   font-size: 13px;
   font-weight: 700;
   line-height: 1;
@@ -3101,8 +3044,8 @@ onMounted(async () => {
 }
 
 .trick-card-copy:hover {
-  background: var(--surface-strong);
-  border-color: color-mix(in srgb, var(--accent) 28%, var(--hairline));
+  background: var(--ui-bg);
+  border-color: color-mix(in srgb, var(--ui-primary) 28%, var(--ui-border));
 }
 
 .trick-card-copy:active {
@@ -3110,9 +3053,9 @@ onMounted(async () => {
 }
 
 .trick-card-copy.is-copied {
-  border-color: color-mix(in srgb, var(--success, #10b981) 45%, var(--hairline));
-  background: color-mix(in srgb, var(--success, #10b981) 14%, var(--surface-strong));
-  color: color-mix(in srgb, var(--success, #10b981) 85%, var(--text-strong));
+  border-color: color-mix(in srgb, var(--ui-success, #10b981) 45%, var(--ui-border));
+  background: color-mix(in srgb, var(--ui-success, #10b981) 14%, var(--ui-bg));
+  color: color-mix(in srgb, var(--ui-success, #10b981) 85%, var(--ui-text-highlighted));
 }
 
 .trick-keyword-chip {
@@ -3123,16 +3066,16 @@ onMounted(async () => {
   border-radius: 999px;
   font-size: 12px;
   font-weight: 600;
-  color: var(--text-soft);
-  background: var(--surface-soft);
-  border: 1px solid var(--hairline);
+  color: var(--ui-text-muted);
+  background: var(--ui-bg-muted);
+  border: 1px solid var(--ui-border);
   word-break: break-word;
 }
 
 .trick-keyword-chip--muted {
-  color: var(--text-soft);
-  background: color-mix(in srgb, var(--surface-strong) 90%, white 10%);
-  border-color: color-mix(in srgb, var(--hairline) 82%, transparent);
+  color: var(--ui-text-muted);
+  background: color-mix(in srgb, var(--ui-bg) 90%, white 10%);
+  border-color: color-mix(in srgb, var(--ui-border) 82%, transparent);
 }
 
 .trick-card-footer {
@@ -3141,7 +3084,7 @@ onMounted(async () => {
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  color: var(--text-soft);
+  color: var(--ui-text-muted);
   font-size: 14px;
 }
 
@@ -3159,14 +3102,14 @@ onMounted(async () => {
 }
 
 .trick-card-author-icon {
-  color: var(--muted);
+  color: var(--ui-text-muted);
   font-size: 15px;
 }
 
 .trick-card-like {
   border: none;
   background: transparent;
-  color: var(--text-soft);
+  color: var(--ui-text-muted);
   display: inline-flex;
   align-items: center;
   gap: 6px;
@@ -3182,8 +3125,8 @@ onMounted(async () => {
 }
 
 .trick-card-like:hover:not(:disabled) {
-  background: color-mix(in srgb, var(--accent) 10%, transparent);
-  color: var(--text-strong);
+  background: color-mix(in srgb, var(--ui-primary) 10%, transparent);
+  color: var(--ui-text-highlighted);
 }
 
 .trick-card-like:active:not(:disabled) {
@@ -3208,64 +3151,32 @@ onMounted(async () => {
   padding: 8px 4px 0;
 }
 
-.trick-modal {
-  position: fixed;
-  inset: 0;
-  z-index: var(--z-modal, 1200);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 20px;
-}
-
-.trick-modal-backdrop {
-  position: absolute;
-  inset: 0;
-  background: color-mix(in srgb, #020617 48%, transparent);
-  backdrop-filter: blur(10px);
-}
-
-.trick-modal-card {
-  position: relative;
-  width: min(960px, 100%);
-  max-height: min(88vh, 920px);
-  overflow: hidden;
-  border-radius: 32px;
-  border: 1px solid var(--panel-border-strong, var(--hairline));
-  background: var(--surface-overlay, var(--surface));
-  box-shadow: var(--shadow-md);
-  display: flex;
-  flex-direction: column;
-}
-
-.trick-modal-head {
-  position: sticky;
-  top: 0;
-  z-index: 2;
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 14px 22px 12px;
-  background: var(--surface-overlay, var(--surface));
-  backdrop-filter: blur(14px);
-  border-bottom: 1px solid color-mix(in srgb, var(--hairline) 88%, transparent);
-}
-
-.trick-modal-head-copy {
-  min-width: 0;
-  display: grid;
-  gap: 8px;
+.trick-reader {width:min(100%,840px);margin:0 auto;padding:4px 0 40px;min-width:0}
+.reader-back,.reader-tags {display:flex;align-items:center;gap:8px;margin-bottom:22px}
+.reader-back {background:transparent;border:0;padding:5px 0;font:inherit;font-size:14px;color:var(--ui-text-muted);cursor:pointer}
+.reader-back:hover {color:var(--ui-primary-text)}
+.trick-reader .trick-detail-markdown {line-height:1.9;font-size:16px;overflow-wrap:anywhere}
+.trick-reader .trick-detail-markdown :deep(h1) {font-size:1.5em}
+.trick-reader .trick-like-pill {border-radius:9px;min-height:40px;padding:8px 12px;font-size:14px;font-weight:500;box-shadow:none;justify-content:center;gap:6px}
+.trick-reader .trick-like-pill--copy {margin-right:auto}
+.trick-reader .trick-like-pill:hover:not(:disabled,.is-blocked) {border-color:currentColor}
+@media(max-width:560px){
+  .trick-reader .trick-reader-foot {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:22px;padding-top:16px}
+  .trick-reader .trick-like-pill {width:100%;padding:8px 4px;font-size:13px}
+  .trick-reader-foot:has(> :last-child:nth-child(3)) .trick-like-pill--copy {grid-column:1/-1}
+  .trick-reader .trick-reader-meta {font-size:13px;padding-bottom:16px}
+  .trick-reader .trick-reader-body {gap:16px}
+  .trick-reader .reader-back {margin-bottom:14px}
 }
 
 .trick-modal-close {
   flex: 0 0 auto;
   width: 36px;
   height: 36px;
-  border: 1px solid var(--hairline);
+  border: 1px solid var(--ui-border);
   border-radius: 999px;
-  background: var(--surface-soft);
-  color: var(--text-soft);
+  background: var(--ui-bg-muted);
+  color: var(--ui-text-muted);
   font-size: 24px;
   line-height: 1;
   cursor: pointer;
@@ -3279,65 +3190,60 @@ onMounted(async () => {
 }
 
 .trick-modal-close:hover:not(:disabled) {
-  background: var(--surface-strong);
-  color: var(--text-strong);
+  background: var(--ui-bg);
+  color: var(--ui-text-highlighted);
 }
 
 .trick-modal-close:active:not(:disabled) {
   transform: scale(0.92);
 }
 
-.trick-modal-body {
-  flex: 1 1 auto;
-  padding: 18px 26px 14px;
-  display: grid;
-  gap: 18px;
-  min-height: 0;
-  overflow-y: auto;
-  overscroll-behavior: contain;
-}
+.trick-reader-body {display:grid;grid-template-columns:minmax(0,1fr);gap:24px}
 
-.trick-modal-overview {
+.trick-reader-overview {
   display: grid;
   gap: 12px;
   min-width: 0;
 }
 
-.trick-modal-title {
+.trick-reader-title {
+  overflow-wrap:anywhere;
+  text-wrap:balance;
   margin: 0;
   font-size: clamp(24px, 3vw, 34px);
   line-height: 1.18;
   letter-spacing: -0.03em;
-  color: var(--text-strong);
+  color: var(--ui-text-highlighted);
 }
 
-.trick-modal-title :deep(p) {
+.trick-reader-title :deep(p) {
   margin: 0;
 }
 
-.trick-modal-meta {
+.trick-reader-meta > span {display:inline-flex;align-items:center;gap:6px;min-width:0;overflow-wrap:anywhere}
+.trick-reader-meta svg {flex:none}
+.trick-reader-meta {
   display: flex;
   flex-wrap: wrap;
   gap: 8px 14px;
-  padding: 10px 12px;
-  border-radius: 16px;
-  background: color-mix(in srgb, var(--surface-soft) 76%, transparent);
-  color: var(--text-soft);
+  padding-bottom:20px;
+  border-bottom:1px solid var(--ui-border);
+  color: var(--ui-text-muted);
   font-size: 14px;
 }
 
-.trick-modal-keywords {
+.trick-reader-keywords {
   min-height: 0;
   gap: 6px;
   padding: 2px 0 0;
 }
 
-.trick-modal-manage {
+.trick-reader-manage {
   margin: 0;
   padding: 12px 14px;
-  border-radius: 18px;
-  border: 1px solid color-mix(in srgb, var(--hairline) 84%, transparent);
-  background: color-mix(in srgb, var(--surface-soft) 84%, transparent);
+  border-radius: var(--radius-2xl);
+  border: 1px solid color-mix(in srgb, var(--ui-border) 84%, transparent);
+  background: color-mix(in srgb, var(--ui-bg-muted) 84%, transparent);
   align-items: flex-start;
 }
 
@@ -3348,40 +3254,30 @@ onMounted(async () => {
 .trick-detail-markdown :deep(img) {
   max-width: 100%;
   height: auto;
-  border-radius: 12px;
+  border-radius: var(--radius-lg);
 }
 
-.trick-modal-editor {
+.trick-reader-editor {
   gap: 10px;
 }
 
-.trick-modal-foot {
-  flex: 0 0 auto;
-  display: flex;
-  justify-content: center;
-  flex-wrap: wrap;
-  gap: 10px;
-  padding: 12px 22px 16px;
-  border-top: 1px solid color-mix(in srgb, var(--hairline) 82%, transparent);
-  background: var(--surface-overlay, var(--surface));
-  box-shadow: 0 -10px 24px rgba(15, 23, 42, 0.06);
-}
+.trick-reader-foot {display:flex;flex-wrap:wrap;gap:10px;margin-top:32px;padding-top:20px;border-top:1px solid var(--ui-border)}
 
 .trick-like-pill--mastery {
-  color: color-mix(in srgb, var(--success, #10b981) 84%, var(--text-strong));
-  border-color: color-mix(in srgb, var(--success, #10b981) 38%, var(--hairline));
-  background: color-mix(in srgb, var(--success, #10b981) 14%, var(--surface-strong));
+  color: color-mix(in srgb, var(--ui-success, #10b981) 84%, var(--ui-text-highlighted));
+  border-color: color-mix(in srgb, var(--ui-success, #10b981) 38%, var(--ui-border));
+  background: color-mix(in srgb, var(--ui-success, #10b981) 14%, var(--ui-bg));
 }
 
 .trick-like-pill--mastery.is-mastered {
-  color: color-mix(in srgb, var(--success, #10b981) 90%, var(--text-strong));
-  background: color-mix(in srgb, var(--success, #10b981) 22%, var(--surface-strong));
+  color: color-mix(in srgb, var(--ui-success, #10b981) 90%, var(--ui-text-highlighted));
+  background: color-mix(in srgb, var(--ui-success, #10b981) 22%, var(--ui-bg));
 }
 
 .trick-like-pill--copy.is-copied {
-  border-color: color-mix(in srgb, var(--success, #10b981) 45%, var(--hairline));
-  background: color-mix(in srgb, var(--success, #10b981) 14%, var(--surface-strong));
-  color: color-mix(in srgb, var(--success, #10b981) 85%, var(--text-strong));
+  border-color: color-mix(in srgb, var(--ui-success, #10b981) 45%, var(--ui-border));
+  background: color-mix(in srgb, var(--ui-success, #10b981) 14%, var(--ui-bg));
+  color: color-mix(in srgb, var(--ui-success, #10b981) 85%, var(--ui-text-highlighted));
 }
 
 .trick-delete-modal {
@@ -3407,8 +3303,8 @@ onMounted(async () => {
   display: grid;
   gap: 0;
   border-radius: 28px;
-  border: 1px solid var(--panel-border-strong, var(--hairline));
-  background: var(--surface-overlay, var(--surface));
+  border: 1px solid var(--ui-border-accented, var(--ui-border));
+  background: var(--ui-bg, var(--ui-bg));
   box-shadow: var(--shadow-md);
   overflow: hidden;
 }
@@ -3423,8 +3319,8 @@ onMounted(async () => {
 }
 
 .trick-delete-modal-head {
-  border-bottom: 1px solid color-mix(in srgb, var(--hairline) 82%, transparent);
-  background: var(--surface-overlay, var(--surface));
+  border-bottom: 1px solid color-mix(in srgb, var(--ui-border) 82%, transparent);
+  background: var(--ui-bg, var(--ui-bg));
 }
 
 .trick-delete-modal-copy {
@@ -3434,7 +3330,7 @@ onMounted(async () => {
 
 .trick-delete-modal-copy strong {
   font-size: 18px;
-  color: var(--text-strong);
+  color: var(--ui-text-highlighted);
 }
 
 .trick-delete-modal-copy .meta {
@@ -3450,9 +3346,9 @@ onMounted(async () => {
 .trick-delete-modal-title {
   margin: 0;
   padding: 12px 14px;
-  border-radius: 16px;
-  background: color-mix(in srgb, var(--surface-soft) 84%, transparent);
-  color: var(--text-strong);
+  border-radius: var(--radius-xl);
+  background: color-mix(in srgb, var(--ui-bg-muted) 84%, transparent);
+  color: var(--ui-text-highlighted);
   font-size: 16px;
   line-height: 1.5;
 }
@@ -3463,16 +3359,16 @@ onMounted(async () => {
 
 .trick-delete-modal-foot {
   justify-content: flex-end;
-  border-top: 1px solid color-mix(in srgb, var(--hairline) 82%, transparent);
-  background: var(--surface-overlay, var(--surface));
+  border-top: 1px solid color-mix(in srgb, var(--ui-border) 82%, transparent);
+  background: var(--ui-bg, var(--ui-bg));
 }
 
 .trick-like-pill {
-  border: 1px solid var(--hairline);
+  border: 1px solid var(--ui-border);
   border-radius: 999px;
   padding: 12px 18px;
-  background: var(--surface-strong);
-  color: var(--text-strong);
+  background: var(--ui-bg);
+  color: var(--ui-text-highlighted);
   display: inline-flex;
   align-items: center;
   gap: 8px;
@@ -3495,21 +3391,15 @@ onMounted(async () => {
   cursor: not-allowed;
 }
 
-.trick-like-pill--downvote {
-  background: color-mix(in srgb, var(--danger, #dc2626) 12%, var(--surface-strong));
-  border-color: color-mix(in srgb, var(--danger, #dc2626) 30%, var(--hairline));
-  color: color-mix(in srgb, var(--danger, #dc2626) 84%, var(--text-strong));
-}
-
 .trick-like-pill--downvote.is-downvoted {
-  background: color-mix(in srgb, var(--danger, #dc2626) 24%, var(--surface-strong));
-  color: color-mix(in srgb, var(--danger, #dc2626) 92%, var(--text-strong));
+  background: color-mix(in srgb, var(--ui-error, #dc2626) 24%, var(--ui-bg));
+  color: color-mix(in srgb, var(--ui-error, #dc2626) 92%, var(--ui-text-highlighted));
 }
 
 .trick-like-pill.is-liked {
-  background: color-mix(in srgb, #e11d48 15%, var(--surface-strong));
-  border-color: color-mix(in srgb, #e11d48 35%, var(--hairline));
-  color: color-mix(in srgb, #e11d48 84%, var(--text-strong));
+  background: color-mix(in srgb, #e11d48 15%, var(--ui-bg));
+  border-color: color-mix(in srgb, #e11d48 35%, var(--ui-border));
+  color: color-mix(in srgb, #e11d48 84%, var(--ui-text-highlighted));
 }
 
 .trick-like-pill:disabled {
@@ -3556,8 +3446,8 @@ onMounted(async () => {
   padding: 4px 10px;
   border-radius: 999px;
   font-size: 12px;
-  color: var(--text-soft);
-  background: color-mix(in srgb, var(--surface-strong) 90%, white 10%);
+  color: var(--ui-text-muted);
+  background: color-mix(in srgb, var(--ui-bg) 90%, white 10%);
 }
 
 .trick-field-stack {
@@ -3568,7 +3458,7 @@ onMounted(async () => {
 .trick-field-label {
   font-size: 13px;
   font-weight: 700;
-  color: var(--text-strong);
+  color: var(--ui-text-highlighted);
 }
 
 .trick-collapse-btn {
@@ -3579,9 +3469,9 @@ onMounted(async () => {
   display: grid;
   gap: 8px;
   padding: 10px 12px;
-  border: 1px solid var(--hairline);
-  border-radius: 12px;
-  background: color-mix(in srgb, var(--surface-strong) 92%, transparent);
+  border: 1px solid var(--ui-border);
+  border-radius: var(--radius-lg);
+  background: color-mix(in srgb, var(--ui-bg) 92%, transparent);
 }
 
 .term-picker-head {
@@ -3618,12 +3508,12 @@ onMounted(async () => {
   padding: 4px 10px;
   border-radius: 999px;
   font-size: 12px;
-  color: var(--accent);
-  background: color-mix(in srgb, var(--accent) 12%, var(--surface-strong));
+  color: var(--ui-primary);
+  background: color-mix(in srgb, var(--ui-primary) 12%, var(--ui-bg));
 }
 
 .term-chip-removable {
-  border: 1px solid color-mix(in srgb, var(--accent) 28%, transparent);
+  border: 1px solid color-mix(in srgb, var(--ui-primary) 28%, transparent);
   cursor: pointer;
 }
 
@@ -3633,7 +3523,7 @@ onMounted(async () => {
 }
 
 .term-chip-pending {
-  border: 1px dashed color-mix(in srgb, var(--accent) 38%, transparent);
+  border: 1px dashed color-mix(in srgb, var(--ui-primary) 38%, transparent);
   cursor: pointer;
 }
 
@@ -3693,7 +3583,7 @@ onMounted(async () => {
   justify-content: space-between;
   gap: 10px;
   flex-wrap: wrap;
-  color: var(--text-quiet);
+  color: var(--ui-text-muted);
   font-size: 12px;
   margin-bottom: 4px;
 }
@@ -3711,14 +3601,14 @@ onMounted(async () => {
 }
 
 .trick-item {
-  border: 1px solid color-mix(in srgb, var(--hairline) 84%, transparent);
-  border-radius: 14px;
+  border: 1px solid color-mix(in srgb, var(--ui-border) 84%, transparent);
+  border-radius: var(--radius-xl);
   padding: 12px 14px;
-  background: color-mix(in srgb, var(--surface-strong) 94%, white 6%);
+  background: color-mix(in srgb, var(--ui-bg) 94%, white 6%);
 }
 
 .trick-item:last-child {
-  border-bottom: 1px solid color-mix(in srgb, var(--hairline) 84%, transparent);
+  border-bottom: 1px solid color-mix(in srgb, var(--ui-border) 84%, transparent);
 }
 
 .trick-item-head {
@@ -3733,7 +3623,7 @@ onMounted(async () => {
   margin: 0;
   font-size: 17px;
   line-height: 1.35;
-  color: var(--text-strong);
+  color: var(--ui-text-highlighted);
 }
 
 .trick-status-badge {
@@ -3742,8 +3632,8 @@ onMounted(async () => {
   padding: 2px 10px;
   border-radius: 999px;
   font-size: 12px;
-  color: var(--accent);
-  background: color-mix(in srgb, var(--accent) 14%, var(--surface-strong));
+  color: var(--ui-primary);
+  background: color-mix(in srgb, var(--ui-primary) 14%, var(--ui-bg));
 }
 
 .trick-meta-row {
@@ -3751,7 +3641,7 @@ onMounted(async () => {
   flex-wrap: wrap;
   gap: 16px;
   font-size: 12px;
-  color: var(--muted);
+  color: var(--ui-text-muted);
   margin-bottom: 8px;
 }
 
@@ -3769,15 +3659,15 @@ onMounted(async () => {
 
 .trick-status {
   font-size: 12px;
-  color: var(--muted);
+  color: var(--ui-text-muted);
   margin-right: 4px;
 }
 
 .trick-editor-shell {
-  border: 1px solid color-mix(in srgb, var(--hairline) 88%, transparent);
-  border-radius: 12px;
+  border: 1px solid color-mix(in srgb, var(--ui-border) 88%, transparent);
+  border-radius: var(--radius-lg);
   padding: 8px;
-  background: color-mix(in srgb, var(--surface-strong) 95%, white 5%);
+  background: color-mix(in srgb, var(--ui-bg) 95%, white 5%);
   display: grid;
   gap: 8px;
 }
@@ -3786,7 +3676,7 @@ onMounted(async () => {
   position: fixed;
   z-index: 40;
   inset: 4vh 4vw;
-  background: var(--surface);
+  background: var(--ui-bg);
   box-shadow: var(--shadow-lg);
   padding: 14px;
 }
@@ -3799,7 +3689,7 @@ onMounted(async () => {
 }
 
 .editor-toolbar-label {
-  color: var(--muted);
+  color: var(--ui-text-muted);
   font-size: 12px;
 }
 
@@ -3818,7 +3708,7 @@ onMounted(async () => {
 }
 
 .trick-editor-pane-head {
-  color: var(--text-strong);
+  color: var(--ui-text-highlighted);
   font-size: 14px;
   font-weight: 700;
 }
@@ -3836,20 +3726,20 @@ onMounted(async () => {
 }
 
 .trick-editor-preview {
-  border: 1px dashed color-mix(in srgb, var(--hairline) 88%, transparent);
-  border-radius: 10px;
+  border: 1px dashed color-mix(in srgb, var(--ui-border) 88%, transparent);
+  border-radius: var(--radius-lg);
   padding: 10px;
   min-height: 180px;
   overflow: auto;
-  background: color-mix(in srgb, var(--surface) 96%, white 4%);
+  background: color-mix(in srgb, var(--ui-bg) 96%, white 4%);
   min-width: 0;
 }
 
 .trick-editor-shell.is-expanded .trick-editor-preview {
-  background: var(--surface);
-  border: 1px solid color-mix(in srgb, var(--hairline) 92%, transparent);
+  background: var(--ui-bg);
+  border: 1px solid color-mix(in srgb, var(--ui-border) 92%, transparent);
   box-shadow: inset 0 0 0 1px
-    color-mix(in srgb, var(--surface-strong) 70%, transparent);
+    color-mix(in srgb, var(--ui-bg) 70%, transparent);
 }
 
 .trick-edit-zone {
@@ -3880,7 +3770,7 @@ onMounted(async () => {
 
 .trick-markdown :deep(img) {
   max-width: 100%;
-  border-radius: 8px;
+  border-radius: var(--radius-md);
   height: auto;
 }
 
@@ -3906,10 +3796,10 @@ onMounted(async () => {
   min-width: 40px;
   height: 36px;
   padding: 0 12px;
-  border-radius: 12px;
-  border: 1px solid color-mix(in srgb, var(--hairline) 90%, transparent);
-  background: color-mix(in srgb, var(--surface) 98%, white 2%);
-  color: var(--text-strong);
+  border-radius: var(--radius-lg);
+  border: 1px solid color-mix(in srgb, var(--ui-border) 90%, transparent);
+  background: color-mix(in srgb, var(--ui-bg) 98%, white 2%);
+  color: var(--ui-text-highlighted);
   font-size: 13px;
   font-weight: 700;
   transition:
@@ -3921,7 +3811,7 @@ onMounted(async () => {
 
 .trick-page-nav:hover:not(:disabled),
 .trick-page-number:hover:not(:disabled) {
-  border-color: color-mix(in srgb, var(--accent) 28%, var(--hairline));
+  border-color: color-mix(in srgb, var(--ui-primary) 28%, var(--ui-border));
   box-shadow: 0 8px 18px rgba(15, 23, 42, 0.08);
   transform: translateY(-1px);
 }
@@ -3934,31 +3824,19 @@ onMounted(async () => {
 }
 
 .trick-page-number.is-active {
-  background: color-mix(in srgb, var(--accent) 14%, var(--surface-strong));
-  border-color: color-mix(in srgb, var(--accent) 34%, var(--hairline));
-  color: var(--accent);
+  background: color-mix(in srgb, var(--ui-primary) 14%, var(--ui-bg));
+  border-color: color-mix(in srgb, var(--ui-primary) 34%, var(--ui-border));
+  color: var(--ui-primary);
 }
 
 .trick-page-ellipsis {
   min-width: 24px;
   text-align: center;
-  color: var(--muted);
+  color: var(--ui-text-muted);
   font-weight: 700;
 }
 
 @media (max-width: 720px) {
-  .extra-main {
-    padding: 14px;
-  }
-
-  .extra-docs-layout {
-    grid-template-columns: 1fr;
-  }
-
-  .extra-doc-sidebar {
-    position: static;
-  }
-
   .extra-head {
     flex-direction: column;
   }
@@ -4031,23 +3909,6 @@ onMounted(async () => {
     grid-template-columns: 1fr;
   }
 
-  .trick-modal {
-    padding: 12px;
-  }
-
-  .trick-modal-card {
-    width: 100%;
-    max-height: 92vh;
-    border-radius: 24px;
-  }
-
-  .trick-modal-head,
-  .trick-modal-body,
-  .trick-modal-foot {
-    padding-left: 16px;
-    padding-right: 16px;
-  }
-
   .trick-delete-modal {
     padding: 12px;
   }
@@ -4096,9 +3957,9 @@ onMounted(async () => {
 .trick-submit,
 .trick-list,
 .page-editor {
-  border: 1px solid color-mix(in srgb, var(--hairline) 88%, transparent);
-  border-radius: 14px;
-  background: color-mix(in srgb, var(--surface) 98%, white 2%);
+  border: 1px solid color-mix(in srgb, var(--ui-border) 88%, transparent);
+  border-radius: var(--radius-xl);
+  background: color-mix(in srgb, var(--ui-bg) 98%, white 2%);
   box-shadow: var(--shadow-sm);
   backdrop-filter: none;
   padding: 16px;
@@ -4106,16 +3967,35 @@ onMounted(async () => {
 
 .trick-item {
   padding: 14px;
-  border: 1px solid color-mix(in srgb, var(--hairline) 82%, transparent);
-  border-radius: 14px;
-  background: color-mix(in srgb, var(--surface-strong) 95%, white 5%);
+  border: 1px solid color-mix(in srgb, var(--ui-border) 82%, transparent);
+  border-radius: var(--radius-xl);
+  background: color-mix(in srgb, var(--ui-bg) 95%, white 5%);
 }
 
 .trick-item:last-child {
-  border-bottom: 1px solid color-mix(in srgb, var(--hairline) 82%, transparent);
+  border-bottom: 1px solid color-mix(in srgb, var(--ui-border) 82%, transparent);
 }
 
 .page-markdown {
   padding-top: 12px;
 }
+
+.trick-heading {display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px}
+.trick-heading .section-contributors-card {margin:0;padding:0;border:none;background:none;box-shadow:none}
+.trick-heading .trick-hero-action {width:auto;border-radius:8px;padding:9px 13px;font-size:14px;font-weight:600;box-shadow:none;background:var(--ui-primary-text);color:white}
+.trick-heading .trick-hero-action:hover {filter:brightness(.92)}
+.trick-space .trick-toolbar {padding:12px;border-radius:12px;box-shadow:none}
+@media(min-width:1050px){
+  .trick-space .trick-term-slot {width:180px;flex:0 0 180px;min-width:0}
+  .trick-space .trick-toolbar-actions {max-width:640px}
+}
+.trick-search-field .field-shell {flex:1;min-width:0}
+.trick-search-field :deep(input) {font-size:14px;width:100%}
+.trick-space .trick-card {border-radius:12px;box-shadow:none;background:var(--ui-bg);padding:18px;gap:12px}
+.trick-space .trick-card:hover {border-color:var(--ui-primary)}
+.trick-space .trick-card-head:empty {display:none}
+.trick-excerpt {font-size:14px;line-height:1.65;color:var(--ui-text-toned);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
+.trick-space .trick-card-copy {display:inline-flex;gap:6px;align-items:center;border-radius:7px}
+.trick-space .trick-card-footer {border-top:1px solid var(--ui-border);padding-top:12px;margin-top:auto}
+@media(max-width:680px){.trick-heading .trick-hero-action {font-size:13px;padding:8px 10px}}
 </style>

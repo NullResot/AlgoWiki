@@ -1,13 +1,13 @@
 ﻿<template>
   <section class="qa-shell">
     <aside class="qa-sidebar card">
-      <button class="btn btn-accent qa-primary-btn" type="button" @click="toggleAskPanel">
+      <UButton class="btn btn-accent qa-primary-btn" type="button" @click="toggleAskPanel">
         {{ showAskPanel ? "收起提问面板" : "我要提问" }}
-      </button>
+      </UButton>
 
       <section class="qa-sidebar-block">
         <p class="qa-sidebar-label">浏览方式</p>
-        <button
+        <UButton variant="ghost" color="neutral"
           v-for="item in scopeOptions"
           :key="item.value"
           type="button"
@@ -18,13 +18,13 @@
         >
           <span>{{ item.label }}</span>
           <small>{{ item.hint }}</small>
-        </button>
+        </UButton>
       </section>
 
       <section v-if="filters.scope !== 'deleted'" class="qa-sidebar-block">
         <p class="qa-sidebar-label">状态筛选</p>
         <div class="qa-chip-row">
-          <button
+          <UButton variant="ghost" color="neutral"
             v-for="item in statusOptions"
             :key="item.value || 'all'"
             type="button"
@@ -33,21 +33,21 @@
             @click="setStatusFilter(item.value)"
           >
             {{ item.label }}
-          </button>
+          </UButton>
         </div>
       </section>
 
       <section class="qa-sidebar-block">
         <p class="qa-sidebar-label">检索</p>
-        <input class="input" v-model="filters.search" placeholder="搜索标题或正文" @keyup.enter="loadQuestions()" />
+        <UInput variant="none" class="field-shell" :ui="{ base: 'input' }" v-model="filters.search" placeholder="搜索标题或正文" @keyup.enter="loadQuestions()" />
       </section>
 
       <section class="qa-sidebar-block">
         <p class="qa-sidebar-label">当前结果</p>
         <p class="meta qa-side-meta">{{ scopeSummary }}</p>
         <div class="qa-side-actions">
-          <button class="btn" type="button" @click="loadQuestions()">刷新</button>
-          <button class="btn" type="button" @click="resetQuestionFilters">重置</button>
+          <UButton variant="outline" color="neutral" class="btn" type="button" @click="loadQuestions()">刷新</UButton>
+          <UButton variant="outline" color="neutral" class="btn" type="button" @click="resetQuestionFilters">重置</UButton>
         </div>
       </section>
 
@@ -57,13 +57,13 @@
     <main class="qa-main">
       <section v-if="auth.isAuthenticated && showAskPanel" ref="askPanelRef" class="qa-compose">
         <h3>发布新问题</h3>
-        <input ref="questionTitleInput" class="input" v-model="questionForm.title" placeholder="问题标题" />
-        <textarea class="textarea" v-model="questionForm.content_md" placeholder="Markdown 问题描述"></textarea>
+        <UInput variant="none" ref="questionTitleInput" class="field-shell" :ui="{ base: 'input' }" v-model="questionForm.title" placeholder="问题标题" />
+        <UTextarea variant="none" class="field-shell" :ui="{ base: 'textarea' }" v-model="questionForm.content_md" placeholder="Markdown 问题描述" />
         <div class="qa-compose-actions">
-          <button class="btn" type="button" @click="restoreQuestionDraft">恢复草稿</button>
-          <button class="btn" type="button" @click="clearQuestionDraft">清空草稿</button>
+          <UButton variant="outline" color="neutral" class="btn" type="button" @click="restoreQuestionDraft">恢复草稿</UButton>
+          <UButton variant="outline" color="neutral" class="btn" type="button" @click="clearQuestionDraft">清空草稿</UButton>
         </div>
-        <button class="btn btn-accent" type="button" @click="createQuestion">提交问题</button>
+        <UButton class="btn btn-accent" type="button" @click="createQuestion">提交问题</UButton>
       </section>
 
       <header class="qa-header card">
@@ -74,7 +74,7 @@
         </div>
         <div class="qa-header-tools">
           <div class="qa-order-group">
-            <button
+            <UButton variant="ghost" color="neutral"
               v-for="item in orderOptions"
               :key="item.value"
               type="button"
@@ -83,9 +83,9 @@
               @click="setOrder(item.value)"
             >
               {{ item.label }}
-            </button>
+            </UButton>
           </div>
-          <button class="btn" type="button" @click="loadQuestions()">刷新列表</button>
+          <UButton variant="outline" color="neutral" class="btn" type="button" @click="loadQuestions()">刷新列表</UButton>
         </div>
       </header>
 
@@ -100,7 +100,7 @@
           class="qa-thread card"
           :class="{ 'qa-thread--active': selectedQuestion?.id === item.id }"
         >
-          <button type="button" class="qa-thread-summary" @click="toggleQuestion(item)">
+          <UButton variant="ghost" color="neutral" type="button" class="qa-thread-summary" @click="toggleQuestion(item)">
             <div class="qa-thread-copy">
               <div class="qa-thread-top">
                 <span class="qa-status" :class="`qa-status--${item.status || 'unknown'}`">
@@ -128,7 +128,7 @@
               <span>回答</span>
               <span v-if="getQuestionPreview(item).isAccepted" class="qa-thread-badge">已采纳</span>
             </div>
-          </button>
+          </UButton>
 
           <section v-if="selectedQuestion?.id === item.id" class="qa-thread-detail">
             <div v-if="isSelectedDemoQuestion" class="qa-demo-inline">
@@ -142,30 +142,30 @@
             ></section>
 
             <div class="qa-detail-actions" v-if="canToggleStatus && selectedQuestion.status !== 'hidden'">
-              <button v-if="canApproveQuestion" class="btn btn-accent" type="button" @click="approveQuestion">
+              <UButton v-if="canApproveQuestion" class="btn btn-accent" type="button" @click="approveQuestion">
                 通过问题
-              </button>
-              <button class="btn" type="button" @click="startEditQuestion" v-if="canEditQuestion && !questionEdit.editing">
+              </UButton>
+              <UButton variant="outline" color="neutral" class="btn" type="button" @click="startEditQuestion" v-if="canEditQuestion && !questionEdit.editing">
                 编辑问题
-              </button>
-              <button v-if="selectedQuestion.status === 'open'" class="btn" type="button" @click="closeQuestion">关闭问题</button>
-              <button v-else-if="selectedQuestion.status === 'closed'" class="btn" type="button" @click="reopenQuestion">重开问题</button>
-              <button class="btn" type="button" @click="removeQuestion">删除问题</button>
+              </UButton>
+              <UButton variant="outline" color="neutral" v-if="selectedQuestion.status === 'open'" class="btn" type="button" @click="closeQuestion">关闭问题</UButton>
+              <UButton variant="outline" color="neutral" v-else-if="selectedQuestion.status === 'closed'" class="btn" type="button" @click="reopenQuestion">重开问题</UButton>
+              <UButton variant="outline" color="neutral" class="btn" type="button" @click="removeQuestion">删除问题</UButton>
             </div>
             <div v-else-if="selectedQuestion.status === 'hidden'" class="qa-hidden-restore">
               <p class="meta qa-hidden-note">
                 该问题已删除，仅在“已删除问题”分区保留只读查看，最多保留最近 30 条。
               </p>
-              <button v-if="canRestoreQuestion" class="btn" type="button" @click="restoreQuestion">恢复问题</button>
+              <UButton variant="outline" color="neutral" v-if="canRestoreQuestion" class="btn" type="button" @click="restoreQuestion">恢复问题</UButton>
             </div>
 
             <section class="qa-edit-panel" v-if="questionEdit.editing">
               <h3>编辑问题</h3>
-              <input class="input" v-model="questionEdit.title" placeholder="问题标题" />
-              <textarea class="textarea" v-model="questionEdit.content_md" placeholder="Markdown 问题描述"></textarea>
+              <UInput variant="none" class="field-shell" :ui="{ base: 'input' }" v-model="questionEdit.title" placeholder="问题标题" />
+              <UTextarea variant="none" class="field-shell" :ui="{ base: 'textarea' }" v-model="questionEdit.content_md" placeholder="Markdown 问题描述" />
               <div class="qa-compose-actions">
-                <button class="btn btn-accent" type="button" @click="saveEditedQuestion">保存问题</button>
-                <button class="btn" type="button" @click="cancelEditQuestion">取消</button>
+                <UButton class="btn btn-accent" type="button" @click="saveEditedQuestion">保存问题</UButton>
+                <UButton variant="outline" color="neutral" class="btn" type="button" @click="cancelEditQuestion">取消</UButton>
               </div>
             </section>
 
@@ -175,11 +175,8 @@
                   <h3>回答区</h3>
                   <p class="meta">共 {{ currentAnswers.length }} 条回答</p>
                 </div>
-                <select class="select qa-answer-order" v-model="answerOrder" @change="reloadAnswersOrder">
-                  <option value="oldest">按时间正序</option>
-                  <option value="latest">按时间倒序</option>
-                  <option value="accepted_first">采纳优先</option>
-                </select>
+                <FieldSelect class="select qa-answer-order" v-model="answerOrder" @change="reloadAnswersOrder"
+                  :items="[{ label: '按时间正序', value: 'oldest' }, { label: '按时间倒序', value: 'latest' }, { label: '采纳优先', value: 'accepted_first' }]" />
               </div>
 
               <article class="answer-item" v-for="answer in currentAnswers" :key="String(answer.id)">
@@ -200,30 +197,30 @@
                 ></section>
 
                 <div v-else class="qa-edit-panel">
-                  <textarea class="textarea" v-model="answerEdit.content_md" placeholder="编辑回答"></textarea>
+                  <UTextarea variant="none" class="field-shell" :ui="{ base: 'textarea' }" v-model="answerEdit.content_md" placeholder="编辑回答" />
                   <div class="qa-compose-actions">
-                    <button class="btn btn-accent" type="button" @click="saveEditedAnswer(answer)">保存回答</button>
-                    <button class="btn" type="button" @click="cancelEditAnswer">取消</button>
+                    <UButton class="btn btn-accent" type="button" @click="saveEditedAnswer(answer)">保存回答</UButton>
+                    <UButton variant="outline" color="neutral" class="btn" type="button" @click="cancelEditAnswer">取消</UButton>
                   </div>
                 </div>
 
                 <div class="qa-compose-actions" v-if="!answer.__demo">
-                  <button v-if="canAcceptAnswer && !answer.is_accepted" class="btn" type="button" @click="acceptAnswer(answer.id)">采纳</button>
-                  <button v-if="canEditAnswer(answer) && answerEdit.id !== answer.id" class="btn" type="button" @click="startEditAnswer(answer)">
+                  <UButton variant="outline" color="neutral" v-if="canAcceptAnswer && !answer.is_accepted" class="btn" type="button" @click="acceptAnswer(answer.id)">采纳</UButton>
+                  <UButton variant="outline" color="neutral" v-if="canEditAnswer(answer) && answerEdit.id !== answer.id" class="btn" type="button" @click="startEditAnswer(answer)">
                     编辑回答
-                  </button>
-                  <button v-if="canDeleteAnswer(answer)" class="btn" type="button" @click="removeAnswer(answer.id)">删除回答</button>
+                  </UButton>
+                  <UButton variant="outline" color="neutral" v-if="canDeleteAnswer(answer)" class="btn" type="button" @click="removeAnswer(answer.id)">删除回答</UButton>
                 </div>
               </article>
 
-              <button v-if="answerPagination.next" class="btn qa-more" type="button" @click="loadMoreAnswers">
+              <UButton variant="outline" color="neutral" v-if="answerPagination.next" class="btn qa-more" type="button" @click="loadMoreAnswers">
                 {{ answerPagination.loadingMore ? "加载中..." : "加载更多回答" }}
-              </button>
+              </UButton>
             </section>
 
             <div class="qa-edit-panel" v-if="canReplyToSelectedQuestion">
-              <textarea class="textarea" v-model="answerForm.content_md" placeholder="写下回答"></textarea>
-              <button class="btn btn-accent" type="button" @click="createAnswer">提交回答</button>
+              <UTextarea variant="none" class="field-shell" :ui="{ base: 'textarea' }" v-model="answerForm.content_md" placeholder="写下回答" />
+              <UButton class="btn btn-accent" type="button" @click="createAnswer">提交回答</UButton>
             </div>
 
             <p v-else-if="isSelectedDemoQuestion" class="meta">演示问题只用于本地验收，不会提交回答到后端。</p>
@@ -233,9 +230,9 @@
           </section>
         </article>
 
-        <button v-if="questionPagination.next && !usingDemoQuestions" class="btn qa-more" type="button" @click="loadMoreQuestions">
+        <UButton variant="outline" color="neutral" v-if="questionPagination.next && !usingDemoQuestions" class="btn qa-more" type="button" @click="loadMoreQuestions">
           {{ questionPagination.loadingMore ? "加载中..." : "加载更多问题" }}
-        </button>
+        </UButton>
 
         <div v-if="!displayQuestions.length" class="qa-empty card">
           <strong>{{ emptyStateTitle }}</strong>
@@ -431,7 +428,7 @@ async function toggleAskPanel() {
 
   await nextTick();
   askPanelRef.value?.scrollIntoView?.({ behavior: "smooth", block: "start" });
-  questionTitleInput.value?.focus?.();
+  questionTitleInput.value?.inputRef?.focus?.();
 }
 
 function canDeleteAnswer(answer) {
@@ -1388,7 +1385,7 @@ onMounted(async () => {
 
 .qa-sidebar-label {
   margin: 0;
-  color: var(--text-quiet);
+  color: var(--ui-text-muted);
   font-size: 12px;
   font-weight: 700;
   letter-spacing: 0.12em;
@@ -1396,10 +1393,10 @@ onMounted(async () => {
 }
 
 .qa-sidebar-link {
-  border: 1px solid var(--hairline);
-  border-radius: 14px;
-  background: var(--surface-soft);
-  color: var(--text-strong);
+  border: 1px solid var(--ui-border);
+  border-radius: var(--radius-xl);
+  background: var(--ui-bg-muted);
+  color: var(--ui-text-highlighted);
   padding: 10px 12px;
   text-align: left;
   display: grid;
@@ -1413,12 +1410,12 @@ onMounted(async () => {
 
 .qa-sidebar-link:hover:not(:disabled) {
   transform: translateY(-1px);
-  border-color: color-mix(in srgb, var(--accent) 24%, transparent);
+  border-color: color-mix(in srgb, var(--ui-primary) 24%, transparent);
 }
 
 .qa-sidebar-link--active {
-  border-color: color-mix(in srgb, var(--accent) 34%, transparent);
-  background: color-mix(in srgb, var(--accent) 9%, var(--surface-strong));
+  border-color: color-mix(in srgb, var(--ui-primary) 34%, transparent);
+  background: color-mix(in srgb, var(--ui-primary) 9%, var(--ui-bg));
 }
 
 .qa-sidebar-link:disabled {
@@ -1433,7 +1430,7 @@ onMounted(async () => {
 
 .qa-sidebar-link small {
   font-size: 12px;
-  color: var(--text-soft);
+  color: var(--ui-text-muted);
 }
 
 .qa-chip-row {
@@ -1443,10 +1440,10 @@ onMounted(async () => {
 }
 
 .qa-chip {
-  border: 1px solid var(--hairline);
+  border: 1px solid var(--ui-border);
   border-radius: 999px;
-  background: var(--surface-muted);
-  color: var(--text);
+  background: var(--ui-bg-muted);
+  color: var(--ui-text-highlighted);
   padding: 7px 12px;
   font-size: 13px;
   cursor: pointer;
@@ -1455,7 +1452,7 @@ onMounted(async () => {
 .qa-chip--active {
   border-color: transparent;
   background: var(--accent-gradient);
-  color: var(--accent-contrast);
+  color: var(--ui-text-inverted);
 }
 
 .qa-side-meta {
@@ -1466,9 +1463,9 @@ onMounted(async () => {
 .qa-hidden-note {
   margin: 0;
   padding: 10px 12px;
-  border: 1px dashed var(--hairline);
-  border-radius: 12px;
-  background: var(--surface-soft);
+  border: 1px dashed var(--ui-border);
+  border-radius: var(--radius-lg);
+  background: var(--ui-bg-muted);
 }
 
 .qa-hidden-restore {
@@ -1488,9 +1485,9 @@ onMounted(async () => {
 
 .qa-compose,
 .qa-edit-panel {
-  border: 1px solid var(--hairline);
+  border: 1px solid var(--ui-border);
   border-radius: calc(var(--radius-md) - 2px);
-  background: var(--surface-soft);
+  background: var(--ui-bg-muted);
   padding: 14px;
   display: grid;
   gap: 10px;
@@ -1532,7 +1529,7 @@ onMounted(async () => {
 
 .qa-kicker {
   margin: 0 0 6px;
-  color: var(--accent);
+  color: var(--ui-primary);
   font-size: 12px;
   font-weight: 700;
   letter-spacing: 0.14em;
@@ -1558,27 +1555,27 @@ onMounted(async () => {
 }
 
 .qa-order-btn {
-  border: 1px solid var(--hairline);
+  border: 1px solid var(--ui-border);
   border-radius: 999px;
-  background: var(--surface-soft);
-  color: var(--text);
+  background: var(--ui-bg-muted);
+  color: var(--ui-text-highlighted);
   padding: 8px 14px;
   font-size: 13px;
   cursor: pointer;
 }
 
 .qa-order-btn--active {
-  border-color: color-mix(in srgb, var(--accent) 34%, transparent);
-  background: color-mix(in srgb, var(--accent) 9%, var(--surface-strong));
-  color: var(--accent);
+  border-color: color-mix(in srgb, var(--ui-primary) 34%, transparent);
+  background: color-mix(in srgb, var(--ui-primary) 9%, var(--ui-bg));
+  color: var(--ui-primary);
 }
 
 .qa-demo-banner,
 .qa-demo-inline {
-  border: 1px dashed color-mix(in srgb, var(--accent) 36%, transparent);
+  border: 1px dashed color-mix(in srgb, var(--ui-primary) 36%, transparent);
   border-radius: calc(var(--radius-sm) + 2px);
-  background: color-mix(in srgb, var(--accent) 7%, var(--surface-soft));
-  color: var(--text-soft);
+  background: color-mix(in srgb, var(--ui-primary) 7%, var(--ui-bg-muted));
+  color: var(--ui-text-muted);
   padding: 10px 12px;
   font-size: 15px;
 }
@@ -1593,7 +1590,7 @@ onMounted(async () => {
 }
 
 .qa-thread--active {
-  border-color: color-mix(in srgb, var(--accent) 28%, transparent);
+  border-color: color-mix(in srgb, var(--ui-primary) 28%, transparent);
 }
 
 .qa-thread-summary {
@@ -1634,22 +1631,22 @@ onMounted(async () => {
 }
 
 .qa-status--open {
-  background: color-mix(in srgb, var(--success) 18%, transparent);
-  color: var(--success);
+  background: color-mix(in srgb, var(--ui-success) 18%, transparent);
+  color: var(--ui-success);
 }
 
 .qa-status--closed {
-  background: color-mix(in srgb, var(--text-soft) 14%, transparent);
-  color: var(--text-soft);
+  background: color-mix(in srgb, var(--ui-text-muted) 14%, transparent);
+  color: var(--ui-text-muted);
 }
 
 .qa-status--pending {
-  background: var(--surface-warning);
-  color: var(--surface-warning-text);
+  background: var(--ui-bg-muted);
+  color: var(--ui-warning);
 }
 
 .qa-thread-time {
-  color: var(--text-quiet);
+  color: var(--ui-text-muted);
   font-size: 12px;
 }
 
@@ -1661,7 +1658,7 @@ onMounted(async () => {
 
 .qa-thread-preview {
   margin: 0;
-  color: var(--text-soft);
+  color: var(--ui-text-muted);
   font-size: 14px;
   line-height: 1.5;
   display: -webkit-box;
@@ -1684,20 +1681,20 @@ onMounted(async () => {
   align-items: center;
   border-radius: 999px;
   padding: 5px 10px;
-  background: var(--surface-chip);
-  color: var(--text-soft);
+  background: var(--ui-bg-elevated);
+  color: var(--ui-text-muted);
   font-size: 12px;
   font-weight: 600;
 }
 
 .qa-thread-meta {
-  color: var(--text-quiet);
+  color: var(--ui-text-muted);
   font-size: 12px;
 }
 
 .qa-thread-side {
-  border-left: 1px solid var(--hairline);
-  background: color-mix(in srgb, var(--accent) 6%, var(--surface-strong));
+  border-left: 1px solid var(--ui-border);
+  background: color-mix(in srgb, var(--ui-primary) 6%, var(--ui-bg));
   display: grid;
   align-content: center;
   justify-items: center;
@@ -1711,7 +1708,7 @@ onMounted(async () => {
 }
 
 .qa-thread-side span {
-  color: var(--text-quiet);
+  color: var(--ui-text-muted);
   font-size: 11px;
 }
 
@@ -1719,14 +1716,14 @@ onMounted(async () => {
   margin-top: 4px;
   border-radius: 999px;
   padding: 3px 8px;
-  background: var(--pill-bg);
-  color: var(--pill-text);
+  background: var(--ui-bg-accented);
+  color: var(--ui-primary);
   font-size: 11px;
   font-weight: 700;
 }
 
 .qa-thread-detail {
-  border-top: 1px solid var(--hairline);
+  border-top: 1px solid var(--ui-border);
   padding: 16px 20px 20px;
   display: grid;
   gap: 14px;
@@ -1748,9 +1745,9 @@ onMounted(async () => {
 }
 
 .qa-question-markdown {
-  border: 1px solid var(--hairline);
+  border: 1px solid var(--ui-border);
   border-radius: calc(var(--radius-sm) + 2px);
-  background: var(--surface-soft);
+  background: var(--ui-bg-muted);
   padding: 14px;
 }
 
@@ -1759,9 +1756,9 @@ onMounted(async () => {
 }
 
 .answer-item {
-  border: 1px solid var(--hairline);
+  border: 1px solid var(--ui-border);
   border-radius: calc(var(--radius-sm) + 2px);
-  background: var(--surface-soft);
+  background: var(--ui-bg-muted);
   padding: 14px;
   display: grid;
   gap: 10px;
@@ -1779,45 +1776,6 @@ onMounted(async () => {
 
 .qa-empty strong {
   font-size: 22px;
-}
-
-:global(html[data-theme="academic"]) .qa-sidebar-link,
-:global(html[data-theme="academic"]) .qa-compose,
-:global(html[data-theme="academic"]) .qa-edit-panel,
-:global(html[data-theme="academic"]) .qa-thread-side,
-:global(html[data-theme="academic"]) .qa-question-markdown,
-:global(html[data-theme="academic"]) .answer-item {
-  background: var(--surface-strong);
-}
-
-:global(html[data-theme="academic"]) .qa-thread-copy h2,
-:global(html[data-theme="academic"]) .qa-header-copy h1,
-:global(html[data-theme="academic"]) .qa-compose h3,
-:global(html[data-theme="academic"]) .qa-edit-panel h3,
-:global(html[data-theme="academic"]) .qa-question-head h3,
-:global(html[data-theme="academic"]) .qa-answer-head h3 {
-  font-family: var(--font-reading);
-}
-
-:global(html[data-theme="geek"]) .qa-sidebar,
-:global(html[data-theme="geek"]) .qa-sidebar-link,
-:global(html[data-theme="geek"]) .qa-compose,
-:global(html[data-theme="geek"]) .qa-edit-panel,
-:global(html[data-theme="geek"]) .qa-header,
-:global(html[data-theme="geek"]) .qa-thread,
-:global(html[data-theme="geek"]) .qa-question-markdown,
-:global(html[data-theme="geek"]) .answer-item,
-:global(html[data-theme="geek"]) .qa-demo-banner,
-:global(html[data-theme="geek"]) .qa-demo-inline {
-  border-width: 2px;
-}
-
-:global(html[data-theme="geek"]) .qa-sidebar-label,
-:global(html[data-theme="geek"]) .qa-kicker,
-:global(html[data-theme="geek"]) .qa-thread-copy h2,
-:global(html[data-theme="geek"]) .qa-header-copy h1 {
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
 }
 
 @media (max-width: 1080px) {
@@ -1849,7 +1807,7 @@ onMounted(async () => {
 
   .qa-thread-side {
     border-left: 0;
-    border-top: 1px solid var(--hairline);
+    border-top: 1px solid var(--ui-border);
     grid-auto-flow: column;
     justify-content: start;
     justify-items: start;
@@ -1908,7 +1866,7 @@ onMounted(async () => {
 
 .qa-sidebar {
   padding: 4px 20px 0 0;
-  border-right: 1px solid color-mix(in srgb, var(--hairline) 82%, transparent);
+  border-right: 1px solid color-mix(in srgb, var(--ui-border) 82%, transparent);
 }
 
 .qa-sidebar-link {
@@ -1924,8 +1882,8 @@ onMounted(async () => {
 }
 
 .qa-sidebar-link--active {
-  border-left-color: var(--accent);
-  background: color-mix(in srgb, var(--accent) 8%, transparent);
+  border-left-color: var(--ui-primary);
+  background: color-mix(in srgb, var(--ui-primary) 8%, transparent);
 }
 
 .qa-chip,
@@ -1937,7 +1895,7 @@ onMounted(async () => {
 .qa-compose,
 .qa-edit-panel {
   border: 0;
-  border-top: 1px solid color-mix(in srgb, var(--hairline) 84%, transparent);
+  border-top: 1px solid color-mix(in srgb, var(--ui-border) 84%, transparent);
   border-radius: 0;
   background: transparent;
   padding: 18px 0;
@@ -1945,11 +1903,11 @@ onMounted(async () => {
 
 .qa-header {
   padding: 0 0 16px;
-  border-bottom: 1px solid color-mix(in srgb, var(--hairline) 84%, transparent);
+  border-bottom: 1px solid color-mix(in srgb, var(--ui-border) 84%, transparent);
 }
 
 .qa-thread {
-  border-top: 1px solid color-mix(in srgb, var(--hairline) 84%, transparent);
+  border-top: 1px solid color-mix(in srgb, var(--ui-border) 84%, transparent);
 }
 
 .qa-thread-summary {
@@ -1961,7 +1919,7 @@ onMounted(async () => {
 }
 
 .qa-thread-side {
-  border-left: 1px solid color-mix(in srgb, var(--hairline) 84%, transparent);
+  border-left: 1px solid color-mix(in srgb, var(--ui-border) 84%, transparent);
   padding-left: 12px;
 }
 
@@ -1972,7 +1930,7 @@ onMounted(async () => {
 .qa-question-panel,
 .qa-answer-panel {
   border: 0;
-  border-top: 1px solid color-mix(in srgb, var(--hairline) 84%, transparent);
+  border-top: 1px solid color-mix(in srgb, var(--ui-border) 84%, transparent);
   border-radius: 0;
   background: transparent;
   padding: 18px 0 0;
@@ -1980,7 +1938,7 @@ onMounted(async () => {
 
 .answer-item {
   border: 0;
-  border-top: 1px solid color-mix(in srgb, var(--hairline) 84%, transparent);
+  border-top: 1px solid color-mix(in srgb, var(--ui-border) 84%, transparent);
   border-radius: 0;
   background: transparent;
   padding: 16px 0;
@@ -2011,7 +1969,7 @@ onMounted(async () => {
     gap: 8px 12px;
     min-width: 0;
     border-left: 0;
-    border-top: 1px solid color-mix(in srgb, var(--hairline) 84%, transparent);
+    border-top: 1px solid color-mix(in srgb, var(--ui-border) 84%, transparent);
     padding-left: 0;
     padding-top: 12px;
   }

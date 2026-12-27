@@ -5,19 +5,15 @@
         <h2>安全日志</h2>
         <p class="meta">查看登录与账号安全事件，并按时间窗口和明细条件筛选。</p>
       </div>
-      <button class="btn" type="button" @click="loadAll">刷新安全日志</button>
+      <UButton variant="outline" color="neutral" class="btn" type="button" @click="loadAll">刷新安全日志</UButton>
     </header>
 
     <div class="toolbar">
-      <select v-model="windowHours" class="select" @change="loadSummary">
-        <option :value="6">最近 6 小时</option>
-        <option :value="24">最近 24 小时</option>
-        <option :value="72">最近 72 小时</option>
-        <option :value="168">最近 7 天</option>
-      </select>
-      <button class="btn" type="button" :disabled="summaryLoading" @click="loadSummary">
+      <FieldSelect v-model="windowHours" class="select" @change="loadSummary"
+        :items="[{ label: '最近 6 小时', value: 6 }, { label: '最近 24 小时', value: 24 }, { label: '最近 72 小时', value: 72 }, { label: '最近 7 天', value: 168 }]" />
+      <UButton variant="outline" color="neutral" class="btn" type="button" :disabled="summaryLoading" @click="loadSummary">
         {{ summaryLoading ? "刷新中..." : "刷新安全概览" }}
-      </button>
+      </UButton>
     </div>
 
     <div v-if="summary" class="summary-grid">
@@ -60,38 +56,22 @@
     </div>
 
     <div class="toolbar">
-      <select v-model="filters.event_type" class="select" @change="loadLogs(1, false)">
-        <option value="">全部事件</option>
-        <option value="login_success">登录成功</option>
-        <option value="login_failed">登录失败</option>
-        <option value="login_locked">登录锁定</option>
-        <option value="login_denied">登录拒绝</option>
-        <option value="register_success">注册成功</option>
-        <option value="logout">退出登录</option>
-        <option value="password_changed">密码修改</option>
-        <option value="user_banned">账号封禁</option>
-        <option value="user_unbanned">账号解封</option>
-        <option value="user_soft_deleted">账号软删除</option>
-        <option value="user_reactivated">账号恢复</option>
-        <option value="user_role_changed">角色变更</option>
-      </select>
-      <select v-model="filters.success" class="select" @change="loadLogs(1, false)">
-        <option value="">全部结果</option>
-        <option value="1">成功</option>
-        <option value="0">失败</option>
-      </select>
-      <input v-model="filters.username" class="input" placeholder="用户名" @keyup.enter="loadLogs(1, false)" />
-      <input v-model="filters.ip" class="input" placeholder="IP 地址" @keyup.enter="loadLogs(1, false)" />
-      <input v-model="filters.detail" class="input grow" placeholder="关键词（detail）" @keyup.enter="loadLogs(1, false)" />
-      <input v-model="filters.start_at" class="input" type="datetime-local" />
-      <input v-model="filters.end_at" class="input" type="datetime-local" />
-      <button class="btn" type="button" :disabled="logsLoading" @click="loadLogs(1, false)">
+      <FieldSelect v-model="filters.event_type" class="select" @change="loadLogs(1, false)"
+        :items="[{ label: '全部事件', value: '' }, { label: '登录成功', value: 'login_success' }, { label: '登录失败', value: 'login_failed' }, { label: '登录锁定', value: 'login_locked' }, { label: '登录拒绝', value: 'login_denied' }, { label: '注册成功', value: 'register_success' }, { label: '退出登录', value: 'logout' }, { label: '密码修改', value: 'password_changed' }, { label: '账号封禁', value: 'user_banned' }, { label: '账号解封', value: 'user_unbanned' }, { label: '账号软删除', value: 'user_soft_deleted' }, { label: '账号恢复', value: 'user_reactivated' }, { label: '角色变更', value: 'user_role_changed' }]" />
+      <FieldSelect v-model="filters.success" class="select" @change="loadLogs(1, false)"
+        :items="[{ label: '全部结果', value: '' }, { label: '成功', value: '1' }, { label: '失败', value: '0' }]" />
+      <UInput variant="none" v-model="filters.username" class="field-shell" :ui="{ base: 'input' }" placeholder="用户名" @keyup.enter="loadLogs(1, false)" />
+      <UInput variant="none" v-model="filters.ip" class="field-shell" :ui="{ base: 'input' }" placeholder="IP 地址" @keyup.enter="loadLogs(1, false)" />
+      <UInput variant="none" v-model="filters.detail" class="field-shell" :ui="{ base: 'input grow' }" placeholder="关键词（detail）" @keyup.enter="loadLogs(1, false)" />
+      <UInput variant="none" v-model="filters.start_at" class="field-shell" :ui="{ base: 'input' }" type="datetime-local" />
+      <UInput variant="none" v-model="filters.end_at" class="field-shell" :ui="{ base: 'input' }" type="datetime-local" />
+      <UButton variant="outline" color="neutral" class="btn" type="button" :disabled="logsLoading" @click="loadLogs(1, false)">
         {{ logsLoading ? "筛选中..." : "筛选" }}
-      </button>
-      <button class="btn" type="button" :disabled="exporting" @click="exportLogs">
+      </UButton>
+      <UButton variant="outline" color="neutral" class="btn" type="button" :disabled="exporting" @click="exportLogs">
         {{ exporting ? "导出中..." : "导出 CSV" }}
-      </button>
-      <button class="btn" type="button" :disabled="logsLoading" @click="resetFilters">重置</button>
+      </UButton>
+      <UButton variant="outline" color="neutral" class="btn" type="button" :disabled="logsLoading" @click="resetFilters">重置</UButton>
     </div>
 
     <p class="meta">共 {{ meta.count }} 条安全事件</p>
@@ -112,9 +92,9 @@
     <div v-if="logsLoading && !logs.length" class="loading-box">
       <SkeletonBlock :lines="3" :line-height="18" label="正在加载安全日志" />
     </div>
-    <button v-if="meta.hasMore" class="btn" type="button" :disabled="logsLoading" @click="loadMoreLogs">
+    <UButton variant="outline" color="neutral" v-if="meta.hasMore" class="btn" type="button" :disabled="logsLoading" @click="loadMoreLogs">
       {{ logsLoading ? "加载中..." : "加载更多安全日志" }}
-    </button>
+    </UButton>
     <p v-if="!logsLoading && !logs.length" class="meta">当前没有匹配的安全日志。</p>
   </section>
 </template>
@@ -346,9 +326,9 @@ onMounted(() => {
   display: grid;
   gap: 4px;
   padding: 12px;
-  border-radius: 14px;
-  background: var(--surface-soft);
-  border: 1px solid var(--hairline);
+  border-radius: var(--radius-xl);
+  background: var(--ui-bg-muted);
+  border: 1px solid var(--ui-border);
 }
 
 .summary-item strong {
@@ -371,7 +351,7 @@ onMounted(() => {
 .bar-track {
   height: 10px;
   border-radius: 999px;
-  background: var(--surface-soft);
+  background: var(--ui-bg-muted);
   overflow: hidden;
 }
 
@@ -390,9 +370,9 @@ onMounted(() => {
 
 .admin-row {
   padding: 12px;
-  border-radius: 14px;
-  background: var(--surface-soft);
-  border: 1px solid var(--hairline);
+  border-radius: var(--radius-xl);
+  background: var(--ui-bg-muted);
+  border: 1px solid var(--ui-border);
 }
 
 .row-main {
@@ -405,12 +385,12 @@ onMounted(() => {
 }
 
 .meta {
-  color: var(--text-quiet);
+  color: var(--ui-text-muted);
 }
 
 .payload {
   margin-top: 6px;
-  color: var(--text-soft);
+  color: var(--ui-text-muted);
   white-space: pre-wrap;
   word-break: break-word;
 }

@@ -5,9 +5,9 @@
         <h2>验证码管理</h2>
         <p class="meta">查看 Turnstile、人机验证、二次验证配置状态和验证码审计日志。</p>
       </div>
-      <button class="btn" type="button" :disabled="loading" @click="loadAll">
+      <UButton variant="outline" color="neutral" class="btn" type="button" :disabled="loading" @click="loadAll">
         {{ loading ? "刷新中..." : "刷新验证码状态" }}
-      </button>
+      </UButton>
     </header>
 
     <section v-if="overview" class="status-panel" :class="`status-panel--${configStatus}`">
@@ -60,15 +60,11 @@
     </div>
 
     <div class="toolbar">
-      <select v-model="windowHours" class="select" @change="loadSummary">
-        <option :value="6">最近 6 小时</option>
-        <option :value="24">最近 24 小时</option>
-        <option :value="72">最近 72 小时</option>
-        <option :value="168">最近 7 天</option>
-      </select>
-      <button class="btn" type="button" :disabled="summaryLoading" @click="loadSummary">
+      <FieldSelect v-model="windowHours" class="select" @change="loadSummary"
+        :items="[{ label: '最近 6 小时', value: 6 }, { label: '最近 24 小时', value: 24 }, { label: '最近 72 小时', value: 72 }, { label: '最近 7 天', value: 168 }]" />
+      <UButton variant="outline" color="neutral" class="btn" type="button" :disabled="summaryLoading" @click="loadSummary">
         {{ summaryLoading ? "刷新中..." : "刷新统计" }}
-      </button>
+      </UButton>
     </div>
 
     <div v-if="summary" class="summary-grid">
@@ -146,38 +142,25 @@
     </section>
 
     <div class="toolbar">
-      <select v-model="filters.scene" class="select" @change="loadLogs(1, false)">
-        <option value="">全部场景</option>
-        <option v-for="item in sceneOptions" :key="item.key" :value="item.key">
-          {{ item.label }}
-        </option>
-      </select>
-      <select v-model="filters.result" class="select" @change="loadLogs(1, false)">
-        <option value="">全部结果</option>
-        <option value="success">验证通过</option>
-        <option value="failed">验证失败</option>
-      </select>
-      <select v-model="filters.error_code" class="select" @change="loadLogs(1, false)">
-        <option value="">全部错误</option>
-        <option value="CAPTCHA_REQUIRED">缺少验证凭证</option>
-        <option value="CAPTCHA_INVALID">验证未通过</option>
-        <option value="CAPTCHA_RATE_LIMITED">触发频率限制</option>
-        <option value="CAPTCHA_PROVIDER_ERROR">上游服务异常</option>
-        <option value="CAPTCHA_DUPLICATED">凭证重复提交</option>
-      </select>
-      <input v-model="filters.user" class="input" placeholder="用户 ID / 用户名" @keyup.enter="loadLogs(1, false)" />
-      <input v-model="filters.ip" class="input" placeholder="IP 地址" @keyup.enter="loadLogs(1, false)" />
-      <input v-model="filters.target_type" class="input" placeholder="目标类型" @keyup.enter="loadLogs(1, false)" />
-      <input v-model="filters.search" class="input grow" placeholder="错误信息 / UA / target hash" @keyup.enter="loadLogs(1, false)" />
-      <input v-model="filters.start_at" class="input" type="datetime-local" />
-      <input v-model="filters.end_at" class="input" type="datetime-local" />
-      <button class="btn" type="button" :disabled="logsLoading" @click="loadLogs(1, false)">
+      <FieldSelect v-model="filters.scene" class="select" @change="loadLogs(1, false)"
+        :items="[{ label: '全部场景', value: '' }, ...(sceneOptions).map(item => ({ label: (item.label), value: item.key }))]" />
+      <FieldSelect v-model="filters.result" class="select" @change="loadLogs(1, false)"
+        :items="[{ label: '全部结果', value: '' }, { label: '验证通过', value: 'success' }, { label: '验证失败', value: 'failed' }]" />
+      <FieldSelect v-model="filters.error_code" class="select" @change="loadLogs(1, false)"
+        :items="[{ label: '全部错误', value: '' }, { label: '缺少验证凭证', value: 'CAPTCHA_REQUIRED' }, { label: '验证未通过', value: 'CAPTCHA_INVALID' }, { label: '触发频率限制', value: 'CAPTCHA_RATE_LIMITED' }, { label: '上游服务异常', value: 'CAPTCHA_PROVIDER_ERROR' }, { label: '凭证重复提交', value: 'CAPTCHA_DUPLICATED' }]" />
+      <UInput variant="none" v-model="filters.user" class="field-shell" :ui="{ base: 'input' }" placeholder="用户 ID / 用户名" @keyup.enter="loadLogs(1, false)" />
+      <UInput variant="none" v-model="filters.ip" class="field-shell" :ui="{ base: 'input' }" placeholder="IP 地址" @keyup.enter="loadLogs(1, false)" />
+      <UInput variant="none" v-model="filters.target_type" class="field-shell" :ui="{ base: 'input' }" placeholder="目标类型" @keyup.enter="loadLogs(1, false)" />
+      <UInput variant="none" v-model="filters.search" class="field-shell" :ui="{ base: 'input grow' }" placeholder="错误信息 / UA / target hash" @keyup.enter="loadLogs(1, false)" />
+      <UInput variant="none" v-model="filters.start_at" class="field-shell" :ui="{ base: 'input' }" type="datetime-local" />
+      <UInput variant="none" v-model="filters.end_at" class="field-shell" :ui="{ base: 'input' }" type="datetime-local" />
+      <UButton variant="outline" color="neutral" class="btn" type="button" :disabled="logsLoading" @click="loadLogs(1, false)">
         {{ logsLoading ? "筛选中..." : "筛选" }}
-      </button>
-      <button class="btn" type="button" :disabled="exporting" @click="exportLogs">
+      </UButton>
+      <UButton variant="outline" color="neutral" class="btn" type="button" :disabled="exporting" @click="exportLogs">
         {{ exporting ? "导出中..." : "导出 CSV" }}
-      </button>
-      <button class="btn" type="button" :disabled="logsLoading" @click="resetFilters">重置</button>
+      </UButton>
+      <UButton variant="outline" color="neutral" class="btn" type="button" :disabled="logsLoading" @click="resetFilters">重置</UButton>
     </div>
 
     <p class="meta">共 {{ meta.count }} 条验证码日志</p>
@@ -202,9 +185,9 @@
         </div>
       </article>
 
-      <button v-if="meta.hasMore" class="btn" type="button" :disabled="logsLoading" @click="loadMoreLogs">
+      <UButton variant="outline" color="neutral" v-if="meta.hasMore" class="btn" type="button" :disabled="logsLoading" @click="loadMoreLogs">
         {{ logsLoading ? "加载中..." : "加载更多验证码日志" }}
-      </button>
+      </UButton>
       <p v-if="!logs.length" class="meta">当前没有匹配的验证码日志。</p>
     </template>
   </section>
@@ -484,35 +467,35 @@ onMounted(() => {
   justify-content: space-between;
   gap: 14px;
   align-items: flex-start;
-  border: 1px solid var(--hairline);
-  border-radius: 16px;
+  border: 1px solid var(--ui-border);
+  border-radius: var(--radius-xl);
   padding: 14px;
-  background: var(--surface-soft);
+  background: var(--ui-bg-muted);
 }
 
 .status-panel--ok {
-  border-color: color-mix(in srgb, var(--success) 34%, var(--hairline));
+  border-color: color-mix(in srgb, var(--ui-success) 34%, var(--ui-border));
 }
 
 .status-panel--misconfigured {
-  border-color: color-mix(in srgb, var(--danger) 40%, var(--hairline));
-  background: color-mix(in srgb, var(--danger) 8%, var(--surface-soft));
+  border-color: color-mix(in srgb, var(--ui-error) 40%, var(--ui-border));
+  background: color-mix(in srgb, var(--ui-error) 8%, var(--ui-bg-muted));
 }
 
 .status-panel--disabled {
-  border-color: color-mix(in srgb, #f59e0b 36%, var(--hairline));
+  border-color: color-mix(in srgb, #f59e0b 36%, var(--ui-border));
 }
 
 .status-panel h3,
 .insight-card h3,
 .recent-failures h3 {
   margin: 0;
-  color: var(--text-strong);
+  color: var(--ui-text-highlighted);
 }
 
 .eyebrow {
   margin: 0 0 4px;
-  color: var(--accent);
+  color: var(--ui-primary);
   font-size: 11px;
   font-weight: 800;
   letter-spacing: 0.12em;
@@ -522,9 +505,9 @@ onMounted(() => {
   white-space: nowrap;
   border-radius: 999px;
   padding: 7px 10px;
-  background: var(--surface);
-  color: var(--text-strong);
-  border: 1px solid var(--hairline);
+  background: var(--ui-bg);
+  color: var(--ui-text-highlighted);
+  border: 1px solid var(--ui-border);
   font-size: 13px;
   font-weight: 800;
 }
@@ -532,21 +515,21 @@ onMounted(() => {
 .issue-list {
   display: grid;
   gap: 6px;
-  border: 1px solid color-mix(in srgb, var(--danger) 30%, var(--hairline));
-  border-radius: 14px;
+  border: 1px solid color-mix(in srgb, var(--ui-error) 30%, var(--ui-border));
+  border-radius: var(--radius-xl);
   padding: 12px;
-  background: color-mix(in srgb, var(--danger) 9%, var(--surface-soft));
+  background: color-mix(in srgb, var(--ui-error) 9%, var(--ui-bg-muted));
 }
 
 .issue-title {
   margin: 0;
-  color: var(--danger);
+  color: var(--ui-error);
   font-weight: 800;
 }
 
 .issue-item {
   margin: 0;
-  color: color-mix(in srgb, var(--danger) 82%, var(--text-strong));
+  color: color-mix(in srgb, var(--ui-error) 82%, var(--ui-text-highlighted));
 }
 
 .config-grid,
@@ -562,21 +545,21 @@ onMounted(() => {
 .insight-card {
   display: grid;
   gap: 5px;
-  border: 1px solid var(--hairline);
-  border-radius: 14px;
-  background: var(--surface-soft);
+  border: 1px solid var(--ui-border);
+  border-radius: var(--radius-xl);
+  background: var(--ui-bg-muted);
   padding: 12px;
 }
 
 .config-card span,
 .summary-item span {
-  color: var(--text-soft);
+  color: var(--ui-text-muted);
   font-size: 13px;
 }
 
 .config-card strong,
 .summary-item strong {
-  color: var(--text-strong);
+  color: var(--ui-text-highlighted);
   font-size: 23px;
 }
 
@@ -591,7 +574,7 @@ onMounted(() => {
   justify-content: space-between;
   gap: 10px;
   align-items: center;
-  border-bottom: 1px solid var(--hairline);
+  border-bottom: 1px solid var(--ui-border);
   padding-bottom: 7px;
 }
 
@@ -603,9 +586,9 @@ onMounted(() => {
 .failure-row,
 .admin-row {
   padding: 12px;
-  border-radius: 14px;
-  background: var(--surface-soft);
-  border: 1px solid var(--hairline);
+  border-radius: var(--radius-xl);
+  background: var(--ui-bg-muted);
+  border: 1px solid var(--ui-border);
 }
 
 .row-main {
@@ -618,12 +601,12 @@ onMounted(() => {
 }
 
 .meta {
-  color: var(--text-quiet);
+  color: var(--ui-text-muted);
 }
 
 .payload {
   margin-top: 6px;
-  color: var(--text-soft);
+  color: var(--ui-text-muted);
   white-space: pre-wrap;
   word-break: break-word;
 }

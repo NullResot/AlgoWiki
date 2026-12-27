@@ -2,13 +2,13 @@
   <section class="review-layout">
     <header class="review-card review-shell-head">
       <div>
-        <p class="review-kicker">{{ currentSectionConfig.label }}</p>
-        <h1>审核台</h1>
+        <div class="workspace-label"><UIcon name="i-lucide-list-checks" />审核台</div>
+        <h1>{{ currentSectionConfig.label }}</h1>
         <p class="meta">{{ currentSectionConfig.description }}</p>
       </div>
-      <button class="btn" type="button" :disabled="loadingSection" @click="reloadCurrentSection">
+      <UButton variant="outline" color="neutral" class="btn" type="button" :disabled="loadingSection" @click="reloadCurrentSection">
         {{ loadingSection ? "刷新中..." : "刷新当前分区" }}
-      </button>
+      </UButton>
     </header>
 
     <nav class="review-tabs" aria-label="审核分区">
@@ -16,29 +16,25 @@
         v-for="item in reviewSections"
         :key="item.key"
         :to="buildReviewRoute(item.key)"
-        class="review-tab"
+        class="review-tab" :aria-current="item.key === currentSection ? 'page' : undefined" :title="item.description"
         :class="{ 'review-tab--active': item.key === currentSection }"
       >
         <div class="review-tab-head">
           <strong>{{ item.label }}</strong>
-          <span class="review-tab-count">{{
+          <UBadge size="sm" :color="counts[item.key] ? 'primary' : 'neutral'" variant="soft">{{
             formatCount(counts[item.key])
-          }}</span>
+          }}</UBadge>
         </div>
-        <span>{{ item.description }}</span>
+
       </RouterLink>
     </nav>
 
     <section class="review-card review-status-card">
-      <div>
-        <p class="review-kicker">审核记录</p>
-        <p class="meta">切换查看当前分区的待审核、已通过和已驳回记录。</p>
-      </div>
       <div class="review-status-tabs">
-        <button
+        <UButton variant="ghost" color="neutral"
           v-for="statusItem in reviewStatusOptions"
           :key="statusItem.key"
-          class="review-status-tab"
+          class="review-status-tab" :aria-pressed="currentReviewStatus === statusItem.key"
           :class="{
             'review-status-tab--active': currentReviewStatus === statusItem.key,
           }"
@@ -47,7 +43,7 @@
         >
           <span>{{ statusItem.label }}</span>
           <strong>{{ formatStatusCount(currentSection, statusItem.key) }}</strong>
-        </button>
+        </UButton>
       </div>
     </section>
 
@@ -56,27 +52,24 @@
       <p class="meta">{{ formatSectionStatusLine('revisions') }}</p>
       <div class="toolbar">
         <label v-if="isPendingMode" class="check-line"
-          ><input
-            type="checkbox"
-            :checked="allPendingRevisionsChecked"
-            @change="toggleSelectAllRevisions($event.target.checked)"
+          ><UCheckbox
+            :model-value="allPendingRevisionsChecked"
+            @update:model-value="toggleSelectAllRevisions($event)"
           />全选当前结果</label
         >
-        <input
+        <UInput variant="none"
           v-model="revisionFilters.search"
-          class="input"
+          class="field-shell" :ui="{ base: 'input' }"
           placeholder="搜索条目标题 / 说明"
-          @keyup.enter="loadPendingRevisions"
-        />
-        <button class="btn" type="button" @click="loadPendingRevisions">筛选</button>
-        <button class="btn" type="button" @click="resetRevisionFilters">重置</button>
-        <input
+          @keyup.enter="loadPendingRevisions" />
+        <UButton variant="outline" color="neutral" class="btn" type="button" @click="loadPendingRevisions">筛选</UButton>
+        <UButton variant="outline" color="neutral" class="btn" type="button" @click="resetRevisionFilters">重置</UButton>
+        <UInput variant="none"
           v-if="isPendingMode"
           v-model="bulkRevisionReviewNote"
-          class="input grow"
-          placeholder="批量审核备注（可选）"
-        />
-        <button
+          class="field-shell" :ui="{ base: 'input grow' }"
+          placeholder="批量审核备注（可选）" />
+        <UButton
           v-if="isPendingMode"
           class="btn btn-accent"
           type="button"
@@ -84,8 +77,8 @@
           @click="bulkReviewRevisions('approve')"
         >
           {{ bulkSubmittingRevisions ? "处理中..." : `批量通过 (${selectedPendingRevisionIds.length})` }}
-        </button>
-        <button
+        </UButton>
+        <UButton color="error"
           v-if="isPendingMode"
           class="btn btn-danger"
           type="button"
@@ -93,7 +86,7 @@
           @click="bulkReviewRevisions('reject')"
         >
           {{ bulkSubmittingRevisions ? "处理中..." : `批量驳回 (${selectedPendingRevisionIds.length})` }}
-        </button>
+        </UButton>
       </div>
       <div v-if="loadingSection && !pendingRevisions.length" class="review-loading-box">
         <SkeletonBlock :lines="4" :line-height="18" label="正在加载修订审核列表" />
@@ -113,11 +106,7 @@
       >
         <div class="review-main">
           <label v-if="isPendingMode" class="check-line"
-            ><input
-              type="checkbox"
-              :value="item.id"
-              v-model="selectedPendingRevisionIds"
-            />选择</label
+            ><UCheckbox :model-value="selectedPendingRevisionIds.includes(item.id)" @update:model-value="selectedPendingRevisionIds = $event ? [...selectedPendingRevisionIds, item.id] : selectedPendingRevisionIds.filter(id => id !== item.id)" />选择</label
           >
           <strong>{{
             item.article_title || item.proposed_title || "未命名条目"
@@ -131,13 +120,13 @@
           <div class="diff-preview" v-html="item._diffPreview"></div>
         </div>
         <div class="review-actions">
-          <button
+          <UButton
             class="btn btn-accent"
             type="button"
             @click="openRevisionDetail(item)"
           >
             进入审批页面
-          </button>
+          </UButton>
           <ReviewRecordPanel
             v-if="!isPendingMode"
             :reviewer-name="getItemReviewerName(item)"
@@ -191,22 +180,22 @@
               placeholder="可选填写审核批注"
             />
             <div class="review-action-buttons">
-              <button
+              <UButton
                 class="btn btn-accent"
                 type="button"
                 :disabled="reviewingPracticeId === item.id"
                 @click="reviewPractice(item, 'approve')"
               >
                 通过
-              </button>
-              <button
+              </UButton>
+              <UButton variant="outline" color="neutral"
                 class="btn"
                 type="button"
                 :disabled="reviewingPracticeId === item.id"
                 @click="reviewPractice(item, 'reject')"
               >
                 驳回
-              </button>
+              </UButton>
             </div>
           </template>
           <ReviewRecordPanel
@@ -248,22 +237,22 @@
               placeholder="可选填写审核批注"
             />
             <div class="review-action-buttons">
-              <button
+              <UButton
                 class="btn btn-accent"
                 type="button"
                 :disabled="reviewingNoticeId === item.id"
                 @click="reviewCompetitionNotice(item, 'approve')"
               >
                 通过
-              </button>
-              <button
+              </UButton>
+              <UButton variant="outline" color="neutral"
                 class="btn"
                 type="button"
                 :disabled="reviewingNoticeId === item.id"
                 @click="reviewCompetitionNotice(item, 'reject')"
               >
                 驳回
-              </button>
+              </UButton>
             </div>
           </template>
           <ReviewRecordPanel
@@ -307,22 +296,22 @@
               placeholder="可选填写审核批注"
             />
             <div class="review-action-buttons">
-              <button
+              <UButton
                 class="btn btn-accent"
                 type="button"
                 :disabled="reviewingScheduleId === item.id"
                 @click="reviewCompetitionSchedule(item, 'approve')"
               >
                 通过
-              </button>
-              <button
+              </UButton>
+              <UButton variant="outline" color="neutral"
                 class="btn"
                 type="button"
                 :disabled="reviewingScheduleId === item.id"
                 @click="reviewCompetitionSchedule(item, 'reject')"
               >
                 驳回
-              </button>
+              </UButton>
             </div>
           </template>
           <ReviewRecordPanel
@@ -344,33 +333,28 @@
       <h2>工单审核</h2>
       <p class="meta">{{ formatSectionStatusLine('tickets') }}</p>
       <div class="toolbar">
-        <select
+        <FieldSelect
           v-model="ticketFilters.kind"
           class="select"
           @change="loadPendingTickets"
-        >
-          <option value="">全部类型</option>
-          <option value="issue">内容勘误</option>
-          <option value="request">功能建议</option>
-        </select>
-        <input
+
+          :items="[{ label: '全部类型', value: '' }, { label: '内容勘误', value: 'issue' }, { label: '功能建议', value: 'request' }]" />
+        <UInput variant="none"
           v-model="ticketFilters.author"
-          class="input"
+          class="field-shell" :ui="{ base: 'input' }"
           placeholder="提交者用户名"
-          @keyup.enter="loadPendingTickets"
-        />
-        <input
+          @keyup.enter="loadPendingTickets" />
+        <UInput variant="none"
           v-model="ticketFilters.search"
-          class="input grow"
+          class="field-shell" :ui="{ base: 'input grow' }"
           placeholder="搜索标题或内容"
-          @keyup.enter="loadPendingTickets"
-        />
-        <button class="btn" type="button" @click="loadPendingTickets">
+          @keyup.enter="loadPendingTickets" />
+        <UButton variant="outline" color="neutral" class="btn" type="button" @click="loadPendingTickets">
           筛选
-        </button>
-        <button class="btn" type="button" @click="resetTicketFilters">
+        </UButton>
+        <UButton variant="outline" color="neutral" class="btn" type="button" @click="resetTicketFilters">
           重置
-        </button>
+        </UButton>
       </div>
       <article v-for="item in pendingTickets" :key="item.id" class="review-row">
         <div class="review-main">
@@ -389,29 +373,16 @@
           <p class="ticket-content">{{ item.content }}</p>
         </div>
         <div class="review-actions">
-          <select v-if="isPendingMode" v-model="item._assignTo" class="select">
-            <option value="">未分派</option>
-            <option
-              v-for="user in assigneeOptions"
-              :key="`ticket-assignee-${item.id}-${user.id}`"
-              :value="String(user.id)"
-            >
-              {{ user.username }} ({{ user.role }})
-            </option>
-          </select>
-          <select v-if="isPendingMode" v-model="item._nextStatus" class="select">
-            <option value="open">受理</option>
-            <option value="in_progress">处理中</option>
-            <option value="resolved">已解决</option>
-            <option value="rejected">驳回</option>
-          </select>
-          <textarea
+          <FieldSelect v-if="isPendingMode" v-model="item._assignTo" class="select"
+            :items="[{ label: '未分派', value: '' }, ...(assigneeOptions).map(user => ({ label: (user.username) + '(' + (user.role) + ')', value: String(user.id) }))]" />
+          <FieldSelect v-if="isPendingMode" v-model="item._nextStatus" class="select"
+            :items="[{ label: '受理', value: 'open' }, { label: '处理中', value: 'in_progress' }, { label: '已解决', value: 'resolved' }, { label: '驳回', value: 'rejected' }]" />
+          <UTextarea variant="none"
             v-if="isPendingMode"
             v-model="item._note"
-            class="textarea"
-            placeholder="处理备注（可选）"
-          ></textarea>
-          <button
+            class="field-shell" :ui="{ base: 'textarea' }"
+            placeholder="处理备注（可选）" />
+          <UButton
             v-if="isPendingMode"
             class="btn btn-accent"
             type="button"
@@ -419,7 +390,7 @@
             @click="updateTicketStatus(item)"
           >
             {{ updatingTicketId === item.id ? "处理中..." : "提交处理" }}
-          </button>
+          </UButton>
           <ReviewRecordPanel
             v-if="!isPendingMode"
             :reviewer-name="getItemReviewerName(item)"
@@ -440,39 +411,34 @@
       <p class="meta">{{ formatSectionStatusLine('comments') }}</p>
       <div class="toolbar">
         <label v-if="isPendingMode" class="check-line"
-          ><input
-            type="checkbox"
-            :checked="allPendingCommentsChecked"
-            @change="toggleSelectAllComments($event.target.checked)"
+          ><UCheckbox
+            :model-value="allPendingCommentsChecked"
+            @update:model-value="toggleSelectAllComments($event)"
           />全选当前结果</label
         >
-        <input
+        <UInput variant="none"
           v-model="commentFilters.search"
-          class="input"
+          class="field-shell" :ui="{ base: 'input' }"
           placeholder="搜索评论内容"
-          @keyup.enter="loadPendingComments"
-        />
-        <input
+          @keyup.enter="loadPendingComments" />
+        <UInput variant="none"
           v-model="commentFilters.author"
-          class="input"
+          class="field-shell" :ui="{ base: 'input' }"
           placeholder="评论用户名 / ID"
-          @keyup.enter="loadPendingComments"
-        />
-        <input
+          @keyup.enter="loadPendingComments" />
+        <UInput variant="none"
           v-model="commentFilters.article"
-          class="input"
+          class="field-shell" :ui="{ base: 'input' }"
           placeholder="条目 ID"
-          @keyup.enter="loadPendingComments"
-        />
-        <button class="btn" type="button" @click="loadPendingComments">筛选</button>
-        <button class="btn" type="button" @click="resetCommentFilters">重置</button>
-        <input
+          @keyup.enter="loadPendingComments" />
+        <UButton variant="outline" color="neutral" class="btn" type="button" @click="loadPendingComments">筛选</UButton>
+        <UButton variant="outline" color="neutral" class="btn" type="button" @click="resetCommentFilters">重置</UButton>
+        <UInput variant="none"
           v-if="isPendingMode"
           v-model="bulkCommentReviewNote"
-          class="input grow"
-          placeholder="批量审核备注（可选）"
-        />
-        <button
+          class="field-shell" :ui="{ base: 'input grow' }"
+          placeholder="批量审核备注（可选）" />
+        <UButton
           v-if="isPendingMode"
           class="btn btn-accent"
           type="button"
@@ -480,8 +446,8 @@
           @click="bulkReviewComments('approve')"
         >
           {{ bulkSubmittingComments ? "处理中..." : `批量通过 (${selectedPendingCommentIds.length})` }}
-        </button>
-        <button
+        </UButton>
+        <UButton color="error"
           v-if="isPendingMode"
           class="btn btn-danger"
           type="button"
@@ -489,7 +455,7 @@
           @click="bulkReviewComments('reject')"
         >
           {{ bulkSubmittingComments ? "处理中..." : `批量驳回 (${selectedPendingCommentIds.length})` }}
-        </button>
+        </UButton>
       </div>
       <article
         v-for="item in pendingComments"
@@ -498,11 +464,7 @@
       >
         <div class="review-main">
           <label v-if="isPendingMode" class="check-line"
-            ><input
-              type="checkbox"
-              :value="item.id"
-              v-model="selectedPendingCommentIds"
-            />选择</label
+            ><UCheckbox :model-value="selectedPendingCommentIds.includes(item.id)" @update:model-value="selectedPendingCommentIds = $event ? [...selectedPendingCommentIds, item.id] : selectedPendingCommentIds.filter(id => id !== item.id)" />选择</label
           >
           <strong
             >评论 #{{ item.id }} ·
@@ -522,22 +484,22 @@
               placeholder="可选填写审核批注"
             />
             <div class="review-action-buttons">
-              <button
+              <UButton
                 class="btn btn-accent"
                 type="button"
                 :disabled="reviewingCommentId === item.id"
                 @click="reviewComment(item, 'approve')"
               >
                 通过
-              </button>
-              <button
+              </UButton>
+              <UButton variant="outline" color="neutral"
                 class="btn"
                 type="button"
                 :disabled="reviewingCommentId === item.id"
                 @click="reviewComment(item, 'reject')"
               >
                 驳回
-              </button>
+              </UButton>
             </div>
           </template>
           <ReviewRecordPanel
@@ -559,20 +521,18 @@
       <h2>动态审核</h2>
       <p class="meta">{{ formatSectionStatusLine('moments') }}</p>
       <div class="toolbar">
-        <input
+        <UInput variant="none"
           v-model="momentFilters.search"
-          class="input grow"
+          class="field-shell" :ui="{ base: 'input grow' }"
           placeholder="搜索动态内容"
-          @keyup.enter="loadPendingMoments"
-        />
-        <input
+          @keyup.enter="loadPendingMoments" />
+        <UInput variant="none"
           v-model="momentFilters.author"
-          class="input"
+          class="field-shell" :ui="{ base: 'input' }"
           placeholder="作者用户名 / ID"
-          @keyup.enter="loadPendingMoments"
-        />
-        <button class="btn" type="button" @click="loadPendingMoments">筛选</button>
-        <button class="btn" type="button" @click="resetMomentFilters">重置</button>
+          @keyup.enter="loadPendingMoments" />
+        <UButton variant="outline" color="neutral" class="btn" type="button" @click="loadPendingMoments">筛选</UButton>
+        <UButton variant="outline" color="neutral" class="btn" type="button" @click="resetMomentFilters">重置</UButton>
       </div>
       <article v-for="item in pendingMoments" :key="item.id" class="review-row">
         <div class="review-main">
@@ -594,22 +554,22 @@
               placeholder="可选填写审核批注"
             />
             <div class="review-action-buttons">
-              <button
+              <UButton
                 class="btn btn-accent"
                 type="button"
                 :disabled="reviewingMomentId === item.id"
                 @click="reviewMoment(item, 'approve')"
               >
                 通过
-              </button>
-              <button
+              </UButton>
+              <UButton variant="outline" color="neutral"
                 class="btn"
                 type="button"
                 :disabled="reviewingMomentId === item.id"
                 @click="reviewMoment(item, 'reject')"
               >
                 驳回
-              </button>
+              </UButton>
             </div>
           </template>
           <ReviewRecordPanel
@@ -631,26 +591,23 @@
       <h2>动态评论审核</h2>
       <p class="meta">{{ formatSectionStatusLine('moment_comments') }}</p>
       <div class="toolbar">
-        <input
+        <UInput variant="none"
           v-model="momentCommentFilters.search"
-          class="input grow"
+          class="field-shell" :ui="{ base: 'input grow' }"
           placeholder="搜索评论 / 动态内容"
-          @keyup.enter="loadPendingMomentComments"
-        />
-        <input
+          @keyup.enter="loadPendingMomentComments" />
+        <UInput variant="none"
           v-model="momentCommentFilters.author"
-          class="input"
+          class="field-shell" :ui="{ base: 'input' }"
           placeholder="评论用户名 / ID"
-          @keyup.enter="loadPendingMomentComments"
-        />
-        <input
+          @keyup.enter="loadPendingMomentComments" />
+        <UInput variant="none"
           v-model="momentCommentFilters.moment"
-          class="input"
+          class="field-shell" :ui="{ base: 'input' }"
           placeholder="动态 ID"
-          @keyup.enter="loadPendingMomentComments"
-        />
-        <button class="btn" type="button" @click="loadPendingMomentComments">筛选</button>
-        <button class="btn" type="button" @click="resetMomentCommentFilters">重置</button>
+          @keyup.enter="loadPendingMomentComments" />
+        <UButton variant="outline" color="neutral" class="btn" type="button" @click="loadPendingMomentComments">筛选</UButton>
+        <UButton variant="outline" color="neutral" class="btn" type="button" @click="resetMomentCommentFilters">重置</UButton>
       </div>
       <article v-for="item in pendingMomentComments" :key="item.id" class="review-row">
         <div class="review-main">
@@ -671,22 +628,22 @@
               placeholder="可选填写审核批注"
             />
             <div class="review-action-buttons">
-              <button
+              <UButton
                 class="btn btn-accent"
                 type="button"
                 :disabled="reviewingMomentCommentId === item.id"
                 @click="reviewMomentComment(item, 'approve')"
               >
                 通过
-              </button>
-              <button
+              </UButton>
+              <UButton variant="outline" color="neutral"
                 class="btn"
                 type="button"
                 :disabled="reviewingMomentCommentId === item.id"
                 @click="reviewMomentComment(item, 'reject')"
               >
                 驳回
-              </button>
+              </UButton>
             </div>
           </template>
           <ReviewRecordPanel
@@ -712,20 +669,15 @@
         删除后的动态可在“动态社区管理”或“删除内容归档”中恢复到待审核状态。
       </p>
       <div class="toolbar">
-        <input
+        <UInput variant="none"
           v-model="momentReportFilters.search"
-          class="input grow"
+          class="field-shell" :ui="{ base: 'input grow' }"
           placeholder="搜索举报说明 / 用户 / 被举报内容"
-          @keyup.enter="loadPendingMomentReports"
-        />
-        <select v-model="momentReportFilters.reason" class="select" @change="loadPendingMomentReports">
-          <option value="">全部原因</option>
-          <option v-for="item in momentReportReasonOptions" :key="item.value" :value="item.value">
-            {{ item.label }}
-          </option>
-        </select>
-        <button class="btn" type="button" @click="loadPendingMomentReports">筛选</button>
-        <button class="btn" type="button" @click="resetMomentReportFilters">重置</button>
+          @keyup.enter="loadPendingMomentReports" />
+        <FieldSelect v-model="momentReportFilters.reason" class="select" @change="loadPendingMomentReports"
+          :items="[{ label: '全部原因', value: '' }, ...(momentReportReasonOptions).map(item => ({ label: (item.label), value: item.value }))]" />
+        <UButton variant="outline" color="neutral" class="btn" type="button" @click="loadPendingMomentReports">筛选</UButton>
+        <UButton variant="outline" color="neutral" class="btn" type="button" @click="resetMomentReportFilters">重置</UButton>
       </div>
       <article v-for="item in pendingMomentReports" :key="item.id" class="review-row">
         <div class="review-main">
@@ -743,22 +695,22 @@
               placeholder="处理说明（可选）"
             />
             <div class="review-action-buttons">
-              <button
+              <UButton color="error"
                 class="btn btn-danger"
                 type="button"
                 :disabled="reviewingMomentReportId === item.id"
                 @click="reviewMomentReport(item, 'resolve')"
               >
                 {{ reviewingMomentReportId === item.id ? "处理中..." : "删除并处理" }}
-              </button>
-              <button
+              </UButton>
+              <UButton variant="outline" color="neutral"
                 class="btn"
                 type="button"
                 :disabled="reviewingMomentReportId === item.id"
                 @click="reviewMomentReport(item, 'reject')"
               >
                 驳回举报
-              </button>
+              </UButton>
             </div>
           </template>
           <ReviewRecordPanel
@@ -780,32 +732,23 @@
       <h2>trick 技巧审核</h2>
       <p class="meta">{{ formatSectionStatusLine('tricks') }}</p>
       <div class="toolbar">
-        <input
+        <UInput variant="none"
           v-model="trickFilters.search"
-          class="input grow"
+          class="field-shell" :ui="{ base: 'input grow' }"
           placeholder="搜索标题或内容"
-          @keyup.enter="loadPendingTricks"
-        />
-        <select
+          @keyup.enter="loadPendingTricks" />
+        <FieldSelect
           v-model="trickFilters.term"
           class="select"
           @change="loadPendingTricks"
-        >
-          <option value="">全部词条</option>
-          <option
-            v-for="term in trickTerms"
-            :key="`review-trick-term-${term.id}`"
-            :value="String(term.id)"
-          >
-            {{ term.name }}
-          </option>
-        </select>
-        <button class="btn" type="button" @click="loadPendingTricks">
+
+          :items="[{ label: '全部词条', value: '' }, ...(trickTerms).map(term => ({ label: (term.name), value: String(term.id) }))]" />
+        <UButton variant="outline" color="neutral" class="btn" type="button" @click="loadPendingTricks">
           筛选
-        </button>
-        <button class="btn" type="button" @click="resetTrickFilters">
+        </UButton>
+        <UButton variant="outline" color="neutral" class="btn" type="button" @click="resetTrickFilters">
           重置
-        </button>
+        </UButton>
       </div>
       <article v-for="item in pendingTricks" :key="item.id" class="review-row">
         <div class="review-main">
@@ -831,7 +774,7 @@
               placeholder="可选填写审核批注"
             />
             <div class="review-action-buttons">
-              <button
+              <UButton
                 class="btn btn-accent"
                 type="button"
                 :disabled="reviewingTrickId === item.id"
@@ -844,8 +787,8 @@
                 {{
                   item.delete_vote_review_status === 'pending' ? "保留" : "通过"
                 }}
-              </button>
-              <button
+              </UButton>
+              <UButton variant="outline" color="neutral"
                 class="btn"
                 :class="item.delete_vote_review_status === 'pending' ? 'btn-danger' : 'btn'"
                 type="button"
@@ -859,7 +802,7 @@
                 {{
                   item.delete_vote_review_status === 'pending' ? "确认删除" : "驳回"
                 }}
-              </button>
+              </UButton>
             </div>
           </template>
           <ReviewRecordPanel
@@ -2294,9 +2237,9 @@ watch(
   gap: 16px;
 }
 .review-card {
-  border: 1px solid var(--hairline);
-  border-radius: 16px;
-  background: var(--surface);
+  border: 1px solid var(--ui-border);
+  border-radius: var(--radius-xl);
+  background: var(--ui-bg);
   padding: 14px;
   box-shadow: var(--shadow-sm);
 }
@@ -2312,7 +2255,7 @@ watch(
   font-weight: 700;
   letter-spacing: 0.12em;
   text-transform: uppercase;
-  color: var(--accent);
+  color: var(--ui-primary);
 }
 .review-shell-head h1,
 .review-card h2 {
@@ -2324,9 +2267,9 @@ watch(
   gap: 10px;
 }
 .review-tab {
-  border: 1px solid var(--hairline);
-  border-radius: 14px;
-  background: var(--surface);
+  border: 1px solid var(--ui-border);
+  border-radius: var(--radius-xl);
+  background: var(--ui-bg);
   padding: 12px 14px;
   display: grid;
   gap: 6px;
@@ -2334,11 +2277,11 @@ watch(
 }
 .review-tab:hover {
   transform: translate3d(0, -1px, 0);
-  border-color: color-mix(in srgb, var(--accent) 30%, transparent);
+  border-color: color-mix(in srgb, var(--ui-primary) 30%, transparent);
 }
 .review-tab--active {
-  border-color: color-mix(in srgb, var(--accent) 42%, transparent);
-  background: color-mix(in srgb, var(--accent) 10%, var(--surface-strong));
+  border-color: color-mix(in srgb, var(--ui-primary) 42%, transparent);
+  background: color-mix(in srgb, var(--ui-primary) 10%, var(--ui-bg));
 }
 .review-tab-head {
   display: flex;
@@ -2351,10 +2294,10 @@ watch(
   text-align: center;
   padding: 2px 10px;
   border-radius: 999px;
-  background: color-mix(in srgb, var(--accent) 14%, var(--surface-strong));
+  background: color-mix(in srgb, var(--ui-primary) 14%, var(--ui-bg));
   font-weight: 700;
   font-variant-numeric: tabular-nums;
-  color: var(--text-strong);
+  color: var(--ui-text-highlighted);
 }
 .review-status-card {
   display: grid;
@@ -2371,9 +2314,9 @@ watch(
   gap: 8px;
   padding: 8px 12px;
   border-radius: 999px;
-  border: 1px solid var(--hairline);
-  background: var(--surface-soft);
-  color: var(--text);
+  border: 1px solid var(--ui-border);
+  background: var(--ui-bg-muted);
+  color: var(--ui-text-highlighted);
   cursor: pointer;
   font-variant-numeric: tabular-nums;
   transition: border-color var(--dur-fast) var(--ease-out), background-color var(--dur-fast) var(--ease-out), transform var(--dur-fast) var(--ease-out);
@@ -2382,9 +2325,9 @@ watch(
   transform: scale(0.97);
 }
 .review-status-tab--active {
-  border-color: color-mix(in srgb, var(--accent) 45%, transparent);
-  background: color-mix(in srgb, var(--accent) 14%, var(--surface-strong));
-  color: var(--text-strong);
+  border-color: color-mix(in srgb, var(--ui-primary) 45%, transparent);
+  background: color-mix(in srgb, var(--ui-primary) 14%, var(--ui-bg));
+  color: var(--ui-text-highlighted);
 }
 .toolbar {
   display: flex;
@@ -2423,8 +2366,8 @@ watch(
   gap: 12px;
   padding: 11px 12px;
   margin-top: 10px;
-  border-radius: 10px;
-  background: var(--surface-soft);
+  border-radius: var(--radius-lg);
+  background: var(--ui-bg-muted);
 }
 .review-main {
   min-width: 0;
@@ -2437,9 +2380,9 @@ watch(
 .proposal-preview {
   margin: 8px 0;
   padding: 10px 12px;
-  border-radius: 10px;
-  border: 1px solid var(--hairline);
-  background: var(--surface-strong);
+  border-radius: var(--radius-lg);
+  border: 1px solid var(--ui-border);
+  background: var(--ui-bg);
   white-space: pre-wrap;
   font-family: var(--font-mono);
   font-size: 13px;
@@ -2448,9 +2391,9 @@ watch(
   margin-top: 8px;
   max-height: 240px;
   overflow: auto;
-  border-radius: 8px;
-  border: 1px solid var(--hairline);
-  background: var(--surface-strong);
+  border-radius: var(--radius-md);
+  border: 1px solid var(--ui-border);
+  background: var(--ui-bg);
 }
 .diff-preview :deep(.diff-line) {
   display: grid;
@@ -2464,41 +2407,41 @@ watch(
   line-height: 1.5;
 }
 .diff-preview :deep(.diff-line--insert) {
-  background: color-mix(in srgb, var(--success) 15%, transparent);
-  color: var(--success);
+  background: color-mix(in srgb, var(--ui-success) 15%, transparent);
+  color: var(--ui-success);
 }
 .diff-preview :deep(.diff-line--delete) {
-  background: color-mix(in srgb, var(--danger) 15%, transparent);
-  color: var(--danger);
+  background: color-mix(in srgb, var(--ui-error) 15%, transparent);
+  color: var(--ui-error);
 }
 .diff-preview :deep(.diff-line--equal) {
-  color: var(--text);
+  color: var(--ui-text-highlighted);
 }
 .diff-preview :deep(.diff-line--ellipsis) {
-  color: var(--muted);
+  color: var(--ui-text-muted);
 }
 .diff-preview :deep(.diff-sign) {
   text-align: center;
   opacity: 0.8;
 }
 .diff-preview :deep(.diff-inline-delete) {
-  background: color-mix(in srgb, var(--danger) 24%, transparent);
-  color: var(--danger);
+  background: color-mix(in srgb, var(--ui-error) 24%, transparent);
+  color: var(--ui-error);
   text-decoration: line-through;
   padding: 0 2px;
-  border-radius: 4px;
+  border-radius: var(--radius-sm);
 }
 .diff-preview :deep(.diff-inline-insert) {
-  background: color-mix(in srgb, var(--success) 24%, transparent);
-  color: var(--success);
+  background: color-mix(in srgb, var(--ui-success) 24%, transparent);
+  color: var(--ui-success);
   padding: 0 2px;
-  border-radius: 4px;
+  border-radius: var(--radius-sm);
 }
 .trick-markdown {
   margin-top: 8px;
 }
 .meta {
-  color: var(--text-quiet);
+  color: var(--ui-text-muted);
 }
 @media (max-width: 1100px) {
   .review-shell-head {
@@ -2526,5 +2469,27 @@ watch(
   .review-status-tab:active {
     transform: none;
   }
+}
+
+.review-layout .review-shell-head {padding:10px 0 22px;border:0;border-bottom:1px solid var(--ui-border);border-radius:0;box-shadow:none;}
+.review-shell-head h1 {font-size:30px;}
+.review-layout .review-tabs {display:flex;flex-wrap:wrap;gap:6px;}
+.review-tabs .review-tab {padding:8px 12px;border:0;box-shadow:none;background:transparent;font-size:14px;color:var(--ui-text-muted);}
+.review-tabs .review-tab--active {background:var(--ui-bg-accented);color:var(--ui-primary);}
+
+.review-layout {max-width:1440px;margin:auto;min-width:0;grid-template-columns:minmax(0,1fr);}
+.review-layout .review-status-card {border:0;padding:0;box-shadow:none;}
+.review-tabs .review-tab {width:auto;min-width:0;display:flex;align-items:center;}
+.review-tab .review-tab-head {gap:8px;}
+.review-layout .review-tabs .review-tab--active {background:var(--workspace-active);color:var(--ui-color-primary-700);}
+.review-layout .review-card.full {box-shadow:none;border-radius:var(--radius-xl);}
+.review-layout .review-card.full h2 {font-size:19px;}
+.review-layout .review-status-tabs {display:flex;gap:4px;flex-wrap:wrap;}
+.review-status-tabs .review-status-tab {border-radius:var(--radius-md);padding:7px 10px;}
+.review-layout .toolbar .field-shell {flex:1 1 200px;}
+@media(max-width:760px){
+ .review-layout .review-tabs {flex-wrap:nowrap;overflow-x:auto;padding-bottom:6px;}
+ .review-tabs .review-tab {flex:none;white-space:nowrap;}
+ .review-layout .review-shell-head {flex-wrap:wrap;}
 }
 </style>

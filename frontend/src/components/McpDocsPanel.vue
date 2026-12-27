@@ -17,7 +17,7 @@
       <div class="mcp-endpoint-bar">
         <code id="mcp-endpoint-url" class="mcp-endpoint-url">{{ endpointUrl }}</code>
         <span class="mcp-copy-wrap">
-          <button
+          <UButton
             type="button"
             class="btn btn-accent mcp-copy-btn"
             :data-copied="copyStates.endpoint === 'copied' ? '' : null"
@@ -63,7 +63,7 @@
               />
             </svg>
             <span>{{ copyButtonLabel("endpoint", "复制地址") }}</span>
-          </button>
+          </UButton>
           <span
             class="mcp-copy-status"
             :class="{ 'is-visible': Boolean(copyAnnouncements.endpoint) }"
@@ -83,7 +83,7 @@
           role="tablist"
           aria-label="MCP 客户端配置示例"
         >
-          <button
+          <UButton variant="ghost" color="neutral"
             v-for="(snippet, index) in snippets"
             :key="snippet.id"
             :id="`mcp-tab-${snippet.id}`"
@@ -97,7 +97,7 @@
             @keydown="handleTabKeydown($event, index)"
           >
             {{ snippet.label }}
-          </button>
+          </UButton>
         </div>
       </div>
 
@@ -114,7 +114,7 @@
             <div class="mcp-snippet-head">
               <p class="mcp-snippet-hint">{{ snippet.hint }}</p>
               <span class="mcp-copy-wrap">
-                <button
+                <UButton variant="outline" color="neutral"
                   type="button"
                   class="btn mcp-copy-btn mcp-copy-btn--subtle"
                   :data-copied="copyStates[snippet.id] === 'copied' ? '' : null"
@@ -160,7 +160,7 @@
                     />
                   </svg>
                   <span>{{ copyButtonLabel(snippet.id, snippet.copyLabel) }}</span>
-                </button>
+                </UButton>
                 <span
                   class="mcp-copy-status"
                   :class="{ 'is-visible': Boolean(copyAnnouncements[snippet.id]) }"
@@ -183,7 +183,7 @@
         <span class="meta">点击任意工具名即可复制到剪贴板，完整参数与说明见下方文档。</span>
       </div>
       <div class="mcp-tool-chips">
-        <button
+        <UButton variant="ghost" color="neutral"
           v-for="tool in toolCatalog"
           :key="tool.name"
           type="button"
@@ -196,7 +196,7 @@
           <span class="mcp-tool-chip-summary">
             {{ copyStates[`tool:${tool.name}`] === "copied" ? "已复制" : tool.summary }}
           </span>
-        </button>
+        </UButton>
       </div>
       <span class="sr-only" role="status">{{ toolStripAnnouncement }}</span>
     </div>
@@ -335,7 +335,7 @@ function copyButtonLabel(key, defaultLabel) {
 
 function scrollTabIntoView(index) {
   const buttons = tabButtonRefs.value;
-  const target = Array.isArray(buttons) ? buttons[index] : null;
+  const target = Array.isArray(buttons) ? buttons[index]?.$el : null;
   if (target && typeof target.scrollIntoView === "function") {
     target.scrollIntoView({ block: "nearest", inline: "nearest" });
   }
@@ -346,7 +346,7 @@ function selectTab(tabId, index, { focus = false } = {}) {
   scrollTabIntoView(index);
   if (focus) {
     const buttons = tabButtonRefs.value;
-    const target = Array.isArray(buttons) ? buttons[index] : null;
+    const target = Array.isArray(buttons) ? buttons[index]?.$el : null;
     target?.focus();
   }
 }
@@ -380,15 +380,17 @@ onBeforeUnmount(() => {
 <style scoped>
 .mcp-panel {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 14px;
 }
 
 .mcp-card {
-  border: 1px solid var(--hairline);
-  border-radius: 14px;
-  background: color-mix(in srgb, var(--surface-strong) 94%, var(--accent-soft) 6%);
+  border: 1px solid var(--ui-border);
+  border-radius: var(--radius-xl);
+  background: color-mix(in srgb, var(--ui-bg) 94%, var(--ui-bg-accented) 6%);
   padding: 16px;
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 12px;
 }
 
@@ -402,6 +404,7 @@ onBeforeUnmount(() => {
 
 .mcp-card-heading {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 3px;
 }
 
@@ -411,14 +414,14 @@ onBeforeUnmount(() => {
   font-weight: 600;
   letter-spacing: 0.06em;
   text-transform: uppercase;
-  color: var(--accent);
+  color: var(--ui-primary);
 }
 
 .mcp-title {
   margin: 0;
   font-size: 16px;
   font-weight: 700;
-  color: var(--text-strong);
+  color: var(--ui-text-highlighted);
 }
 
 .mcp-badges {
@@ -432,9 +435,9 @@ onBeforeUnmount(() => {
   align-items: center;
   padding: 3px 10px;
   border-radius: 999px;
-  border: 1px solid color-mix(in srgb, var(--accent) 22%, var(--hairline));
-  background: var(--pill-bg);
-  color: var(--pill-text);
+  border: 1px solid color-mix(in srgb, var(--ui-primary) 22%, var(--ui-border));
+  background: var(--ui-bg-accented);
+  color: var(--ui-primary);
   font-size: 12px;
   font-weight: 600;
   line-height: 1.4;
@@ -445,7 +448,7 @@ onBeforeUnmount(() => {
   align-items: center;
   gap: 10px;
   padding: 10px 12px;
-  border-radius: 12px;
+  border-radius: var(--radius-lg);
   border: 1px solid var(--content-code-border);
   background: var(--content-code-bg);
   color: var(--content-code-text);
@@ -491,14 +494,14 @@ onBeforeUnmount(() => {
 }
 
 .mcp-copy-btn[data-copied] {
-  border-color: color-mix(in srgb, var(--success) 55%, transparent);
-  background: var(--success);
+  border-color: color-mix(in srgb, var(--ui-success) 55%, transparent);
+  background: var(--ui-success);
   color: #ffffff;
 }
 
 .mcp-copy-btn[data-failed] {
-  border-color: color-mix(in srgb, var(--danger) 55%, transparent);
-  background: var(--danger);
+  border-color: color-mix(in srgb, var(--ui-error) 55%, transparent);
+  background: var(--ui-error);
   color: #ffffff;
 }
 
@@ -513,7 +516,7 @@ onBeforeUnmount(() => {
   inset-block-end: calc(100% + 6px);
   inset-inline-end: 0;
   padding: 2px 8px;
-  border-radius: 6px;
+  border-radius: var(--radius-sm);
   background: var(--content-code-bg);
   border: 1px solid var(--content-code-border);
   color: var(--content-code-text);
@@ -530,7 +533,7 @@ onBeforeUnmount(() => {
 }
 
 .mcp-tabs-header {
-  border-block-end: 1px solid var(--hairline);
+  border-block-end: 1px solid var(--ui-border);
 }
 
 .mcp-tablist {
@@ -554,7 +557,7 @@ onBeforeUnmount(() => {
   padding: 8px 14px;
   border: 0;
   background: transparent;
-  color: var(--text-soft);
+  color: var(--ui-text-muted);
   font-size: 13.5px;
   font-weight: 600;
   cursor: pointer;
@@ -563,23 +566,24 @@ onBeforeUnmount(() => {
 }
 
 .mcp-tab:hover {
-  color: var(--text-strong);
+  color: var(--ui-text-highlighted);
 }
 
 .mcp-tab[aria-selected="true"] {
-  color: var(--accent);
+  color: var(--ui-primary);
 }
 
 .mcp-tab[aria-selected="true"]::after {
   content: "";
   position: absolute;
   inset: auto 8px 0;
-  border-block-end: 3px solid var(--accent);
+  border-block-end: 3px solid var(--ui-primary);
   border-radius: 3px 3px 0 0;
 }
 
 .mcp-tabpanels {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
 }
 
 .mcp-tabpanels > [role="tabpanel"] {
@@ -588,6 +592,7 @@ onBeforeUnmount(() => {
 
 .mcp-snippet-box {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 10px;
 }
 
@@ -602,13 +607,13 @@ onBeforeUnmount(() => {
 .mcp-snippet-hint {
   margin: 0;
   font-size: 13px;
-  color: var(--text-soft);
+  color: var(--ui-text-muted);
 }
 
 .mcp-code-block {
   margin: 0;
   padding: 14px 16px;
-  border-radius: 12px;
+  border-radius: var(--radius-lg);
   border: 1px solid var(--content-code-border);
   background: var(--content-code-bg);
   color: var(--content-code-text);
@@ -635,7 +640,7 @@ onBeforeUnmount(() => {
 
 .mcp-tools-strip-head strong {
   font-size: 14px;
-  color: var(--text-strong);
+  color: var(--ui-text-highlighted);
 }
 
 .mcp-tool-chips {
@@ -650,10 +655,10 @@ onBeforeUnmount(() => {
   gap: 7px;
   min-block-size: 32px;
   padding: 5px 10px;
-  border-radius: 10px;
-  border: 1px solid var(--hairline-strong);
-  background: var(--surface);
-  color: var(--text);
+  border-radius: var(--radius-lg);
+  border: 1px solid var(--ui-border-accented);
+  background: var(--ui-bg);
+  color: var(--ui-text-highlighted);
   cursor: pointer;
   transition:
     border-color 0.16s ease,
@@ -662,32 +667,32 @@ onBeforeUnmount(() => {
 }
 
 .mcp-tool-chip:hover {
-  border-color: color-mix(in srgb, var(--accent) 40%, transparent);
-  background: color-mix(in srgb, var(--accent-soft) 50%, var(--surface));
+  border-color: color-mix(in srgb, var(--ui-primary) 40%, transparent);
+  background: color-mix(in srgb, var(--ui-bg-accented) 50%, var(--ui-bg));
   transform: translateY(-1px);
 }
 
 .mcp-tool-chip[data-copied] {
-  border-color: color-mix(in srgb, var(--success) 60%, transparent);
-  background: color-mix(in srgb, var(--success) 16%, var(--surface));
+  border-color: color-mix(in srgb, var(--ui-success) 60%, transparent);
+  background: color-mix(in srgb, var(--ui-success) 16%, var(--ui-bg));
 }
 
 .mcp-tool-chip-name {
   font-family: var(--font-mono);
   font-size: 12px;
   font-weight: 600;
-  color: var(--accent);
+  color: var(--ui-primary);
   background: transparent;
   padding: 0;
 }
 
 .mcp-tool-chip[data-copied] .mcp-tool-chip-name {
-  color: var(--success);
+  color: var(--ui-success);
 }
 
 .mcp-tool-chip-summary {
   font-size: 12px;
-  color: var(--text-soft);
+  color: var(--ui-text-muted);
 }
 
 .sr-only {

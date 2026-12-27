@@ -1,6 +1,7 @@
 <template>
-  <div class="app-shell" :class="`app-shell--${theme.currentTheme}`">
-    <TopNav />
+  <UApp>
+  <div class="app-shell">
+    <TopNav v-if="!isAuthLayout" />
     <AnnouncementBanner />
     <ToastStack />
     <ConfirmDialog />
@@ -11,16 +12,16 @@
       :class="{
         'page-shell--flush': isHomeLayout,
         'page-shell--pulse': isPulseLayout,
+        'page-shell--auth': isAuthLayout,
       }"
     >
       <RouterView v-slot="{ Component, route: viewRoute }">
-        <Transition name="aw-route" mode="out-in">
+        <Transition name="aw-route" @leave="removePreviousView">
           <component :is="Component" :key="resolveRouteViewKey(viewRoute)" />
         </Transition>
       </RouterView>
     </main>
-    <BackToTop v-if="!isPulseLayout" />
-    <footer v-if="!isPulseLayout" class="site-footer">
+    <footer v-if="!isPulseLayout && !isAuthLayout" class="site-footer">
       <a
         class="site-footer__record"
         href="https://beian.miit.gov.cn/"
@@ -36,34 +37,37 @@
       @close="dismissAnnouncement"
     />
   </div>
+  </UApp>
 </template>
 
 <script setup>
-import { computed, onBeforeUnmount, onMounted, watch } from "vue";
+import { computed, onBeforeUnmount, onMounted } from "vue";
 import { RouterView, useRoute, useRouter } from "vue-router";
 import AnnouncementBanner from "./components/AnnouncementBanner.vue";
 import AnnouncementModal from "./components/AnnouncementModal.vue";
-import BackToTop from "./components/BackToTop.vue";
 import CaptchaDialog from "./components/captcha/CaptchaDialog.vue";
 import ChatAssistantLauncher from "./components/ChatAssistantLauncher.vue";
 import ConfirmDialog from "./components/ConfirmDialog.vue";
 import TopNav from "./components/TopNav.vue";
 import ToastStack from "./components/ToastStack.vue";
 import { useAnnouncementPopup } from "./composables/useAnnouncementPopup";
-import { useScrollGradientTheme } from "./composables/useScrollGradientTheme";
 import { useAuthStore } from "./stores/auth";
-import { useThemeStore } from "./stores/theme";
 import { useUiStore } from "./stores/ui";
 import { resolveSafeRedirect } from "./utils/format";
 
 const route = useRoute();
 const router = useRouter();
 const auth = useAuthStore();
-const theme = useThemeStore();
 const ui = useUiStore();
 const isHomeLayout = computed(() => route.name === "home");
 const isPulseLayout = computed(() => route.name === "pulse");
+const isAuthLayout = computed(() => route.path === "/auth");
 const { showAnnouncement, activeAnnouncement, dismissAnnouncement } = useAnnouncementPopup(auth);
+
+// Remove the old view in the same render pass so both layouts never occupy the page.
+function removePreviousView(_element, done) {
+  done();
+}
 
 function resolveRouteViewKey(viewRoute) {
   const name = String(viewRoute?.name || viewRoute?.path || "view");
@@ -75,18 +79,6 @@ function resolveRouteViewKey(viewRoute) {
   if (name === "pulse-discussion-detail") return `pulse-discussion-${String(viewRoute?.params?.date || "")}`;
   return name;
 }
-
-theme.init();
-const stopPulseThemeWatch = watch(
-  isPulseLayout,
-  (isPulse) => {
-    document.documentElement.classList.toggle("pulse-route-active", isPulse);
-    if (isPulse) theme.beginTemporaryTheme("midnight");
-    else theme.endTemporaryTheme();
-  },
-  { immediate: true, flush: "sync" }
-);
-useScrollGradientTheme();
 
 function handleInvalidToken() {
   const wasAuthenticated = auth.isAuthenticated;
@@ -104,9 +96,6 @@ onMounted(() => {
 });
 
 onBeforeUnmount(() => {
-  stopPulseThemeWatch();
-  document.documentElement.classList.remove("pulse-route-active");
-  theme.endTemporaryTheme();
   window.removeEventListener("algowiki:auth-invalid", handleInvalidToken);
 });
 </script>
@@ -143,7 +132,7 @@ onBeforeUnmount(() => {
 }
 
 .site-footer__record {
-  color: var(--text-quiet);
+  color: var(--ui-text-muted);
   font-size: 12px;
   line-height: 1.5;
   text-decoration: none;
@@ -151,7 +140,7 @@ onBeforeUnmount(() => {
 }
 
 .site-footer__record:hover {
-  color: var(--text-soft);
+  color: var(--ui-text-muted);
   text-decoration: underline;
 }
 
@@ -160,4 +149,5 @@ onBeforeUnmount(() => {
     padding: 0 12px 14px;
   }
 }
+.page-shell--auth { width: 100%; max-width: none; min-height: 100vh; margin: 0; padding: 0; }
 </style>

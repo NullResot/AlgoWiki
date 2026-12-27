@@ -1,3 +1,5 @@
+import ui from "@nuxt/ui/vite";
+import { fileURLToPath, URL } from "node:url";
 import { defineConfig } from "vite";
 import vue from "@vitejs/plugin-vue";
 import legacy from "@vitejs/plugin-legacy";
@@ -5,9 +7,11 @@ import legacy from "@vitejs/plugin-legacy";
 const devProxyTarget = process.env.VITE_DEV_PROXY_TARGET || "http://127.0.0.1:8001";
 
 export default defineConfig({
+  resolve: { alias: { "@": fileURLToPath(new URL("./src", import.meta.url)) } },
   esbuild: { jsx: "automatic" },
   plugins: [
     vue(),
+    ui({ autoImport: { dts: false }, components: { dts: false }, colorMode: false, ui: { colors: { primary: "green", neutral: "slate" } } }),
     legacy({
       targets: [
         "Android >= 5",

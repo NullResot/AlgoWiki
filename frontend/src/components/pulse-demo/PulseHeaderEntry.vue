@@ -3,19 +3,18 @@
     class="pulse-header-entry"
     :class="{ 'pulse-header-entry--complete': pulse.isComplete }"
     :to="{ name: 'pulse' }"
-    :aria-label="pulse.isComplete ? '今日脉冲已完成，打开算法星图' : `打开今日脉冲，已完成 ${pulse.progressCount}/3`"
+    :title="pulse.isComplete ? '今日任务已完成' : '今日脉冲 · 回答问题、完成挑战、参与投票'"
+    :aria-label="'今日脉冲，已完成 ' + pulse.progressCount + ' 项，共 3 项'"
   >
-    <PulseStar
-      :progress="pulse.progressCount"
-      :question-complete="pulse.state.communityCompleted"
-      :challenge-complete="pulse.state.challengeCompleted"
-      :poll-complete="pulse.state.pollCompleted"
-      compact
-    />
-    <span class="pulse-header-copy">
-      <strong>{{ pulse.isComplete ? "今日完成" : "今日脉冲" }}</strong>
-      <small v-if="!pulse.isComplete">{{ pulse.progressCount }}/3</small>
+    <span class="meter" aria-hidden="true">
+      <svg viewBox="0 0 28 28">
+        <circle cx="14" cy="14" r="12" />
+        <circle cx="14" cy="14" r="12" pathLength="3" :stroke-dasharray="pulse.progressCount + ' 3'" />
+      </svg>
+      <component :is="pulse.isComplete ? Check : Activity" :size="14" :stroke-width="2.4" />
     </span>
+    <strong>{{ pulse.isComplete ? "今日完成" : "今日脉冲" }}</strong>
+    <small v-if="!pulse.isComplete">{{ pulse.progressCount }}/3</small>
   </RouterLink>
 </template>
 
@@ -25,7 +24,7 @@ import { RouterLink } from "vue-router";
 
 import { useAuthStore } from "../../stores/auth";
 import { usePulseStore } from "../../stores/pulse";
-import PulseStar from "./PulseStar.vue";
+import { Activity, Check } from "@lucide/vue";
 
 const auth = useAuthStore();
 const pulse = usePulseStore();
@@ -41,59 +40,38 @@ watch(
 
 <style scoped>
 .pulse-header-entry {
-  height: 38px;
-  flex: 0 0 auto;
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  padding: 3px 10px 3px 6px;
-  border: 1px solid color-mix(in srgb, #d9a344 38%, var(--hairline));
-  border-radius: 999px;
-  color: var(--text-strong);
-  background: color-mix(in srgb, #f4c76a 8%, var(--surface-strong));
-  text-decoration: none;
-  transition:
-    transform var(--dur-fast) var(--ease-out),
-    border-color var(--dur-fast) var(--ease-out),
-    background-color var(--dur-fast) var(--ease-out);
+  display:inline-flex;
+  align-items:center;
+  flex:none;
+  gap:7px;
+  height:36px;
+  width:132px;
+  justify-content:center;
+  padding:0 11px 0 6px;
+  border-radius:var(--radius-lg);
+  color:var(--ui-primary-text);
+  background:var(--ui-color-primary-50);
+  border:1px solid var(--ui-color-primary-100);
+  white-space:nowrap;
+  transition:background .16s,border-color .16s;
 }
-
-.pulse-header-entry:hover {
-  transform: translate3d(0, -1px, 0);
-  border-color: color-mix(in srgb, #d9a344 72%, var(--hairline));
-  background: color-mix(in srgb, #f4c76a 13%, var(--surface-strong));
+.pulse-header-entry:is(:hover,.router-link-active) {
+  background:var(--ui-color-primary-100);
+  border-color:var(--ui-color-primary-300);
 }
-
-.pulse-header-entry:active {
-  transform: scale(0.97);
+.meter {display:grid;place-items:center;}
+.meter svg {grid-area:1/1;}
+.meter svg:first-child {width:25px;height:25px;fill:none;stroke-width:2;transform:rotate(-90deg);}
+circle {stroke:var(--ui-color-primary-200);}
+circle + circle {stroke:currentColor;}
+strong {font-size:13px;font-weight:600;}
+small {font:600 12px var(--font-mono);}
+@media(max-width:620px) {
+  .pulse-header-entry {width:68px;padding:0 8px;gap:4px;}
+  strong {display:none;}
 }
-
-.pulse-header-copy { display: flex; align-items: baseline; gap: 5px; white-space: nowrap; }
-.pulse-header-copy strong { font-size: 12px; font-weight: 750; }
-.pulse-header-copy small { color: var(--text-soft); font-size: 11px; font-variant-numeric: tabular-nums; }
-
-.pulse-header-entry--complete {
-  border-color: color-mix(in srgb, #42b883 55%, var(--hairline));
-  background: color-mix(in srgb, #42b883 10%, var(--surface-strong));
-}
-
-@media (max-width: 620px) {
-  .pulse-header-entry { width: 36px; height: 36px; padding: 3px; justify-content: center; }
-  .pulse-header-copy { display: none; }
-}
-
-@media (max-width: 480px) {
-  .pulse-header-entry { width: 34px; height: 34px; flex: 0 0 auto; }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .pulse-header-entry {
-    transition: border-color var(--dur-fast) linear, background-color var(--dur-fast) linear;
-  }
-
-  .pulse-header-entry:hover,
-  .pulse-header-entry:active {
-    transform: none;
-  }
+@media(max-width:365px) {
+  .pulse-header-entry {width:36px;padding:0 4px;}
+  small {display:none;}
 }
 </style>

@@ -4,12 +4,12 @@
       <strong>{{ title }}</strong>
       <span class="meta">{{ hint }}</span>
     </div>
-    <textarea
-      :value="modelValue"
-      class="textarea pending-review-note-input"
+    <UTextarea variant="none"
+      :model-value="modelValue"
+      class="field-shell" :ui="{ base: 'textarea pending-review-note-input' }"
       :placeholder="placeholder"
-      @input="emit('update:modelValue', $event.target.value)"
-    ></textarea>
+      @update:model-value="emit('update:modelValue', $event)"
+    />
   </div>
 </template>
 
@@ -54,7 +54,7 @@ const emit = defineEmits(["update:modelValue"]);
 
 .pending-review-note-head strong {
   font-size: 13px;
-  color: var(--text-strong);
+  color: var(--ui-text-highlighted);
 }
 
 .pending-review-note-head .meta {

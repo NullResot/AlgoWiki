@@ -10,9 +10,9 @@ const DEMO_AUTHOR = {
 
 export const DEMO_WIKI_CATEGORY = {
   id: "demo-theme-preview",
-  name: "主题验收示例",
+  name: "图论基础",
   slug: "theme-preview",
-  description: "开发环境下用于验收 Markdown、表格、代码块与多主题表现的演示分类。",
+  description: "开发环境下用于验收 Markdown、表格、代码块与目录表现的演示分类。",
   parent: null,
   parent_name: "",
   order: 10,
@@ -23,69 +23,48 @@ export const DEMO_WIKI_CATEGORY = {
 };
 
 const DEMO_ARTICLE_MARKDOWN = `
-# AlgoWiki 主题验收示例
+## 最短路径问题
 
-这是一篇仅在本地开发环境中兜底展示的示例正文，用来帮助你直接验收 **排版、代码块、表格、引用、按钮区和侧栏目录** 是否符合预期。
+给定一张带权图，求从起点到其他顶点的最小距离。首页的交互示例使用 Dijkstra 算法。
 
-> 如果你现在数据库里没有正式文章，也可以先拿这篇内容看主题切换是否完整。
+### 算法选择
 
-## 阅读目标
+| 算法 | 适用条件 | 时间复杂度 |
+| --- | --- | --- |
+| BFS | 每条边权重为 1 | O(V + E) |
+| Dijkstra（索引堆） | 边权非负 | O((V + E) log V) |
+| Bellman-Ford | 可含负权边 | O(VE) |
 
-- 验收三套主题在长文场景下的可读性
-- 检查代码块、表格、引用、列表、行内代码是否一起切换风格
-- 观察移动端宽度下正文、目录、评论侧栏是否仍然顺畅
+### 松弛操作
 
-## 示例表格
-
-| 维度 | Modern Glass | Clean Academic | Neo-Geek |
-| --- | --- | --- | --- |
-| 视觉关键词 | 玻璃、渐变、轻盈 | 纸面、学术、秩序 | 边框、强对比、终端感 |
-| 推荐场景 | 首页、公告、探索页 | 长文阅读、知识库 | 练习区、工具页 |
-| 正文关注点 | 色彩层次与高亮 | 行高、段距、页感 | 代码感与信息块边界 |
-
-## 示例代码
-
-下面这段代码专门用来观察不同主题下的语法高亮、语言标签和阴影是否合理：
+如果经过顶点 u 能得到更短的路线，就更新到 v 的距离。
 
 \`\`\`cpp
-#include <bits/stdc++.h>
-using namespace std;
-
-int longest_increasing_subsequence(const vector<int>& nums) {
-    vector<int> tails;
-    for (int value : nums) {
-        auto it = lower_bound(tails.begin(), tails.end(), value);
-        if (it == tails.end()) {
-            tails.push_back(value);
-        } else {
-            *it = value;
-        }
-    }
-    return static_cast<int>(tails.size());
+if (dist[u] != INF && dist[u] + w < dist[v]) {
+    dist[v] = dist[u] + w;
+    prev[v] = u;
 }
 \`\`\`
 
-行内代码例如 \`vector<int>\`、\`lower_bound\`、\`O(n log n)\` 也应该跟随主题一起变化。
+## 手算示例
 
-## 示例段落
+从 A 出发，先记录相邻顶点的距离，再依次处理距离最小的未确定顶点。
 
-算法竞赛资料站最容易出问题的地方，不在于“有没有内容”，而在于“内容多起来之后还能不能看”。真正的主题设计，必须同时照顾到标题层级、段落密度、代码阅读、表格横向滚动，以及移动端的交互节奏。
+### 初始状态
 
-### 一条操作建议
+起点 A 的距离是 0，其他顶点的距离是无穷大。处理 A 后，B 的距离为 2，C 的距离为 5。
 
-如果你想快速验收：
+### 更新距离
 
-1. 打开这篇演示文章。
-2. 在顶部切三次主题。
-3. 依次看表格、代码块、引用、评论区、移动端折叠区。
+处理 B 后，到 D 的距离为 3。再处理 D，到 F 的距离为 5，到 E 的距离为 6。
 
-### 键盘标记
+### 还原路径
 
-你也可以观察 \`Ctrl\` + \`K\` 或者 <kbd>Ctrl</kbd> + <kbd>K</kbd> 这类提示是否仍然清晰。
+从 G 沿前驱回溯，依次得到 G、F、D、B、A。反转后得到最短路 A → B → D → F → G，总距离为 6。
 
-## 小结
+## 常见错误
 
-当前这篇内容不会写入生产数据库，只作为本地验收的可视样本。等正式文章补齐后，它就应该自然退出主流程。
+> Dijkstra 要求边权非负。遇到负权边时，应重新选择算法。
 `.trim();
 
 export function buildDemoWikiArticle(category = DEMO_WIKI_CATEGORY) {
@@ -93,8 +72,8 @@ export function buildDemoWikiArticle(category = DEMO_WIKI_CATEGORY) {
   return {
     id: "demo-theme-article",
     slug: "demo-theme-article",
-    title: "AlgoWiki 主题验收示例正文",
-    summary: "用于本地验收 Markdown、表格、代码块与三套主题细节的演示正文。",
+    title: "Dijkstra 最短路",
+    summary: "从带权图出发，理解松弛操作和路径还原。",
     content_md: DEMO_ARTICLE_MARKDOWN,
     category: normalizedCategory.id,
     category_name: normalizedCategory.name,
@@ -116,7 +95,7 @@ export function buildDemoWikiArticle(category = DEMO_WIKI_CATEGORY) {
       {
         id: "demo-comment-1",
         article: "demo-theme-article",
-        article_title: "AlgoWiki 主题验收示例正文",
+        article_title: "Dijkstra 最短路",
         author: {
           id: "demo-reader-1",
           username: "FreshmanCoder",
@@ -127,7 +106,7 @@ export function buildDemoWikiArticle(category = DEMO_WIKI_CATEGORY) {
           date_joined: "2026-03-10T08:00:00+08:00",
         },
         parent: null,
-        content: "这一版很好，三套主题下的表格边界都能一眼看清。",
+        content: "这一版很好，表格边界都能一眼看清。",
         status: "visible",
         created_at: "2026-03-25T10:00:00+08:00",
         updated_at: "2026-03-25T10:00:00+08:00",
@@ -135,7 +114,7 @@ export function buildDemoWikiArticle(category = DEMO_WIKI_CATEGORY) {
       {
         id: "demo-comment-2",
         article: "demo-theme-article",
-        article_title: "AlgoWiki 主题验收示例正文",
+        article_title: "Dijkstra 最短路",
         author: {
           id: "demo-reader-2",
           username: "GraphTheory",

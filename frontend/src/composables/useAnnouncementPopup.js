@@ -29,7 +29,13 @@ export function useAnnouncementPopup(auth) {
     loadedForAuthState.value = mode;
 
     const candidate = await fetchCandidateAnnouncement();
+    if (mode !== currentModeKey()) return;
+    if (route.name === "auth") {
+      loadedForAuthState.value = "";
+      return;
+    }
     if (!candidate) return;
+    if (route.name === "announcements" && String(route.query.announcement) === String(candidate.id) && !candidate.requires_ack) return;
 
     if (!auth?.isAuthenticated) {
       const key = `anon_seen_announcement_${candidate.id}`;
@@ -44,10 +50,11 @@ export function useAnnouncementPopup(auth) {
     showAnnouncement.value = true;
   }
 
-  async function dismissAnnouncement() {
+  async function dismissAnnouncement(confirmed = false) {
     const current = activeAnnouncement.value;
     showAnnouncement.value = false;
-    if (!current) return;
+    activeAnnouncement.value = null;
+    if (!current || (current.requires_ack && !confirmed)) return;
 
     if (auth?.isAuthenticated) {
       try {
@@ -62,7 +69,6 @@ export function useAnnouncementPopup(auth) {
         // Ignore storage write errors.
       }
     }
-    activeAnnouncement.value = null;
   }
 
   onMounted(() => {

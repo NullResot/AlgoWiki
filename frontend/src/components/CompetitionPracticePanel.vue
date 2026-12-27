@@ -4,7 +4,7 @@
       <div class="practice-filter-block">
         <label>年份</label>
         <div class="chips">
-          <button
+          <UButton variant="outline" color="neutral" size="sm"
             v-for="year in yearOptions"
             :key="`practice-year-${year}`"
             type="button"
@@ -13,13 +13,13 @@
             @click="filters.year = year"
           >
             {{ year === FILTER_ALL ? "全部" : year }}
-          </button>
+          </UButton>
         </div>
       </div>
       <div class="practice-filter-block">
         <label>赛事体系</label>
         <div class="chips">
-          <button
+          <UButton variant="outline" color="neutral" size="sm"
             v-for="item in seriesOptions"
             :key="`practice-series-${item.key}`"
             type="button"
@@ -28,13 +28,13 @@
             @click="filters.series = item.key"
           >
             {{ item.name }}
-          </button>
+          </UButton>
         </div>
       </div>
       <div class="practice-filter-block">
         <label>赛事类型</label>
         <div class="chips">
-          <button
+          <UButton variant="outline" color="neutral" size="sm"
             v-for="item in stageOptions"
             :key="`practice-stage-${item.key}`"
             type="button"
@@ -43,16 +43,17 @@
             @click="filters.stage = item.key"
           >
             {{ item.name }}
-          </button>
+          </UButton>
         </div>
       </div>
       <div class="practice-actions">
-        <button type="button" class="btn" :disabled="loadingRows" @click="loadRows">
-          {{ loadingRows ? "刷新中..." : "刷新表格" }}
-        </button>
-        <button v-if="auth.isAuthenticated" type="button" class="btn btn-accent" @click="toggleNewProposal">
+        <input v-if="!focusedPracticeId" v-model="practiceQuery" type="search" class="practice-search" placeholder="搜索赛事名称或承办方" aria-label="搜索赛事名称或承办方" />
+        <UButton variant="outline" color="neutral" type="button" class="btn" :disabled="loadingRows" @click="loadRows">
+          {{ loadingRows ? "刷新中..." : "刷新" }}
+        </UButton>
+        <UButton v-if="auth.isAuthenticated" type="button" class="btn btn-accent" @click="toggleNewProposal">
           {{ showProposalForm && !proposalForm.target_entry ? "收起新增表单" : "提交新增条目" }}
-        </button>
+        </UButton>
       </div>
     </section>
 
@@ -61,29 +62,14 @@
         <strong class="tabular-nums">当前聚焦单条补题记录 #{{ focusedPracticeId }}</strong>
         <span class="meta">仅展示该指定条目，如需浏览全部筛选列表可一键切回。</span>
       </div>
-      <button type="button" class="btn btn-sm" @click="clearFocusedPractice">查看全部</button>
+      <UButton variant="outline" color="neutral" type="button" class="btn btn-sm" @click="clearFocusedPractice">查看全部</UButton>
     </section>
 
-    <section class="card practice-meta">
-      <div>
-        <h2>补题链接总表</h2>
-        <p class="meta">共 {{ taxonomy.count || rows.length }} 条记录，任何登录用户均可提交修改申请，管理员审核后更新公开表格。</p>
-      </div>
-      <div class="practice-source">
-        <strong>数据源</strong>
-        <a
-          class="practice-source-link"
-          :href="safeExternalHref(practiceSourceUrl) || undefined"
-          target="_blank"
-          rel="noopener noreferrer"
-        >
-          hh2048 / 04 - 历年XCPC赛事补题链接整理
-        </a>
-        <p class="meta">当前页面数据整理与展示参考上述仓库内容。</p>
-      </div>
-    </section>
-
-    <section class="card practice-contributors-card">
+    <section class="practice-summary meta">
+      <span aria-live="polite">共 {{ visibleRows.length }} 条记录</span>
+      <a class="practice-source-link" :href="safeExternalHref(practiceSourceUrl) || undefined"
+        target="_blank" rel="noopener noreferrer">数据源 · hh2048</a>
+      <span v-if="!auth.isAuthenticated">登录后可提交新增或修改申请</span>
       <ContributorsPanel
         :contributors="practicePageContributors"
         title="本页录入者"
@@ -98,9 +84,9 @@
           <h3>待审核申请</h3>
           <p class="meta">当前还有 {{ proposals.length }} 条补题链接申请等待处理。</p>
         </div>
-        <button type="button" class="btn" :disabled="loadingProposals" @click="loadProposals">
+        <UButton variant="outline" color="neutral" type="button" class="btn" :disabled="loadingProposals" @click="loadProposals">
           {{ loadingProposals ? "刷新中..." : "刷新" }}
-        </button>
+        </UButton>
       </header>
       <p v-if="loadingProposals" class="meta state-line">审核列表加载中...</p>
       <p v-else-if="proposals.length === 0" class="meta state-line">当前没有待审核的补题链接申请。</p>
@@ -111,12 +97,12 @@
           <p class="meta" v-if="item.target_entry_summary">目标条目：{{ item.target_entry_summary }}</p>
           <pre class="proposal-preview">{{ item.practice_links_text || "-" }}</pre>
           <p class="meta">说明：{{ item.reason || "-" }}</p>
-          <textarea v-model="reviewNotes[item.id]" class="textarea" placeholder="审核备注（可选）"></textarea>
+          <UTextarea variant="none" v-model="reviewNotes[item.id]" class="field-shell" :ui="{ base: 'textarea' }" placeholder="审核备注（可选）" />
           <div class="editor-actions">
-            <button type="button" class="btn btn-accent" :disabled="reviewingProposalId === item.id" @click="reviewProposal(item, 'approve')">
+            <UButton type="button" class="btn btn-accent" :disabled="reviewingProposalId === item.id" @click="reviewProposal(item, 'approve')">
               {{ reviewingProposalId === item.id ? "处理中..." : "通过" }}
-            </button>
-            <button type="button" class="btn" :disabled="reviewingProposalId === item.id" @click="reviewProposal(item, 'reject')">驳回</button>
+            </UButton>
+            <UButton variant="outline" color="neutral" type="button" class="btn" :disabled="reviewingProposalId === item.id" @click="reviewProposal(item, 'reject')">驳回</UButton>
           </div>
         </article>
       </div>
@@ -132,52 +118,41 @@
             </p>
           </div>
           <div class="editor-actions">
-            <button type="button" class="btn btn-mini" :disabled="savingProposal" @click="confirmResetProposalForm">清空表单</button>
-            <button type="button" class="btn btn-mini" :disabled="savingProposal" @click="closeProposalForm">收起</button>
+            <UButton variant="outline" color="neutral" size="sm" type="button" class="btn btn-mini" :disabled="savingProposal" @click="confirmResetProposalForm">清空表单</UButton>
+            <UButton variant="outline" color="neutral" size="sm" type="button" class="btn btn-mini" :disabled="savingProposal" @click="closeProposalForm">收起</UButton>
           </div>
         </header>
 
         <div class="practice-editor-grid">
-          <input v-model.number="proposalForm.proposed_year" class="input" type="number" min="2000" max="2099" placeholder="年份" required />
-          <select v-model="proposalForm.proposed_series" class="select">
-            <option v-for="item in seriesOptions.slice(1)" :key="`proposal-series-${item.key}`" :value="item.key">
-              {{ item.name }}
-            </option>
-          </select>
-          <select v-model="proposalForm.proposed_stage" class="select">
-            <option v-for="item in stageOptions.slice(1)" :key="`proposal-stage-${item.key}`" :value="item.key">
-              {{ item.name }}
-            </option>
-          </select>
-          <input v-model.trim="proposalForm.proposed_short_name" class="input" placeholder="简称 *" required />
-          <input v-model.trim="proposalForm.proposed_official_name" class="input proposal-span-2" placeholder="官方名称 *" required />
-          <input v-model.trim="proposalForm.proposed_official_url" class="input" placeholder="官方链接（可选）" />
-          <input v-model="proposalForm.proposed_event_date" class="input" type="date" aria-label="举办日期" title="举办日期" />
-          <input v-model.trim="proposalForm.proposed_event_date_text" class="input" placeholder="显示日期（可选）" />
-          <input v-model.trim="proposalForm.proposed_organizer" class="input proposal-span-2" placeholder="承办/备注（可选）" />
+          <UInput variant="none" v-model.number="proposalForm.proposed_year" class="field-shell" :ui="{ base: 'input' }" type="number" min="2000" max="2099" placeholder="年份" required />
+          <FieldSelect v-model="proposalForm.proposed_series" class="select"
+            :items="[...(seriesOptions.slice(1)).map(item => ({ label: (item.name), value: item.key }))]" />
+          <FieldSelect v-model="proposalForm.proposed_stage" class="select"
+            :items="[...(stageOptions.slice(1)).map(item => ({ label: (item.name), value: item.key }))]" />
+          <UInput variant="none" v-model.trim="proposalForm.proposed_short_name" class="field-shell" :ui="{ base: 'input' }" placeholder="简称 *" required />
+          <UInput variant="none" v-model.trim="proposalForm.proposed_official_name" class="field-shell" :ui="{ base: 'input proposal-span-2' }" placeholder="官方名称 *" required />
+          <UInput variant="none" v-model.trim="proposalForm.proposed_official_url" class="field-shell" :ui="{ base: 'input' }" placeholder="官方链接（可选）" />
+          <UInput variant="none" v-model="proposalForm.proposed_event_date" class="field-shell" :ui="{ base: 'input' }" type="date" aria-label="举办日期" title="举办日期" />
+          <UInput variant="none" v-model.trim="proposalForm.proposed_event_date_text" class="field-shell" :ui="{ base: 'input' }" placeholder="显示日期（可选）" />
+          <UInput variant="none" v-model.trim="proposalForm.proposed_organizer" class="field-shell" :ui="{ base: 'input proposal-span-2' }" placeholder="承办/备注（可选）" />
         </div>
 
-        <textarea
+        <UTextarea variant="none"
           v-model="proposalForm.proposed_practice_links_text"
-          class="textarea practice-textarea"
-          placeholder="补题链接，每行一条；例如：QOJ https://qoj.ac/contest/1234"
-        ></textarea>
-        <textarea v-model="proposalForm.reason" class="textarea" placeholder="修改说明（可选）"></textarea>
+          class="field-shell" :ui="{ base: 'textarea practice-textarea' }"
+          placeholder="补题链接，每行一条；例如：QOJ https://qoj.ac/contest/1234" />
+        <UTextarea variant="none" v-model="proposalForm.reason" class="field-shell" :ui="{ base: 'textarea' }" placeholder="修改说明（可选）" />
 
         <div class="editor-actions">
-          <button type="submit" class="btn btn-accent" :disabled="savingProposal">
+          <UButton type="submit" class="btn btn-accent" :disabled="savingProposal">
             {{ savingProposal ? "提交中..." : "提交申请" }}
-          </button>
-          <button v-if="proposalForm.target_entry" type="button" class="btn" :disabled="savingProposal" @click="openNewProposal">
+          </UButton>
+          <UButton variant="outline" color="neutral" v-if="proposalForm.target_entry" type="button" class="btn" :disabled="savingProposal" @click="openNewProposal">
             改为新增条目
-          </button>
+          </UButton>
         </div>
       </form>
     </Transition>
-    <section v-if="!auth.isAuthenticated" class="card practice-login-note">
-      <p class="meta">登录后可点击上方“提交新增条目”或表格中的“提交修改”贡献补题链接。</p>
-    </section>
-
     <section class="card practice-table-wrap" :class="{ 'is-loading': loadingRows && rows.length }">
       <SkeletonBlock v-if="loadingRows && !rows.length" :lines="5" :line-height="18" label="正在加载补题链接总表" class="state-line" />
       <EmptyErrorState
@@ -198,33 +173,27 @@
         class="state-line"
         @action="clearFocusedPractice"
       />
+      <EmptyErrorState v-else-if="!visibleRows.length" title="未找到匹配的赛事"
+        description="试试赛事简称或承办学校名称。" action-label="清空搜索" @action="practiceQuery = ''" />
       <table v-else class="practice-table">
         <thead>
           <tr>
-            <th>年份</th>
-            <th>赛事体系</th>
-            <th>赛事类型</th>
-            <th>简称</th>
-            <th>官方名称</th>
-            <th>举办时间</th>
-            <th>承办</th>
+            <th>赛事</th>
+            <th>年份与类型</th>
+            <th>举办时间与承办方</th>
             <th>补题链接</th>
-            <th>备注</th>
             <th>来源</th>
             <th v-if="auth.isAuthenticated">操作</th>
           </tr>
         </thead>
         <tbody>
           <tr
-            v-for="row in rows"
+            v-for="row in visibleRows"
             :key="`practice-${row.id}`"
             :class="{ 'practice-row--focused': Number(row.id) === Number(focusedPracticeId) }"
           >
-            <td class="tabular-nums" data-label="年份">{{ row.year }}</td>
-            <td data-label="赛事体系">{{ labelOf(seriesOptions, row.series) }}</td>
-            <td data-label="赛事类型">{{ labelOf(stageOptions, row.stage) }}</td>
-            <td class="practice-short-name-cell" data-label="简称">{{ row.short_name || "-" }}</td>
-            <td class="practice-official-cell" data-label="官方名称">
+            <td class="practice-official-cell" data-label="赛事">
+              <strong>{{ row.short_name }}</strong>
               <a
                 v-if="safeExternalHref(row.official_url)"
                 :href="safeExternalHref(row.official_url)"
@@ -236,8 +205,11 @@
               </a>
               <span v-else>{{ row.official_name || "-" }}</span>
             </td>
-            <td class="tabular-nums" data-label="举办时间">{{ row.event_date_text || formatDate(row.event_date) }}</td>
-            <td data-label="承办">{{ row.organizer || "-" }}</td>
+            <td data-label="年份与类型">{{ row.year }} · {{ labelOf(seriesOptions, row.series) }}
+              {{ labelOf(stageOptions, row.stage) }}</td>
+            <td class="tabular-nums" data-label="举办时间">{{ row.event_date_text || formatDate(row.event_date) }}
+              <span v-if="row.organizer" class="meta">{{ row.organizer }}</span>
+            </td>
             <td data-label="补题链接">
               <div v-if="Array.isArray(row.practice_links) && row.practice_links.length" class="practice-links">
                 <template v-for="(link, index) in row.practice_links" :key="`${row.id}-link-${index}`">
@@ -253,14 +225,14 @@
                   <span v-else>{{ link.label || link.url }}</span>
                 </template>
               </div>
-              <span v-else>-</span>
+              <span v-else-if="!row.practice_links_note" class="meta">暂无链接</span>
+              <span v-if="row.practice_links_note && !/^[，,、。\s]+$/.test(row.practice_links_note)" class="meta">{{ row.practice_links_note }}</span>
             </td>
-            <td data-label="备注">{{ row.practice_links_note || "-" }}</td>
             <td data-label="来源">{{ formatSource(row) }}</td>
             <td v-if="auth.isAuthenticated" data-label="操作">
               <div class="practice-row-actions">
-                <button type="button" class="btn btn-mini" @click="startProposal(row)">提交修改</button>
-                <button
+                <UButton variant="outline" color="neutral" size="sm" type="button" class="btn btn-mini" @click="startProposal(row)">提交修改</UButton>
+                <UButton color="error" size="sm"
                   v-if="auth.isManager"
                   type="button"
                   class="btn btn-mini btn-danger"
@@ -268,7 +240,7 @@
                   @click="removePracticeRow(row)"
                 >
                   {{ removingRowId === row.id ? "删除中..." : "删除" }}
-                </button>
+                </UButton>
               </div>
             </td>
           </tr>
@@ -323,6 +295,13 @@ const stageOptions = [
 const taxonomy = reactive({ count: 0, years: [], sources: [] });
 const filters = reactive({ year: FILTER_ALL, series: FILTER_ALL, stage: FILTER_ALL });
 const rows = ref([]);
+const practiceQuery = ref("");
+const visibleRows = computed(() => {
+  const query = practiceQuery.value.trim().toLowerCase();
+  if (!query || focusedPracticeId.value) return rows.value;
+  return rows.value.filter(row => [row.short_name, row.official_name, row.organizer]
+    .some(value => String(value || "").toLowerCase().includes(query)));
+});
 const allPracticeRows = ref([]);
 const focusedPracticeId = ref("");
 const proposals = ref([]);
@@ -722,7 +701,7 @@ onMounted(async () => {
 
 .practice-filter-block label {
   font-size: 13px;
-  color: var(--text-quiet);
+  color: var(--ui-text-muted);
 }
 
 .chips,
@@ -734,7 +713,7 @@ onMounted(async () => {
 }
 
 .practice-source-link {
-  color: var(--link);
+  color: var(--ui-primary);
   text-decoration: underline;
   text-underline-offset: 2px;
   word-break: break-word;
@@ -742,7 +721,7 @@ onMounted(async () => {
 
 .practice-source-link:visited,
 .table-link:visited {
-  color: var(--link-visited);
+  color: var(--ui-primary);
 }
 
 .practice-row-actions {
@@ -752,7 +731,7 @@ onMounted(async () => {
 }
 
 .table-link {
-  color: var(--link);
+  color: var(--ui-primary);
   text-decoration: underline;
   text-underline-offset: 2px;
   word-break: break-word;
@@ -797,8 +776,8 @@ onMounted(async () => {
   justify-content: space-between;
   gap: 12px;
   padding: 12px 16px;
-  border-color: color-mix(in srgb, var(--accent) 36%, var(--hairline));
-  background: color-mix(in srgb, var(--accent) 8%, var(--surface-strong));
+  border-color: color-mix(in srgb, var(--ui-primary) 36%, var(--ui-border));
+  background: color-mix(in srgb, var(--ui-primary) 8%, var(--ui-bg));
 }
 
 .practice-focus-copy {
@@ -806,51 +785,34 @@ onMounted(async () => {
   gap: 2px;
 }
 
-.practice-table {
-  width: 100%;
-  min-width: 1180px;
-  border-collapse: collapse;
-}
-
-.practice-table th,
-.practice-table td {
-  border: 1px solid var(--hairline-strong);
-  padding: 8px 10px;
-  vertical-align: top;
-}
-
-.practice-table thead th {
-  text-align: left;
-  background: var(--table-head-bg);
-}
-
-.practice-table tbody tr:nth-child(odd) {
-  background: var(--content-table-row);
-}
-
-.practice-table tbody tr:nth-child(even) {
-  background: var(--content-table-row-alt);
-}
-
-.practice-table tbody tr:hover {
-  background: color-mix(in srgb, var(--accent) 6%, transparent);
-}
-
-.practice-table tbody tr.practice-row--focused {
-  background: color-mix(in srgb, var(--accent) 12%, transparent);
-  outline: 2px solid color-mix(in srgb, var(--accent) 42%, transparent);
-  outline-offset: -2px;
-}
-
-.practice-official-cell {
-  min-width: 240px;
-  white-space: pre-wrap;
-}
-
-.practice-short-name-cell {
-  min-width: 180px;
-}
-
+.practice-page .practice-table-wrap {padding:0;border-radius:12px;box-shadow:none}
+.practice-table {width:100%;border-collapse:collapse;font-size:14px}
+.practice-table :is(th,td) {text-align:left;padding:14px;overflow-wrap:anywhere}
+.practice-table th {font-size:13px;background:var(--ui-bg-muted);color:var(--ui-text-muted);white-space:nowrap}
+.practice-table td {border-top:1px solid var(--ui-border)}
+.practice-table tr:hover {background:var(--ui-bg-muted)}
+.practice-table .practice-row--focused {background:var(--ui-color-primary-50)}
+.practice-official-cell {width:34%}
+.practice-official-cell strong,.practice-table td>.meta {display:block}
+.practice-official-cell strong {font-size:15px;margin-bottom:4px}
+.practice-official-cell :is(a,span),.practice-table .meta {color:var(--ui-text-muted);font-size:13px}
+.practice-official-cell a:hover {color:var(--ui-primary-text);text-decoration:underline}
+.practice-table .practice-links {display:flex;flex-wrap:wrap;gap:6px}
+.practice-links .table-link {padding:3px 8px;border-radius:6px;background:var(--ui-color-primary-50);color:var(--ui-primary-text);font-weight:600}
+.practice-links .table-link:hover {text-decoration:underline}
+.practice-page .practice-toolbar {border-radius:12px;box-shadow:none;gap:10px}
+.practice-filter-block {grid-template-columns:64px 1fr;align-items:baseline}
+.chips {gap:4px}
+.chips .btn {background:transparent;box-shadow:none;border:1px solid transparent;color:var(--ui-text-toned);padding:4px 8px}
+.chips .btn:hover {background:var(--ui-bg-muted)}
+.chips .btn.btn-accent {color:var(--ui-primary-text);background:var(--ui-color-primary-50);border-color:var(--ui-color-primary-100)}
+.practice-summary {display:flex;align-items:center;gap:8px 16px;flex-wrap:wrap;font-size:13px}
+.practice-summary .practice-source-link {color:var(--ui-primary-text)}
+.practice-actions .practice-search {flex:1;min-width:145px;font:inherit;font-size:14px;border:1px solid var(--ui-border-accented);border-radius:8px;padding:8px 12px;color:var(--ui-text);background:var(--ui-bg)}
+.practice-search:focus {outline:2px solid var(--ui-primary);outline-offset:1px}
+.practice-table td:nth-child(2) {width:15%}
+.practice-table td:nth-child(5) {width:18%;color:var(--ui-text-muted);font-size:13px}
+.practice-actions {padding-top:10px;border-top:1px solid var(--ui-border)}
 .practice-links,
 .review-list {
   display: grid;
@@ -858,9 +820,9 @@ onMounted(async () => {
 }
 
 .review-row {
-  border: 1px solid var(--panel-border);
-  border-radius: 12px;
-  background: var(--surface);
+  border: 1px solid var(--ui-border);
+  border-radius: var(--radius-lg);
+  background: var(--ui-bg);
   padding: 12px;
   display: grid;
   gap: 8px;
@@ -869,7 +831,7 @@ onMounted(async () => {
 .proposal-preview {
   margin: 0;
   padding: 10px;
-  border-radius: 10px;
+  border-radius: var(--radius-lg);
   border: 1px solid var(--content-code-border);
   background: linear-gradient(180deg, var(--content-code-bg-top), var(--content-code-bg));
   color: var(--content-code-text);
@@ -885,77 +847,21 @@ onMounted(async () => {
   }
 }
 
+@media (max-width: 880px) {
+  .practice-table,.practice-table tbody {display:block}
+  .practice-table thead {display:none}
+  .practice-table tr {display:grid;gap:6px;padding:14px}
+  .practice-table tr+tr {border-top:1px solid var(--ui-border)}
+  .practice-table tr td:nth-child(n) {border:0;padding:0;width:auto;font-size:13px}
+  .practice-table td[data-label="来源"] {color:var(--ui-text-muted);font-size:12px}
+  .practice-table td[data-label="来源"]::before {content:"来源 · "}
+  .practice-table td>.meta {display:inline;margin-left:4px}
+}
 @media (max-width: 640px) {
-  .practice-toolbar,
-  .practice-meta {
-    padding: 12px;
-  }
-
-  .practice-actions {
-    width: 100%;
-  }
-
-  .practice-actions .btn {
-    flex: 1 1 100%;
-  }
-
-  .practice-editor-grid {
-    grid-template-columns: 1fr;
-  }
-
-  .proposal-span-2 {
-    grid-column: auto;
-  }
-
-  .practice-editor-head,
-  .review-head {
-    flex-direction: column;
-  }
-
-  .practice-table {
-    min-width: 0;
-  }
-
-  .practice-table thead {
-    display: none;
-  }
-
-  .practice-table,
-  .practice-table tbody {
-    display: grid;
-    gap: 10px;
-  }
-
-  .practice-table tr {
-    display: grid;
-    gap: 8px;
-    padding: 12px;
-    border: 1px solid var(--panel-border);
-    border-radius: 14px;
-    background: var(--surface-strong);
-  }
-
-  .practice-table td {
-    display: grid;
-    grid-template-columns: minmax(82px, 96px) minmax(0, 1fr);
-    gap: 10px;
-    border: 0;
-    padding: 0;
-  }
-
-  .practice-table td::before {
-    content: attr(data-label);
-    font-size: 12px;
-    font-weight: 600;
-    color: var(--text-quiet);
-  }
-
-  .practice-official-cell {
-    min-width: 0;
-  }
-
-  .review-row {
-    padding: 10px;
-  }
+  .practice-filter-block {grid-template-columns:54px 1fr}
+  .chips .btn {padding:3px 6px}
+  .practice-editor-grid {grid-template-columns:1fr}
+  .proposal-span-2 {grid-column:auto}
+  .practice-editor-head,.review-head {flex-direction:column}
 }
 </style>

@@ -5,35 +5,29 @@
         <h2>竞赛 Wiki 页面管理</h2>
         <p class="meta">这里管理“竞赛 Wiki”标题下级菜单对应的分类。仅顶级分类会显示在导航下拉中。</p>
       </div>
-      <button class="btn" type="button" :disabled="loading" @click="loadCategories">
+      <UButton variant="outline" color="neutral" class="btn" type="button" :disabled="loading" @click="loadCategories">
         {{ loading ? "刷新中..." : "刷新分类" }}
-      </button>
+      </UButton>
     </header>
 
     <div class="form-card">
       <div class="form-grid">
-        <input v-model.trim="form.name" class="input" placeholder="分类名称" />
-        <input v-model.trim="form.slug" class="input" placeholder="slug（可选）" />
-        <select v-model="form.parent" class="select">
-          <option value="">无父级分类</option>
-          <option v-for="item in parentOptions" :key="item.id" :value="String(item.id)">
-            {{ item.name }}
-          </option>
-        </select>
-        <select v-model="form.moderation_scope" class="select">
-          <option value="public">全站公开 (public)</option>
-          <option value="school">校内专区 (school)</option>
-        </select>
+        <UInput variant="none" v-model.trim="form.name" class="field-shell" :ui="{ base: 'input' }" placeholder="分类名称" />
+        <UInput variant="none" v-model.trim="form.slug" class="field-shell" :ui="{ base: 'input' }" placeholder="slug（可选）" />
+        <FieldSelect v-model="form.parent" class="select"
+          :items="[{ label: '无父级分类', value: '' }, ...(parentOptions).map(item => ({ label: (item.name), value: String(item.id) }))]" />
+        <FieldSelect v-model="form.moderation_scope" class="select"
+          :items="[{ label: '全站公开 (public)', value: 'public' }, { label: '校内专区 (school)', value: 'school' }]" />
       </div>
       <div class="toolbar">
         <label class="check-line">
-          <input v-model="form.is_visible" type="checkbox" />
+          <UCheckbox v-model="form.is_visible" />
           <span>显示</span>
         </label>
-        <button class="btn btn-accent" type="button" :disabled="saving" @click="saveCategory">
+        <UButton class="btn btn-accent" type="button" :disabled="saving" @click="saveCategory">
           {{ saving ? "保存中..." : (editingCategoryId ? "保存分类" : "新增分类") }}
-        </button>
-        <button v-if="editingCategoryId" class="btn" type="button" @click="resetForm">取消编辑</button>
+        </UButton>
+        <UButton variant="outline" color="neutral" v-if="editingCategoryId" class="btn" type="button" @click="resetForm">取消编辑</UButton>
       </div>
     </div>
 
@@ -55,13 +49,13 @@
           </p>
         </div>
         <div class="row-actions">
-          <button class="btn btn-mini" type="button" :disabled="actingId === item.id" @click="startEdit(item)">编辑</button>
-          <button class="btn btn-mini" type="button" :disabled="!canMoveUp(item) || actingId === item.id" @click="moveCategory(item, 'up')">上移</button>
-          <button class="btn btn-mini" type="button" :disabled="!canMoveDown(item) || actingId === item.id" @click="moveCategory(item, 'down')">下移</button>
-          <button class="btn btn-mini" type="button" :disabled="actingId === item.id" @click="toggleVisibility(item)">
+          <UButton variant="outline" color="neutral" size="sm" class="btn btn-mini" type="button" :disabled="actingId === item.id" @click="startEdit(item)">编辑</UButton>
+          <UButton variant="outline" color="neutral" size="sm" class="btn btn-mini" type="button" :disabled="!canMoveUp(item) || actingId === item.id" @click="moveCategory(item, 'up')">上移</UButton>
+          <UButton variant="outline" color="neutral" size="sm" class="btn btn-mini" type="button" :disabled="!canMoveDown(item) || actingId === item.id" @click="moveCategory(item, 'down')">下移</UButton>
+          <UButton variant="outline" color="neutral" size="sm" class="btn btn-mini" type="button" :disabled="actingId === item.id" @click="toggleVisibility(item)">
             {{ item.is_visible ? "隐藏" : "显示" }}
-          </button>
-          <button class="btn btn-mini btn-danger" type="button" :disabled="actingId === item.id" @click="deleteCategory(item)">删除</button>
+          </UButton>
+          <UButton color="error" size="sm" class="btn btn-mini btn-danger" type="button" :disabled="actingId === item.id" @click="deleteCategory(item)">删除</UButton>
         </div>
       </article>
 
@@ -288,9 +282,9 @@ onMounted(() => {
   display: grid;
   gap: 10px;
   padding: 14px;
-  border-radius: 14px;
-  background: var(--surface-soft);
-  border: 1px solid var(--hairline);
+  border-radius: var(--radius-xl);
+  background: var(--ui-bg-muted);
+  border: 1px solid var(--ui-border);
 }
 
 .form-grid {
@@ -310,9 +304,9 @@ onMounted(() => {
   grid-template-columns: minmax(0, 1fr) auto;
   gap: 12px;
   padding: 12px;
-  border-radius: 14px;
-  background: var(--surface-soft);
-  border: 1px solid var(--hairline);
+  border-radius: var(--radius-xl);
+  background: var(--ui-bg-muted);
+  border: 1px solid var(--ui-border);
 }
 
 .row-main {
@@ -321,7 +315,7 @@ onMounted(() => {
 
 .meta {
   margin: 0;
-  color: var(--text-quiet);
+  color: var(--ui-text-muted);
 }
 
 @media (max-width: 960px) {

@@ -2,21 +2,21 @@
   <section class="gallery-shell">
     <aside class="gallery-sidebar">
       <div class="gallery-actions">
-        <button type="button" class="gallery-primary" @click="showUpload = !showUpload">
+        <UButton variant="ghost" color="neutral" type="button" class="gallery-primary" @click="showUpload = !showUpload">
           {{ showUpload ? "收起上传面板" : "上传图片" }}
-        </button>
-        <button type="button" class="gallery-secondary" @click="showFolderCreator = !showFolderCreator">
+        </UButton>
+        <UButton variant="ghost" color="neutral" type="button" class="gallery-secondary" @click="showFolderCreator = !showFolderCreator">
           {{ showFolderCreator ? "取消新建文件夹" : "新建文件夹" }}
-        </button>
+        </UButton>
         <Transition name="aw-collapse">
           <form v-if="showFolderCreator" class="gallery-folder-form" @submit.prevent="createFolder">
-            <input v-model="folderCreatorName" type="text" maxlength="120" placeholder="输入文件夹名称" />
-            <button type="submit" class="gallery-primary" :disabled="creatingFolder || !folderCreatorName.trim()">
+            <UInput variant="none" v-model="folderCreatorName" type="text" maxlength="120" placeholder="输入文件夹名称" />
+            <UButton variant="ghost" color="neutral" type="submit" class="gallery-primary" :disabled="creatingFolder || !folderCreatorName.trim()">
               {{ creatingFolder ? "创建中..." : "确认创建" }}
-            </button>
+            </UButton>
           </form>
         </Transition>
-        <button
+        <UButton variant="ghost" color="neutral"
           v-if="!isBatchMode"
           type="button"
           class="gallery-secondary"
@@ -24,26 +24,26 @@
           @click="isBatchMode = true"
         >
           批量管理
-        </button>
+        </UButton>
         <div v-else class="gallery-batch-actions">
-          <button type="button" class="gallery-secondary" @click="toggleSelectAllBatch">
+          <UButton variant="ghost" color="neutral" type="button" class="gallery-secondary" @click="toggleSelectAllBatch">
             {{ allBatchSelected ? "取消全选" : "全选" }}
-          </button>
-          <button type="button" class="gallery-secondary" @click="cancelBatchMode">退出</button>
-          <button
+          </UButton>
+          <UButton variant="ghost" color="neutral" type="button" class="gallery-secondary" @click="cancelBatchMode">退出</UButton>
+          <UButton variant="ghost" color="neutral"
             type="button"
             class="gallery-danger gallery-batch-delete"
             :disabled="selectedIds.length === 0 || bulkDeleting"
             @click="bulkRecycleImages"
           >
             {{ bulkDeleting ? "删除中..." : `删除 (${selectedIds.length})` }}
-          </button>
+          </UButton>
         </div>
       </div>
 
       <nav class="gallery-folders" aria-label="图库分类">
         <p class="gallery-nav-title">图库分类</p>
-        <button
+        <UButton variant="ghost" color="neutral"
           type="button"
           class="gallery-folder"
           :class="{ 'gallery-folder--active': !isRecycleView && activeFolder === 'all' }"
@@ -51,8 +51,8 @@
         >
           <span>全部图片</span>
           <small>{{ activeCount }}</small>
-        </button>
-        <button
+        </UButton>
+        <UButton variant="ghost" color="neutral"
           v-for="folder in folders"
           :key="folder.id"
           type="button"
@@ -62,8 +62,8 @@
         >
           <span>{{ folder.name }}</span>
           <small>{{ folder.active_count || 0 }}</small>
-        </button>
-        <button
+        </UButton>
+        <UButton variant="ghost" color="neutral"
           type="button"
           class="gallery-folder gallery-folder--recycle"
           :class="{ 'gallery-folder--active': isRecycleView }"
@@ -71,7 +71,7 @@
         >
           <span>回收站</span>
           <small>{{ recycledCount }}</small>
-        </button>
+        </UButton>
       </nav>
 
       <div class="gallery-storage">
@@ -95,16 +95,15 @@
           </p>
         </div>
         <div class="gallery-search">
-          <input
+          <UInput variant="none"
             v-model="searchQuery"
             type="search"
             placeholder="搜索图片..."
             @input="scheduleLoadImages"
-            @keyup.enter="loadImages"
-          />
-          <button type="button" class="btn btn-mini" :disabled="loading" @click="loadImages">
+            @keyup.enter="loadImages" />
+          <UButton variant="outline" color="neutral" size="sm" type="button" class="btn btn-mini" :disabled="loading" @click="loadImages">
             {{ loading ? "搜索中..." : "搜索" }}
-          </button>
+          </UButton>
         </div>
       </header>
 
@@ -119,31 +118,27 @@
               <input ref="fileInputEl" type="file" accept="image/jpeg,image/png,image/webp" @change="onFileSelected" />
               <span>{{ selectedFileName || "选择图片文件" }}</span>
             </label>
-            <select v-model="uploadFolderId" :disabled="Boolean(newFolderName.trim())">
-              <option value="">默认图库</option>
-              <option v-for="folder in folders" :key="folder.id" :value="folder.id">
-                {{ folder.name }}
-              </option>
-            </select>
-            <input v-model="newFolderName" type="text" placeholder="新建文件夹名称（可选）" />
-            <button type="button" class="gallery-primary" :disabled="uploading || !selectedFile" @click="uploadImage">
+            <FieldSelect v-model="uploadFolderId" :disabled="Boolean(newFolderName.trim())"
+              :items="[{ label: '默认图库', value: '' }, ...(folders).map(folder => ({ label: (folder.name), value: folder.id }))]" />
+            <UInput variant="none" v-model="newFolderName" type="text" placeholder="新建文件夹名称（可选）" />
+            <UButton variant="ghost" color="neutral" type="button" class="gallery-primary" :disabled="uploading || !selectedFile" @click="uploadImage">
               {{ uploading ? "上传中..." : "确认上传" }}
-            </button>
+            </UButton>
           </div>
           <div v-if="lastUploaded" class="gallery-upload-result">
             <strong>已上传：{{ lastUploaded.original_name }}</strong>
             <label>
               图片链接
               <div class="gallery-copy-row">
-                <input :value="lastUploaded.url" readonly />
-                <button type="button" class="btn btn-mini" @click="copyText(lastUploaded.url)">复制</button>
+                <UInput variant="none" :model-value="lastUploaded.url" readonly />
+                <UButton variant="outline" color="neutral" size="sm" type="button" class="btn btn-mini" @click="copyText(lastUploaded.url)">复制</UButton>
               </div>
             </label>
             <label>
               Markdown
               <div class="gallery-copy-row">
-                <input :value="lastUploaded.markdown" readonly />
-                <button type="button" class="btn btn-mini" @click="copyText(lastUploaded.markdown)">复制</button>
+                <UInput variant="none" :model-value="lastUploaded.markdown" readonly />
+                <UButton variant="outline" color="neutral" size="sm" type="button" class="btn btn-mini" @click="copyText(lastUploaded.markdown)">复制</UButton>
               </div>
             </label>
           </div>
@@ -172,7 +167,7 @@
             class="gallery-card"
             :class="{ 'gallery-card--selected': selectedIds.includes(image.id) }"
           >
-            <button
+            <UButton variant="ghost" color="neutral"
               v-if="isBatchMode && !isRecycleView"
               type="button"
               class="gallery-select"
@@ -181,7 +176,7 @@
               @click="toggleSelected(image.id)"
             >
               {{ selectedIds.includes(image.id) ? "✓" : "" }}
-            </button>
+            </UButton>
 
             <div class="gallery-thumb">
               <img v-if="image.url" :src="image.url" :alt="image.original_name" loading="lazy" />
@@ -201,16 +196,16 @@
               </p>
 
               <div v-if="!isRecycleView" class="gallery-link-box">
-                <input :value="image.markdown" readonly @focus="$event.target.select()" />
-                <button type="button" class="btn btn-mini" @click="copyText(image.markdown)">复制 Markdown</button>
-                <button type="button" class="btn btn-mini" @click="copyText(image.url)">复制链接</button>
+                <UInput variant="none" :model-value="image.markdown" readonly @focus="$event.target.select()" />
+                <UButton variant="outline" color="neutral" size="sm" type="button" class="btn btn-mini" @click="copyText(image.markdown)">复制 Markdown</UButton>
+                <UButton variant="outline" color="neutral" size="sm" type="button" class="btn btn-mini" @click="copyText(image.url)">复制链接</UButton>
               </div>
               <p v-else class="gallery-recycle-note">
                 保留至 {{ formatDate(image.delete_after) }}，过期后自动永久删除。
               </p>
 
               <div class="gallery-card-actions">
-                <button
+                <UButton variant="outline" color="neutral" size="sm"
                   v-if="isRecycleView"
                   type="button"
                   class="btn btn-mini"
@@ -218,15 +213,15 @@
                   @click="restoreImage(image)"
                 >
                   {{ restoringId === image.id ? "恢复中..." : "恢复" }}
-                </button>
-                <button
+                </UButton>
+                <UButton color="error" size="sm"
                   type="button"
                   class="btn btn-mini btn-danger"
                   :disabled="deletingId === image.id || restoringId === image.id"
                   @click="deleteImage(image)"
                 >
                   {{ deletingId === image.id ? "处理中..." : (isRecycleView ? "永久删除" : "删除") }}
-                </button>
+                </UButton>
               </div>
             </div>
           </article>
@@ -585,10 +580,10 @@ onMounted(async () => {
   display: grid;
   grid-template-columns: 280px minmax(0, 1fr);
   overflow: hidden;
-  border: 1px solid var(--hairline);
-  border-radius: 24px;
-  background: var(--surface);
-  color: var(--text);
+  border: 1px solid var(--ui-border);
+  border-radius: var(--radius-2xl);
+  background: var(--ui-bg);
+  color: var(--ui-text-highlighted);
 }
 
 .gallery-sidebar {
@@ -596,14 +591,14 @@ onMounted(async () => {
   grid-template-rows: auto minmax(0, 1fr) auto;
   gap: 18px;
   padding: 24px 18px;
-  border-right: 1px solid var(--hairline);
-  background: var(--surface-soft);
+  border-right: 1px solid var(--ui-border);
+  background: var(--ui-bg-muted);
 }
 
 .gallery-subtitle,
 .gallery-upload-copy p {
   margin: 0;
-  color: var(--text-soft);
+  color: var(--ui-text-muted);
 }
 
 .gallery-actions,
@@ -616,9 +611,9 @@ onMounted(async () => {
 
 .gallery-folder-form {
   padding: 12px;
-  border: 1px solid var(--hairline);
-  border-radius: 18px;
-  background: var(--surface-muted);
+  border: 1px solid var(--ui-border);
+  border-radius: var(--radius-2xl);
+  background: var(--ui-bg-muted);
 }
 
 .gallery-primary,
@@ -640,19 +635,19 @@ onMounted(async () => {
 }
 
 .gallery-primary {
-  background: var(--accent);
-  color: var(--accent-contrast);
+  background: var(--ui-primary);
+  color: var(--ui-text-inverted);
   box-shadow: var(--accent-shadow);
 }
 
 .gallery-secondary {
-  background: var(--button-bg);
-  color: var(--button-text);
-  border: 1px solid var(--hairline);
+  background: var(--ui-bg);
+  color: var(--ui-text-highlighted);
+  border: 1px solid var(--ui-border);
 }
 
 .gallery-danger {
-  background: var(--danger);
+  background: var(--ui-error);
   color: #fff;
 }
 
@@ -679,18 +674,18 @@ onMounted(async () => {
   font-weight: 800;
   letter-spacing: 0.12em;
   text-transform: uppercase;
-  color: var(--text-quiet);
+  color: var(--ui-text-muted);
 }
 
 .gallery-folder {
   border: 0;
-  border-radius: 14px;
+  border-radius: var(--radius-xl);
   padding: 11px 12px;
   display: flex;
   align-items: center;
   justify-content: space-between;
   background: transparent;
-  color: var(--text-soft);
+  color: var(--ui-text-muted);
   font-size: 14px;
   cursor: pointer;
   text-align: left;
@@ -698,26 +693,26 @@ onMounted(async () => {
 }
 
 .gallery-folder:hover {
-  background: color-mix(in srgb, var(--accent) 8%, var(--surface-muted));
-  color: var(--text-strong);
+  background: color-mix(in srgb, var(--ui-primary) 8%, var(--ui-bg-muted));
+  color: var(--ui-text-highlighted);
 }
 
 .gallery-folder--active {
-  background: color-mix(in srgb, var(--accent) 15%, var(--surface-strong));
-  color: var(--accent);
+  background: color-mix(in srgb, var(--ui-primary) 15%, var(--ui-bg));
+  color: var(--ui-primary);
   font-weight: 800;
 }
 
 .gallery-folder--recycle {
   margin-top: 8px;
-  color: var(--danger);
+  color: var(--ui-error);
 }
 
 .gallery-storage {
   padding: 14px;
-  border: 1px solid var(--hairline);
-  border-radius: 16px;
-  background: var(--surface-strong);
+  border: 1px solid var(--ui-border);
+  border-radius: var(--radius-xl);
+  background: var(--ui-bg);
 }
 
 .gallery-storage-row {
@@ -727,13 +722,13 @@ onMounted(async () => {
   margin-bottom: 8px;
   font-size: 12px;
   font-variant-numeric: tabular-nums;
-  color: var(--text-soft);
+  color: var(--ui-text-muted);
 }
 
 .gallery-storage-track {
   height: 6px;
   border-radius: 999px;
-  background: var(--hairline);
+  background: var(--ui-border);
   overflow: hidden;
 }
 
@@ -741,7 +736,7 @@ onMounted(async () => {
   display: block;
   height: 100%;
   border-radius: inherit;
-  background: var(--accent);
+  background: var(--ui-primary);
   transition: width var(--dur-base) var(--ease-out);
 }
 
@@ -763,7 +758,7 @@ onMounted(async () => {
 
 .gallery-kicker {
   margin: 0 0 4px;
-  color: var(--accent);
+  color: var(--ui-primary);
   font-size: 12px;
   font-weight: 800;
   letter-spacing: 0.12em;
@@ -772,7 +767,7 @@ onMounted(async () => {
 
 .gallery-head h2 {
   margin: 0 0 6px;
-  color: var(--text-strong);
+  color: var(--ui-text-highlighted);
   font-size: clamp(28px, 3.2vw, 40px);
   line-height: 1.08;
 }
@@ -790,10 +785,10 @@ onMounted(async () => {
 .gallery-copy-row input,
 .gallery-link-box input {
   min-height: 40px;
-  border: 1px solid var(--input-border, var(--hairline));
+  border: 1px solid var(--ui-border-accented, var(--ui-border));
   border-radius: 999px;
-  background: var(--input-bg, var(--surface-strong));
-  color: var(--text-strong);
+  background: var(--ui-bg, var(--ui-bg));
+  color: var(--ui-text-highlighted);
   padding: 0 14px;
   outline: none;
 }
@@ -802,8 +797,8 @@ onMounted(async () => {
 .gallery-upload-form input:focus,
 .gallery-upload-form select:focus,
 .gallery-folder-form input:focus {
-  border-color: var(--accent);
-  box-shadow: 0 0 0 3px var(--input-focus, color-mix(in srgb, var(--accent) 20%, transparent));
+  border-color: var(--ui-primary);
+  box-shadow: 0 0 0 3px var(--focus-ring, color-mix(in srgb, var(--ui-primary) 20%, transparent));
 }
 
 .gallery-search input {
@@ -814,16 +809,16 @@ onMounted(async () => {
   display: grid;
   gap: 16px;
   padding: 18px;
-  border: 1px solid var(--hairline);
-  border-radius: 22px;
-  background: var(--surface-strong);
+  border: 1px solid var(--ui-border);
+  border-radius: var(--radius-2xl);
+  background: var(--ui-bg);
   box-shadow: var(--shadow-sm);
 }
 
 .gallery-upload-copy h3 {
   margin: 0 0 4px;
   font-size: 20px;
-  color: var(--text-strong);
+  color: var(--ui-text-highlighted);
 }
 
 .gallery-upload-form {
@@ -833,14 +828,14 @@ onMounted(async () => {
 
 .gallery-file-picker {
   min-height: 44px;
-  border: 1px dashed var(--hairline-strong);
-  border-radius: 16px;
+  border: 1px dashed var(--ui-border-accented);
+  border-radius: var(--radius-xl);
   display: flex;
   align-items: center;
   padding: 0 14px;
   cursor: pointer;
-  background: var(--surface-soft);
-  color: var(--text);
+  background: var(--ui-bg-muted);
+  color: var(--ui-text-highlighted);
 }
 
 .gallery-file-picker input {
@@ -851,9 +846,9 @@ onMounted(async () => {
   display: grid;
   gap: 10px;
   padding: 14px;
-  border-radius: 16px;
-  background: var(--surface-soft);
-  border: 1px solid var(--hairline);
+  border-radius: var(--radius-xl);
+  background: var(--ui-bg-muted);
+  border: 1px solid var(--ui-border);
 }
 
 .gallery-upload-result label {
@@ -861,7 +856,7 @@ onMounted(async () => {
   gap: 6px;
   font-size: 13px;
   font-weight: 700;
-  color: var(--text-soft);
+  color: var(--ui-text-muted);
 }
 
 .gallery-copy-row {
@@ -892,21 +887,21 @@ onMounted(async () => {
 .gallery-card {
   position: relative;
   overflow: hidden;
-  border: 1px solid var(--hairline);
-  border-radius: 22px;
-  background: var(--surface-strong);
+  border: 1px solid var(--ui-border);
+  border-radius: var(--radius-2xl);
+  background: var(--ui-bg);
   box-shadow: var(--shadow-sm);
   transition: transform var(--dur-fast) var(--ease-out), border-color var(--dur-fast) var(--ease-out), box-shadow var(--dur-fast) var(--ease-out);
 }
 
 .gallery-card:hover {
   transform: translate3d(0, -2px, 0);
-  border-color: color-mix(in srgb, var(--accent) 34%, var(--hairline));
+  border-color: color-mix(in srgb, var(--ui-primary) 34%, var(--ui-border));
 }
 
 .gallery-card--selected {
-  border-color: var(--accent);
-  box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent) 18%, transparent);
+  border-color: var(--ui-primary);
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--ui-primary) 18%, transparent);
 }
 
 .gallery-select {
@@ -924,14 +919,14 @@ onMounted(async () => {
 }
 
 .gallery-select--checked {
-  border-color: var(--accent);
-  background: var(--accent);
-  color: var(--accent-contrast);
+  border-color: var(--ui-primary);
+  background: var(--ui-primary);
+  color: var(--ui-text-inverted);
 }
 
 .gallery-thumb {
   aspect-ratio: 1 / 0.74;
-  background: var(--surface-muted);
+  background: var(--ui-bg-muted);
   overflow: hidden;
 }
 
@@ -946,7 +941,7 @@ onMounted(async () => {
   height: 100%;
   display: grid;
   place-items: center;
-  color: var(--text-quiet);
+  color: var(--ui-text-muted);
   font-weight: 700;
 }
 
@@ -964,7 +959,7 @@ onMounted(async () => {
 
 .gallery-card-title strong {
   min-width: 0;
-  color: var(--text-strong);
+  color: var(--ui-text-highlighted);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -973,7 +968,7 @@ onMounted(async () => {
 .gallery-card-title small,
 .gallery-card-meta,
 .gallery-recycle-note {
-  color: var(--text-soft);
+  color: var(--ui-text-muted);
   font-size: 12px;
 }
 
@@ -992,7 +987,7 @@ onMounted(async () => {
 
 .gallery-link-box input {
   width: 100%;
-  border-radius: 12px;
+  border-radius: var(--radius-lg);
   font-size: 12px;
 }
 
@@ -1006,7 +1001,7 @@ onMounted(async () => {
   min-height: 360px;
   display: grid;
   place-items: center;
-  color: var(--text-quiet);
+  color: var(--ui-text-muted);
   font-weight: 700;
 }
 
@@ -1017,7 +1012,7 @@ onMounted(async () => {
 
   .gallery-sidebar {
     border-right: 0;
-    border-bottom: 1px solid var(--hairline);
+    border-bottom: 1px solid var(--ui-border);
   }
 
   .gallery-head {

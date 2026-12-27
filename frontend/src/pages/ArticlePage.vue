@@ -22,8 +22,6 @@
       class="article-layout"
       :class="{
         'editor-mode': showEditor,
-        'left-collapsed': leftCollapsed,
-        'right-collapsed': rightCollapsed,
         'embedded-mode': embeddedMode,
       }"
     >
@@ -32,33 +30,31 @@
           <header class="editor-header">
             <h2>编辑条目（{{ directPublishEdit ? "直接发布" : "提交审核" }}）</h2>
             <div class="article-actions">
-              <button type="button" class="btn" :disabled="savingEdit" @click="cancelEditor">取消</button>
-              <button type="button" class="btn btn-accent" :disabled="savingEdit" @click="saveArticleEdit">
+              <UButton variant="outline" color="neutral" type="button" class="btn" :disabled="savingEdit" @click="cancelEditor">取消</UButton>
+              <UButton type="button" class="btn btn-accent" :disabled="savingEdit" @click="saveArticleEdit">
                 {{ savingEdit ? "提交中..." : directPublishEdit ? "保存并发布" : "提交审核" }}
-              </button>
+              </UButton>
             </div>
           </header>
 
           <div class="editor-meta">
-            <input class="input" v-model="editForm.title" placeholder="条目标题" aria-label="条目标题" />
-            <textarea class="textarea" v-model="editForm.summary" placeholder="条目摘要（可选）" aria-label="条目摘要"></textarea>
-            <input
-              class="input"
+            <UInput variant="none" class="field-shell" :ui="{ base: 'input' }" v-model="editForm.title" placeholder="条目标题" aria-label="条目标题" />
+            <UTextarea variant="none" class="field-shell" :ui="{ base: 'textarea' }" v-model="editForm.summary" placeholder="条目摘要（可选）" aria-label="条目摘要" />
+            <UInput variant="none"
+              class="field-shell" :ui="{ base: 'input' }"
               v-model="editReason"
               :placeholder="directPublishEdit ? '修订说明（可选）' : '修订说明（会进入审核区）'"
-              aria-label="修订说明"
-            />
+              aria-label="修订说明" />
           </div>
 
           <section class="editor-layout">
             <article class="editor-pane card">
               <h3>Markdown 原文</h3>
-              <textarea
-                class="textarea editor-textarea"
+              <UTextarea variant="none"
+                class="field-shell" :ui="{ base: 'textarea editor-textarea' }"
                 v-model="editForm.content_md"
                 placeholder="在这里编辑 Markdown 原文"
-                aria-label="Markdown 正文"
-              ></textarea>
+                aria-label="Markdown 正文" />
             </article>
             <article class="editor-pane card">
               <h3>渲染预览</h3>
@@ -67,45 +63,17 @@
           </section>
         </article>
 
-        <div v-else key="reader" class="article-reader-shell">
-          <aside v-if="!embeddedMode" class="side-panel side-panel--left" :class="{ collapsed: leftCollapsed }">
-            <button
-              type="button"
-              class="side-toggle btn"
-              :aria-expanded="!leftCollapsed"
-              @click="leftCollapsed = !leftCollapsed"
-            >
-              {{ leftCollapsed ? "展开目录" : "折叠目录" }}
-            </button>
-            <div v-show="!leftCollapsed" class="side-content">
-              <section class="panel-block panel-block--toc">
-                <h3>本文目录</h3>
-                <div v-for="item in tocVisibleItems" :key="item.id" class="toc-row" :style="{ paddingLeft: `${item.depth * 14}px` }">
-                  <button
-                    v-if="item.hasChildren"
-                    class="toc-toggle"
-                    type="button"
-                    :aria-expanded="item.isExpanded"
-                    aria-label="展开或收起子标题"
-                    @click.stop="toggleTocExpand(item.id)"
-                  >
-                    <span class="aw-chevron" :class="{ 'is-open': item.isExpanded }" aria-hidden="true">▸</span>
-                  </button>
-                  <span v-else class="toc-toggle toc-toggle--placeholder"></span>
-                  <a :href="`#${item.id}`" class="toc-item" @click.prevent="scrollToArticleAnchor(item.id)">{{ item.text }}</a>
-                </div>
-                <p v-if="!tocVisibleItems.length" class="meta">当前正文暂无子标题目录。</p>
-              </section>
-            </div>
-          </aside>
+        <div v-else key="reader" class="article-reader-shell" :class="{ 'has-outline': tocVisibleItems.length }">
+          <CircuitToc v-if="tocVisibleItems.length" :items="tocVisibleItems"
+            @toggle="toggleTocExpand" @jump="scrollToArticleAnchor" />
 
           <article class="article-main">
             <header class="article-header">
-              <h1>{{ article.title }}</h1>
+              <component :is="hasLeadingTitle ? 'span' : 'h1'" class="reader-title">{{ article.title }}</component>
               <div class="article-actions">
                 <span v-if="articleCategoryLabel" class="pill">{{ articleCategoryLabel }}</span>
                 <span v-if="isDemoArticle" class="pill article-demo-pill">开发环境示例</span>
-                <button
+                <UButton variant="outline" color="neutral"
                   v-if="auth.isAuthenticated && !isDemoArticle"
                   type="button"
                   class="btn"
@@ -120,11 +88,11 @@
                     </span>
                   </Transition>
                   <span class="tabular-nums">({{ article.star_count }})</span>
-                </button>
-                <button v-if="auth.isAuthenticated && !isDemoArticle" type="button" class="btn" @click="openEditor">
+                </UButton>
+                <UButton variant="outline" color="neutral" v-if="auth.isAuthenticated && !isDemoArticle" type="button" class="btn" @click="openEditor">
                   {{ canModerateArticle ? "编辑条目" : "修改条目" }}
-                </button>
-                <button
+                </UButton>
+                <UButton color="error"
                   v-if="canDeleteArticle && !isDemoArticle"
                   type="button"
                   class="btn btn-danger"
@@ -132,8 +100,8 @@
                   @click="removeArticle"
                 >
                   {{ deletingArticle ? "删除中..." : "删除条目" }}
-                </button>
-                <button
+                </UButton>
+                <UButton
                   v-if="canModerateArticle && article.status !== 'published' && !isDemoArticle"
                   type="button"
                   class="btn btn-accent"
@@ -141,15 +109,14 @@
                   @click="publishArticle"
                 >
                   {{ publishingArticle ? "发布中..." : "发布" }}
-                </button>
+                </UButton>
               </div>
             </header>
 
             <div class="article-meta-stack">
-              <div class="article-meta-row">
-                <ContributorsPanel :contributors="articleContributors" />
-                <p class="meta article-updated-at tabular-nums">更新于 {{ formatTime(article.updated_at) }}</p>
-              </div>
+              <ContributorsPanel :key="article.id" :contributors="articleContributors">
+                <time class="article-updated-at tabular-nums" :datetime="article.updated_at">更新于 {{ formatTime(article.updated_at) }}</time>
+              </ContributorsPanel>
             </div>
             <p v-if="article.summary" class="article-summary">{{ article.summary }}</p>
             <div v-if="isDemoArticle" class="article-demo-note">
@@ -158,15 +125,16 @@
             <section ref="articleMarkdownRef" class="markdown article-markdown" v-html="renderedHtml"></section>
           </article>
 
-          <aside class="side-panel side-panel--right" :class="{ collapsed: rightCollapsed }">
-            <button
+          <aside class="discussion">
+            <UButton variant="ghost" color="neutral"
               type="button"
-              class="side-toggle btn"
+              class="discussion-toggle btn"
               :aria-expanded="!rightCollapsed"
               @click="rightCollapsed = !rightCollapsed"
             >
+              <IconMessageSquare :size="16" />
               {{ rightCollapsed ? `展开评论 (${comments.length})` : `收起评论 (${comments.length})` }}
-            </button>
+            </UButton>
             <Transition name="aw-collapse">
               <div v-show="!rightCollapsed" class="side-content">
                 <section class="panel-block">
@@ -179,8 +147,8 @@
                         <span v-if="item.status === 'pending'" class="reply-tag">待审核</span>
                       </div>
                       <div class="comment-tools" v-if="auth.isAuthenticated && !isDemoArticle">
-                        <button type="button" class="btn btn-mini" v-if="item.status === 'visible'" @click="startReply(item)">回复</button>
-                        <button
+                        <UButton variant="outline" color="neutral" size="sm" type="button" class="btn btn-mini" v-if="item.status === 'visible'" @click="startReply(item)">回复</UButton>
+                        <UButton color="error" size="sm"
                           type="button"
                           class="btn btn-mini btn-danger"
                           v-if="canDeleteComment(item)"
@@ -188,7 +156,7 @@
                           @click="removeComment(item)"
                         >
                           {{ deletingCommentId === item.id ? "处理中..." : "删除" }}
-                        </button>
+                        </UButton>
                       </div>
                     </div>
                     <p>{{ item.content }}</p>
@@ -199,25 +167,24 @@
                     <Transition name="aw-collapse">
                       <p class="meta reply-banner" v-if="replyTarget">
                         正在回复 @{{ replyTarget.author.username }}
-                        <button type="button" class="btn btn-mini" @click="cancelReply">取消回复</button>
+                        <UButton variant="outline" color="neutral" size="sm" type="button" class="btn btn-mini" @click="cancelReply">取消回复</UButton>
                       </p>
                     </Transition>
-                    <textarea
+                    <UTextarea variant="none"
                       ref="commentInputRef"
-                      class="textarea"
+                      class="field-shell" :ui="{ base: 'textarea' }"
                       v-model="newComment"
                       placeholder="写下你的评论（Ctrl/Cmd + Enter 提交）"
                       aria-label="评论内容"
-                      @keydown="handleCommentKeydown"
-                    ></textarea>
-                    <button
+                      @keydown="handleCommentKeydown" />
+                    <UButton
                       type="button"
                       class="btn btn-accent"
                       :disabled="submittingComment || !newComment.trim()"
                       @click="submitComment"
                     >
                       {{ submittingComment ? "提交中..." : replyTarget ? "提交回复" : "提交评论" }}
-                    </button>
+                    </UButton>
                   </div>
                   <p v-else-if="isDemoArticle" class="meta">演示文章的评论区为只读样本，用于本地验收布局。</p>
                   <p v-else class="meta">
@@ -236,9 +203,11 @@
 </template>
 
 <script setup>
+import { MessageSquare as IconMessageSquare } from "@lucide/vue";
 import { computed, nextTick, onBeforeUnmount, reactive, ref, watch } from "vue";
 import { RouterLink, useRoute, useRouter } from "vue-router";
 
+import CircuitToc from "../components/CircuitToc.vue";
 import ContributorsPanel from "../components/ContributorsPanel.vue";
 import EmptyErrorState from "../components/EmptyErrorState.vue";
 import SkeletonBlock from "../components/SkeletonBlock.vue";
@@ -250,7 +219,7 @@ import { ARTICLE_HEADING_ID_PREFIX, renderMarkdown, sanitizeArticleHtml } from "
 import { useAuthStore } from "../stores/auth";
 import { useUiStore } from "../stores/ui";
 import { extractApiError, formatDate } from "../utils/format";
-import { safeScrollIntoView } from "../utils/motion";
+import { headingScrollBehavior, safeScrollIntoView } from "../utils/motion";
 
 const route = useRoute();
 const props = defineProps({
@@ -287,6 +256,7 @@ const comments = ref([]);
 const newComment = ref("");
 const renderedHtml = ref("");
 const editorPreviewHtml = ref("");
+const hasLeadingTitle = computed(() => /^\s*<h1[ >]/i.test(renderedHtml.value));
 const tocTree = ref([]);
 const tocExpandedIds = ref(new Set());
 const showEditor = ref(false);
@@ -297,7 +267,6 @@ const publishingArticle = ref(false);
 const submittingComment = ref(false);
 const deletingCommentId = ref(null);
 const replyingToCommentId = ref(null);
-const leftCollapsed = ref(false);
 const rightCollapsed = ref(true);
 const editReason = ref("");
 const articleMarkdownRef = ref(null);
@@ -476,13 +445,19 @@ async function scrollToRouteHash() {
   window.setTimeout(() => {
     const anchorId = decodeURIComponent(String(route.hash || "").replace(/^#/, ""));
     if (!anchorId) return;
-    safeScrollIntoView(resolveArticleAnchorElement(anchorId), { behavior: "smooth", block: "start" });
+    scrollToArticleAnchor(anchorId);
   }, 80);
 }
 
 function scrollToArticleAnchor(anchorId) {
   if (!anchorId) return;
-  safeScrollIntoView(resolveArticleAnchorElement(anchorId), { behavior: "smooth", block: "start" });
+  const heading = resolveArticleAnchorElement(anchorId);
+  if (!heading) return;
+  const distance = heading.getBoundingClientRect().top - 100;
+  safeScrollIntoView(heading, {
+    behavior: headingScrollBehavior(distance, window.innerHeight),
+    block: "start",
+  });
 }
 
 function buildTocTree(items) {
@@ -532,8 +507,13 @@ function flattenVisibleToc(nodes, expandedIds, depth = 0, output = []) {
 }
 
 function collectDefaultExpandedIds(nodes) {
-  void nodes;
-  return new Set();
+  const ids = new Set();
+  function visit(node) {
+    if (node.children.length) ids.add(node.id);
+    node.children.forEach(visit);
+  }
+  nodes.forEach(visit);
+  return ids;
 }
 
 function normalizeTocText(value) {
@@ -583,7 +563,7 @@ function isOverviewNode(node) {
 
 function pruneOverviewToc(nodes) {
   return nodes
-    .filter((node) => !isOverviewNode(node))
+    .flatMap((node) => isOverviewNode(node) ? node.children : [node])
     .map((node) => ({
       ...node,
       children: pruneOverviewToc(node.children || []),
@@ -733,8 +713,8 @@ function startReply(comment) {
   replyingToCommentId.value = comment.id;
   rightCollapsed.value = false;
   nextTick(() => {
-    safeScrollIntoView(commentInputRef.value, { behavior: "smooth", block: "nearest" });
-    commentInputRef.value?.focus?.();
+    safeScrollIntoView(commentInputRef.value?.textareaRef, { behavior: "smooth", block: "nearest" });
+    commentInputRef.value?.textareaRef?.focus?.();
   });
 }
 
@@ -1006,38 +986,27 @@ watch(
 
 .article-reader-shell {
   display: grid;
-  --left-width: 260px;
-  --right-width: 360px;
-  grid-template-columns: var(--left-width) minmax(0, 1fr) var(--right-width);
-  gap: clamp(24px, 3vw, 42px);
+  grid-template-columns: minmax(0, 1fr);
+  gap: 22px clamp(32px, 4vw, 68px);
+  align-items: start;
 }
-
-.article-layout.embedded-mode .article-reader-shell {
-  grid-template-columns: minmax(0, 1fr) var(--right-width);
+.article-layout:not(.embedded-mode) .article-reader-shell {
+  max-width: 1140px;
+  margin: 18px auto;
 }
-
-.article-layout.embedded-mode .article-main {
-  grid-column: 1;
-  grid-row: 1;
+@media (min-width: 961px) {
+  .article-reader-shell.has-outline { grid-template-columns: minmax(0, 1fr) clamp(180px, 15vw, 232px); }
+  .article-reader-shell > .outline-nav { grid-column: 2; grid-row: 1 / span 2; }
+  .article-reader-shell > .article-main { grid-column: 1; grid-row: 1; }
 }
-
-.article-layout.embedded-mode .side-panel--right {
-  grid-column: 2;
-  grid-row: 1;
-}
-
-.article-layout.left-collapsed .article-reader-shell {
-  --left-width: 46px;
-}
-
-.article-layout.right-collapsed .article-reader-shell {
-  --right-width: 46px;
-}
+.discussion { grid-column: 1; min-width: 0; border-top: 1px solid var(--ui-border); padding-top: 18px; }
+.discussion-toggle.btn { gap: 8px; border-radius: var(--radius-md); }
+.article-markdown :deep(:is(h1,h2,h3,h4,h5,h6)) { scroll-margin-top: 100px; }
 
 .is-starred-btn {
-  border-color: color-mix(in srgb, var(--accent) 44%, var(--hairline));
-  background: color-mix(in srgb, var(--accent) 12%, var(--surface-strong));
-  color: var(--accent);
+  border-color: color-mix(in srgb, var(--ui-primary) 44%, var(--ui-border));
+  background: color-mix(in srgb, var(--ui-primary) 12%, var(--ui-bg));
+  color: var(--ui-primary);
 }
 
 .reply-banner {
@@ -1048,7 +1017,7 @@ watch(
 }
 
 .comment-login-link {
-  color: var(--accent);
+  color: var(--ui-primary);
   font-weight: 600;
   text-decoration: underline;
   text-underline-offset: 2px;
@@ -1111,117 +1080,22 @@ watch(
   --right-width: 46px;
 }
 
-.side-panel {
-  align-self: start;
-  position: sticky;
-  top: 94px;
-  max-height: calc(100vh - 108px);
-  overflow: auto;
-}
-
-.side-panel--left {
-  grid-column: 1;
-  grid-row: 1;
-  border-right: 1px solid var(--hairline);
-  padding-right: 12px;
-}
-
-.side-panel--right {
-  grid-column: 3;
-  grid-row: 1;
-  border-left: 1px solid var(--hairline);
-  padding-left: 12px;
-}
-
-.side-content {
-  margin-top: 10px;
-}
-
-.side-panel.collapsed {
-  overflow: visible;
-}
-
-.side-toggle {
-  width: 100%;
-}
-
-.side-panel.collapsed .side-toggle {
-  width: 36px;
-  min-height: 112px;
-  padding: 8px;
-  writing-mode: vertical-rl;
-  text-orientation: mixed;
-  line-height: 1.2;
-}
-
-.side-panel--left.collapsed .side-toggle {
-  margin-left: auto;
-}
-
-.side-panel--right.collapsed .side-toggle {
-  margin-right: auto;
-}
+.side-content { margin-top: 14px; }
 
 .panel-block h3 {
   margin-bottom: 10px;
   font-size: 22px;
 }
 
-.toc-item {
-  display: block;
-  color: var(--text-strong);
-  font-size: 15px;
-  line-height: 1.35;
-  padding: 4px 8px;
-  border-radius: 8px;
-  transition: background-color 0.18s ease, color 0.18s ease;
-}
-
-.toc-item:hover {
-  background: color-mix(in srgb, var(--accent) 10%, transparent);
-  color: var(--accent);
-}
-
-.toc-row {
-  display: flex;
-  align-items: center;
-  gap: 3px;
-  margin: 5px 0;
-}
-
-.toc-toggle {
-  width: 18px;
-  height: 18px;
-  border: 0;
-  border-radius: 6px;
-  background: transparent;
-  color: var(--text-quiet);
-  font-size: 13px;
-  line-height: 1;
-  padding: 0;
-  cursor: pointer;
-}
-
-.toc-toggle:hover {
-  background: var(--accent-soft);
-}
-
-.toc-toggle--placeholder {
-  display: inline-block;
-  cursor: default;
-}
-
 .article-main {
   min-width: 0;
-  grid-column: 2;
-  grid-row: 1;
-  font-size: 90%;
+  grid-column: 1;
 }
 
 .article-layout:not(.embedded-mode) .article-main {
-  border: 1px solid var(--hairline);
+  border: 1px solid var(--ui-border);
   border-radius: var(--radius-lg);
-  background: var(--surface);
+  background: var(--ui-bg);
   padding: clamp(16px, 2.2vw, 28px);
   box-shadow: var(--shadow-sm);
 }
@@ -1234,8 +1108,8 @@ watch(
 }
 
 .article-header h1 {
-  font-size: clamp(42px, 5.4vw, 72px);
-  line-height: 1.02;
+  font-size: clamp(30px, 3vw, 40px);
+  line-height: 1.25;
 }
 
 .article-actions {
@@ -1251,138 +1125,28 @@ watch(
   margin: 2px 0 12px;
 }
 
-.article-meta-row {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 12px;
-}
-
-.contributors-toggle {
-  display: inline-flex;
-  align-items: center;
-  gap: 10px;
-  min-height: 42px;
-  padding: 8px 14px;
-  border: 1px solid color-mix(in srgb, var(--hairline) 92%, transparent);
-  border-radius: var(--radius-md);
-  background: color-mix(in srgb, var(--surface-soft) 84%, white 16%);
-  color: var(--text-strong);
-  font: inherit;
-  cursor: pointer;
-  transition: border-color 0.18s ease, background-color 0.18s ease, color 0.18s ease;
-}
-
-.contributors-toggle:hover,
-.contributors-toggle.is-open {
-  border-color: color-mix(in srgb, var(--accent) 38%, var(--hairline));
-  background: color-mix(in srgb, var(--accent) 8%, var(--surface-soft));
-}
-
-.contributors-toggle-title {
-  font-weight: 600;
-}
-
-.contributors-toggle-count,
-.contributors-toggle-icon {
-  color: var(--text-quiet);
-}
-
 .article-updated-at {
-  margin: 0;
-}
-
-.contributors-panel {
-  max-width: 760px;
-  border: 1px solid color-mix(in srgb, var(--hairline) 92%, transparent);
-  border-radius: var(--radius-md);
-  background: color-mix(in srgb, var(--surface-soft) 92%, white 8%);
-  padding: 12px;
-}
-
-.contributors-list {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(118px, 1fr));
-  gap: 10px;
-}
-
-.contributors-item {
-  display: grid;
-  justify-items: center;
-  gap: 8px;
-  min-width: 0;
-  padding: 14px 10px;
-  border: 1px solid color-mix(in srgb, var(--hairline) 88%, transparent);
-  border-radius: 12px;
-  background: color-mix(in srgb, var(--surface-strong) 76%, white 24%);
-  text-align: center;
-}
-
-.contributors-item-head {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  flex-wrap: wrap;
-  gap: 6px;
-  min-width: 0;
-  width: 100%;
-}
-
-.contributors-avatar {
-  width: 48px;
-  height: 48px;
-  border-radius: 999px;
-  object-fit: cover;
-  background: color-mix(in srgb, var(--accent) 12%, var(--surface-soft));
-  border: 1px solid color-mix(in srgb, var(--hairline) 78%, transparent);
-}
-
-.contributors-name {
-  min-width: 0;
-  max-width: 100%;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.contributors-item-meta {
-  display: -webkit-box;
-  min-height: 38px;
-  margin: 0;
-  overflow: hidden;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
-  line-height: 1.5;
-}
-
-.contributors-badge {
-  display: inline-flex;
-  align-items: center;
-  min-height: 24px;
-  padding: 2px 8px;
-  border-radius: 999px;
-  background: color-mix(in srgb, var(--accent) 14%, transparent);
-  color: var(--accent);
-  font-size: 13px;
-  font-weight: 600;
+  color:var(--ui-text-muted);
+  font-size:13px;
+  white-space:nowrap;
 }
 
 .article-summary {
   margin: 8px 0 16px;
-  color: var(--text-soft);
+  color: var(--ui-text-muted);
   font-size: 16px;
 }
 
 .article-demo-pill {
-  background: color-mix(in srgb, var(--accent) 14%, var(--surface-strong));
+  background: color-mix(in srgb, var(--ui-primary) 14%, var(--ui-bg));
 }
 
 .article-demo-note {
   margin: 0 0 16px;
-  border: 1px dashed color-mix(in srgb, var(--accent) 36%, transparent);
+  border: 1px dashed color-mix(in srgb, var(--ui-primary) 36%, transparent);
   border-radius: calc(var(--radius-sm) + 2px);
-  background: color-mix(in srgb, var(--accent) 7%, var(--surface-soft));
-  color: var(--text-soft);
+  background: color-mix(in srgb, var(--ui-primary) 7%, var(--ui-bg-muted));
+  color: var(--ui-text-muted);
   padding: 10px 12px;
   font-size: 14px;
 }
@@ -1397,9 +1161,9 @@ watch(
 }
 
 .panel-block {
-  border: 1px solid var(--hairline);
+  border: 1px solid var(--ui-border);
   border-radius: var(--radius-md);
-  background: var(--surface);
+  background: var(--ui-bg);
   padding: 12px;
   margin-bottom: 12px;
   box-shadow: var(--shadow-sm);
@@ -1414,9 +1178,9 @@ watch(
 }
 
 .comment {
-  border: 1px solid var(--hairline);
+  border: 1px solid var(--ui-border);
   border-radius: calc(var(--radius-sm) + 2px);
-  background: var(--surface-soft);
+  background: var(--ui-bg-muted);
   padding: 10px 12px;
   margin-top: 10px;
 }
@@ -1441,7 +1205,7 @@ watch(
 
 .reply-tag {
   margin-left: 6px;
-  color: var(--text-quiet);
+  color: var(--ui-text-muted);
 }
 
 .comment:first-of-type {
@@ -1460,52 +1224,7 @@ watch(
   gap: 8px;
 }
 
-:global(html[data-theme="academic"]) .article-layout:not(.embedded-mode) .article-main {
-  background: var(--surface-strong);
-  box-shadow: var(--card-shadow);
-}
-
-:global(html[data-theme="academic"]) .toc-item {
-  font-family: var(--font-reading);
-  letter-spacing: 0.01em;
-}
-
-:global(html[data-theme="academic"]) .comment {
-  background: var(--surface-strong);
-}
-
-:global(html[data-theme="geek"]) .article-layout:not(.embedded-mode) .article-main,
-:global(html[data-theme="geek"]) .comment {
-  border-width: 2px;
-}
-
-:global(html[data-theme="geek"]) .article-demo-note {
-  border-width: 2px;
-}
-
-:global(html[data-theme="geek"]) .toc-item,
-:global(html[data-theme="geek"]) .panel-block h3 {
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
-}
-
-:global(html[data-theme="geek"]) .comment {
-  box-shadow: var(--shadow-sm);
-}
-
 @media (max-width: 1260px) {
-  .article-reader-shell,
-  .article-layout.embedded-mode .article-reader-shell {
-    grid-template-columns: 1fr;
-    gap: 14px;
-  }
-
-  .article-layout.embedded-mode .article-main,
-  .article-layout.embedded-mode .side-panel--right {
-    grid-column: auto;
-    grid-row: auto;
-  }
-
   .editor-layout {
     grid-template-columns: 1fr;
   }
@@ -1518,46 +1237,16 @@ watch(
     max-height: none;
   }
 
-  .side-panel {
-    position: static;
-    max-height: none;
-    overflow: visible;
-    border: 0;
-    padding: 0;
-  }
-
-  .side-panel--left,
-  .side-panel--right,
-  .article-main {
-    grid-column: auto;
-    grid-row: auto;
-  }
-
   .side-content {
     margin-top: 8px;
   }
 
-  .side-panel.collapsed .side-toggle {
-    width: auto;
-    min-height: 0;
-    padding: 9px 14px;
-    writing-mode: horizontal-tb;
-  }
-
-  .side-panel--left.collapsed .side-toggle,
-  .side-panel--right.collapsed .side-toggle {
-    margin: 0;
-  }
 }
 
 @media (max-width: 960px) {
   .article-layout,
   .article-layout.embedded-mode {
     gap: 12px;
-  }
-
-  .toc-item {
-    font-size: 15px;
   }
 
   .article-header {
@@ -1582,24 +1271,7 @@ watch(
     width: 100%;
   }
 
-  .article-meta-row {
-    align-items: flex-start;
-    gap: 10px;
-  }
-
-  .contributors-toggle {
-    width: 100%;
-    justify-content: space-between;
-  }
-
-  .contributors-panel {
-    max-width: none;
-  }
-
-  .side-panel--right {
-    border-left: 0;
-    padding-left: 0;
-  }
+  .article-updated-at {font-size:12px;}
 
   .comment-head {
     flex-direction: column;
@@ -1650,9 +1322,7 @@ watch(
   gap: clamp(24px, 3vw, 42px);
 }
 
-.article-layout:not(.embedded-mode) .article-main,
-:global(html[data-theme="academic"]) .article-layout:not(.embedded-mode) .article-main,
-:global(html[data-theme="geek"]) .article-layout:not(.embedded-mode) .article-main {
+.article-layout:not(.embedded-mode) .article-main {
   border: 0;
   border-radius: 0;
   background: transparent;
@@ -1662,20 +1332,6 @@ watch(
 
 .article-summary {
   max-width: 72ch;
-}
-
-.side-panel {
-  padding-top: 4px;
-}
-
-.side-panel--left {
-  border-right: 1px solid color-mix(in srgb, var(--hairline) 82%, transparent);
-  padding-right: 16px;
-}
-
-.side-panel--right {
-  border-left: 1px solid color-mix(in srgb, var(--hairline) 82%, transparent);
-  padding-left: 16px;
 }
 
 .panel-block {
@@ -1688,7 +1344,7 @@ watch(
 }
 
 .panel-block + .panel-block {
-  border-top: 1px solid color-mix(in srgb, var(--hairline) 84%, transparent);
+  border-top: 1px solid color-mix(in srgb, var(--ui-border) 84%, transparent);
   padding-top: 18px;
 }
 
@@ -1698,19 +1354,12 @@ watch(
 
 .comment {
   border: 0;
-  border-bottom: 1px solid color-mix(in srgb, var(--hairline) 84%, transparent);
+  border-bottom: 1px solid color-mix(in srgb, var(--ui-border) 84%, transparent);
   border-radius: 0;
   background: transparent;
   box-shadow: none;
   padding: 0 0 16px;
   margin-top: 16px;
-}
-
-:global(html[data-theme="academic"]) .comment,
-:global(html[data-theme="geek"]) .comment {
-  background: transparent;
-  box-shadow: none;
-  border-width: 0 0 1px 0;
 }
 
 .comment:last-of-type {
@@ -1721,15 +1370,15 @@ watch(
 .comment-form {
   margin-top: 18px;
   padding-top: 18px;
-  border-top: 1px solid color-mix(in srgb, var(--hairline) 84%, transparent);
+  border-top: 1px solid color-mix(in srgb, var(--ui-border) 84%, transparent);
 }
 
 .article-markdown :deep(table) {
   border-collapse: collapse;
   border-spacing: 0;
   border: 0;
-  border-top: 2px solid color-mix(in srgb, var(--text-strong) 76%, transparent);
-  border-bottom: 2px solid color-mix(in srgb, var(--text-strong) 76%, transparent);
+  border-top: 2px solid color-mix(in srgb, var(--ui-text-highlighted) 76%, transparent);
+  border-bottom: 2px solid color-mix(in srgb, var(--ui-text-highlighted) 76%, transparent);
   border-radius: 0;
   background: transparent;
   box-shadow: none;
@@ -1738,18 +1387,18 @@ watch(
 .article-markdown :deep(th),
 .article-markdown :deep(td) {
   border: 0;
-  border-bottom: 1px solid color-mix(in srgb, var(--hairline-strong) 88%, transparent);
+  border-bottom: 1px solid color-mix(in srgb, var(--ui-border-accented) 88%, transparent);
   background: transparent;
   padding: 10px 12px;
 }
 
 .article-markdown :deep(th + th),
 .article-markdown :deep(td + td) {
-  border-left: 1px solid color-mix(in srgb, var(--hairline) 92%, transparent);
+  border-left: 1px solid color-mix(in srgb, var(--ui-border) 92%, transparent);
 }
 
 .article-markdown :deep(thead th) {
-  background: var(--table-head-bg);
+  background: var(--ui-bg-muted);
 }
 
 .article-markdown :deep(tbody tr:nth-child(odd)),
@@ -1762,18 +1411,6 @@ watch(
   box-shadow: none;
 }
 
-@media (max-width: 1260px) {
-  .side-panel {
-    padding-top: 0;
-  }
-
-  .side-panel--left,
-  .side-panel--right {
-    border: 0;
-    padding: 0;
-  }
-}
-
 @media (max-width: 960px) {
   .article-layout:not(.embedded-mode) .article-main {
     padding-top: 0;
@@ -1784,4 +1421,12 @@ watch(
     padding-top: 14px;
   }
 }
+
+.article-header {align-items:center;flex-wrap:wrap;}
+.article-header span.reader-title {color:var(--ui-text-highlighted);font-size:18px;font-weight:600;}
+.article-header h1.reader-title,.article-main .article-markdown :deep(h1) {font-size:clamp(26px,2.4vw,36px);line-height:1.36;letter-spacing:-.025em;}
+.article-main .article-markdown :deep(h2) {font-size:clamp(22px,2vw,27px);line-height:1.45;}
+.article-main .article-markdown :deep(h3) {font-size:20px;line-height:1.5;}
+.article-main .article-markdown :deep(p) {line-height:1.9;}
+@media(max-width:960px){.article-header {align-items:flex-start;}}
 </style>

@@ -1,28 +1,31 @@
 <template>
   <Transition name="aw-collapse">
     <div v-if="visible && announcement" class="announcement-banner" role="region" aria-label="站内重要公告">
-      <button class="banner-main" type="button" @click="openAnnouncement">
+      <UButton variant="ghost" color="neutral" class="banner-main" type="button" aria-haspopup="dialog" @click="preview = announcement">
+        <Megaphone :size="16" />
         <span class="banner-level" :class="`banner-level--${announcement.level || 'normal'}`">
           {{ levelLabel }}
         </span>
         <strong>{{ announcement.title }}</strong>
         <span v-if="announcement.summary" class="banner-summary">{{ announcement.summary }}</span>
-      </button>
-      <button class="banner-close" type="button" aria-label="关闭公告横幅" @click="dismissBanner">×</button>
+      </UButton>
+      <UButton variant="ghost" color="neutral" class="banner-close" type="button" aria-label="关闭公告横幅" @click="dismissBanner"><X :size="16" /></UButton>
     </div>
   </Transition>
+  <AnnouncementModal preview :visible="!!preview" :announcement="preview" @close="preview = null" />
 </template>
 
 <script setup>
 import { computed, onMounted, ref, watch } from "vue";
-import { useRouter } from "vue-router";
+import { Megaphone, X } from "@lucide/vue";
+import AnnouncementModal from "./AnnouncementModal.vue";
 
 import api from "../services/api";
 import { useAuthStore } from "../stores/auth";
 import { useUiStore } from "../stores/ui";
 
 const auth = useAuthStore();
-const router = useRouter();
+const preview = ref(null);
 const ui = useUiStore();
 const announcement = ref(null);
 const dismissedKey = ref("");
@@ -88,14 +91,6 @@ function dismissBanner() {
   });
 }
 
-async function openAnnouncement() {
-  if (!announcement.value?.id) return;
-  await router.push({
-    name: "announcements",
-    query: { announcement: String(announcement.value.id) },
-  });
-}
-
 onMounted(() => {
   loadBanner();
 });
@@ -115,8 +110,8 @@ watch(
   justify-content: center;
   gap: 8px;
   padding: 8px 16px;
-  border-bottom: 1px solid var(--hairline);
-  background: color-mix(in srgb, var(--accent) 8%, var(--surface-strong));
+  border-bottom: 1px solid var(--ui-border);
+  background: color-mix(in srgb, var(--ui-primary) 8%, var(--ui-bg));
 }
 
 .banner-main {
@@ -131,26 +126,31 @@ watch(
   border-radius: 999px;
   padding: 2px 6px;
   background: transparent;
-  color: var(--text);
+  color: var(--ui-text-highlighted);
   font: inherit;
   cursor: pointer;
   transition: opacity var(--dur-fast, 150ms) var(--ease-standard, ease);
 }
 
 .banner-main:hover strong {
-  color: var(--accent);
+  color: var(--ui-primary);
 }
 
+.banner-main svg {flex:none;color:var(--ui-primary-text);}
 .banner-main strong {
-  color: var(--text-strong);
+  overflow:hidden;
+  text-overflow:ellipsis;
+  font-size:14px;
+  color: var(--ui-text-highlighted);
   white-space: nowrap;
   transition: color var(--dur-fast, 150ms) var(--ease-standard, ease);
 }
 
 .banner-summary {
+  font-size:13px;
   min-width: 0;
   overflow: hidden;
-  color: var(--muted);
+  color: var(--ui-text-muted);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -162,30 +162,31 @@ watch(
   min-height: 24px;
   padding: 0 9px;
   border-radius: 999px;
-  background: var(--pill-bg);
-  color: var(--pill-text);
+  background: var(--ui-bg-accented);
+  color: var(--ui-primary);
   font-size: 12px;
   font-weight: 800;
 }
 
 .banner-level--emergency {
-  background: color-mix(in srgb, var(--danger) 16%, var(--surface-strong));
-  color: var(--danger);
+  background: color-mix(in srgb, var(--ui-error) 16%, var(--ui-bg));
+  color: var(--ui-error);
 }
 
 .banner-level--important {
-  background: var(--surface-warning);
-  color: var(--surface-warning-text);
+  background: var(--ui-bg-muted);
+  color: var(--ui-warning);
 }
 
 .banner-close {
   flex: 0 0 auto;
   width: 30px;
   height: 30px;
-  border: 1px solid var(--hairline);
-  border-radius: 999px;
-  background: var(--surface-strong);
-  color: var(--text-soft);
+  padding:0;
+  border:0;
+  border-radius:var(--radius-md);
+  background:transparent;
+  color: var(--ui-text-muted);
   cursor: pointer;
   font-size: 18px;
   line-height: 1;
@@ -199,8 +200,8 @@ watch(
 }
 
 .banner-close:hover {
-  background: var(--surface-soft);
-  color: var(--text-strong);
+  background: var(--ui-bg-muted);
+  color: var(--ui-text-highlighted);
 }
 
 .banner-close:active {

@@ -11,7 +11,7 @@
 
     <div class="atlas-grid">
       <template v-for="day in days" :key="day.dateKey">
-        <button
+        <UButton variant="ghost" color="neutral"
           v-if="day.canRepair"
           type="button"
           class="atlas-day is-clickable"
@@ -23,7 +23,7 @@
         >
           <span class="atlas-day__number">{{ day.day }}</span>
           <i class="atlas-day__star" :style="{ '--level': Math.max(day.level, day.today ? progress : 0) }"></i>
-        </button>
+        </UButton>
         <div v-else class="atlas-day" :class="dayClass(day)">
           <span class="atlas-day__number">{{ day.day }}</span>
           <i class="atlas-day__star" :style="{ '--level': Math.max(day.level, day.today ? progress : 0) }"></i>
@@ -54,36 +54,36 @@
             {{ pendingMakeup.assignment?.target?.name || pendingMakeup.assignment?.target_key }}
           </a>
           <span v-else>{{ pendingMakeup.assignment?.target?.name || pendingMakeup.assignment?.target_key }}</span>
-          <button
+          <UButton variant="ghost" color="neutral"
             type="button"
             :disabled="busyAction === 'check-makeup'"
             @click="$emit('check-makeup', pendingMakeup.assignment?.id)"
           >
             {{ busyAction === "check-makeup" ? "检测中..." : "检测 AC" }}
-          </button>
+          </UButton>
         </div>
         <div class="atlas-tools__line">
-          <input v-model="targetDate" type="date" :max="yesterday" aria-label="补签日期" />
-          <button
+          <UInput variant="none" v-model="targetDate" type="date" :max="yesterday" aria-label="补签日期" />
+          <UButton variant="ghost" color="neutral"
             type="button"
             :disabled="wallet.makeup < 1 || !targetDate || Boolean(busyAction)"
             @click="$emit('makeup', targetDate, 'normal')"
           >
             {{ busyAction === "makeup" ? "处理中..." : `补签 ${wallet.makeup}` }}
-          </button>
-          <button
+          </UButton>
+          <UButton variant="ghost" color="neutral"
             type="button"
             :disabled="wallet.super_makeup < 1 || !targetDate || Boolean(busyAction)"
             @click="$emit('makeup', targetDate, 'super')"
           >
             {{ busyAction === "makeup" ? "处理中..." : `超级 ${wallet.super_makeup}` }}
-          </button>
+          </UButton>
         </div>
         <div class="atlas-tools__line">
-          <input v-model.trim="redeemCode" placeholder="输入兑换码（至少 6 位）" aria-label="兑换码" @keyup.enter="redeem" />
-          <button type="button" :disabled="redeemCode.length < 6 || Boolean(busyAction)" @click="redeem">
+          <UInput variant="none" v-model.trim="redeemCode" placeholder="输入兑换码（至少 6 位）" aria-label="兑换码" @keyup.enter="redeem" />
+          <UButton variant="ghost" color="neutral" type="button" :disabled="redeemCode.length < 6 || Boolean(busyAction)" @click="redeem">
             {{ busyAction === "redeem" ? "兑换中..." : "兑换" }}
-          </button>
+          </UButton>
         </div>
       </div>
     </div>
@@ -184,55 +184,55 @@ function dayClass(day) {
 </script>
 
 <style scoped>
-.atlas-panel { padding: clamp(22px, 3vw, 38px); border: 1px solid rgba(255, 255, 255, 0.08); border-radius: 24px; background: rgba(10, 14, 25, 0.78); }
-.atlas-head { display: flex; justify-content: space-between; gap: 24px; padding-bottom: 24px; border-bottom: 1px solid rgba(255, 255, 255, 0.07); }
-.atlas-eyebrow { color: #d9ac5d; font-size: 11px; letter-spacing: 0.2em; }
-.atlas-head h2 { margin: 8px 0; color: #f2f0e8; font: 600 clamp(24px, 3vw, 38px)/1.2 Georgia, "Songti SC", serif; }
-.atlas-head p { margin: 0; color: #8f9bad; font-size: 13px; }
+.atlas-panel { padding: clamp(22px, 3vw, 38px); border: 1px solid var(--ui-border); border-radius: var(--radius-2xl); background: var(--ui-bg); }
+.atlas-head { display: flex; justify-content: space-between; gap: 24px; padding-bottom: 24px; border-bottom: 1px solid var(--ui-border); }
+.atlas-eyebrow { color: var(--ui-text-highlighted); font-size: 11px; letter-spacing: 0.2em; }
+.atlas-head h2 { margin: 8px 0; color: var(--ui-text-highlighted); font: 600 clamp(24px, 3vw, 38px)/1.2 Georgia, "Songti SC", serif; }
+.atlas-head p { margin: 0; color: var(--ui-text-muted); font-size: 13px; }
 .atlas-score { display: grid; align-content: center; justify-items: end; min-width: 100px; }
-.atlas-score strong { color: #f2c56e; font: 600 42px/1 Georgia, serif; font-variant-numeric: tabular-nums; }
-.atlas-score span { color: #8c98ab; font-size: 11px; }
+.atlas-score strong { color: var(--ui-text-highlighted); font: 600 42px/1 Georgia, serif; font-variant-numeric: tabular-nums; }
+.atlas-score span { color: var(--ui-text-highlighted); font-size: 11px; }
 .atlas-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 9px; padding: 20px 0 12px; }
-.atlas-day { position: relative; min-height: 74px; display: grid; place-items: center; padding: 0; font: inherit; color: inherit; border: 1px solid rgba(255,255,255,0.06); border-radius: 13px; background: rgba(255,255,255,0.018); transition: border-color var(--dur-fast) var(--ease-out), background-color var(--dur-fast) var(--ease-out), transform var(--dur-fast) var(--ease-out); }
+.atlas-day { position: relative; min-height: 74px; display: grid; place-items: center; padding: 0; font: inherit; color: inherit; border: 1px solid var(--ui-border); border-radius: 13px; background: var(--ui-bg); transition: border-color var(--dur-fast) var(--ease-out), background-color var(--dur-fast) var(--ease-out), transform var(--dur-fast) var(--ease-out); }
 .atlas-day.is-clickable { cursor: pointer; }
-.atlas-day.is-clickable:hover { border-color: rgba(226, 180, 93, 0.42); background: rgba(226, 180, 93, 0.05); transform: translate3d(0, -1px, 0); }
+.atlas-day.is-clickable:hover { border-color: var(--ui-primary); background: var(--ui-bg-accented); transform: translate3d(0, -1px, 0); }
 .atlas-day.is-clickable:active { transform: scale(0.97); }
 .atlas-day.is-clickable:focus-visible,
 .atlas-tools input:focus-visible,
-.atlas-tools button:focus-visible { outline: 2px solid rgba(92, 205, 244, 0.72); outline-offset: 2px; }
-.atlas-day.is-selected { border-color: #5ccdf4; background: rgba(92, 205, 244, 0.12); box-shadow: 0 0 0 1px rgba(92, 205, 244, 0.35); }
-.atlas-day__number { position: absolute; top: 7px; left: 8px; color: #7e8b9f; font-size: 11px; font-variant-numeric: tabular-nums; }
-.atlas-day__star { --level: 0; width: calc(5px + var(--level) * 4px); height: calc(5px + var(--level) * 4px); border-radius: 50%; background: rgba(255, 198, 92, calc(0.16 + var(--level) * 0.24)); box-shadow: 0 0 calc(var(--level) * 8px) rgba(255, 186, 70, calc(var(--level) * 0.22)); }
-.atlas-day small { position: absolute; bottom: 6px; color: #e2b45d; font-size: 10px; letter-spacing: .08em; }
-.atlas-day.is-today { border-color: rgba(226,180,93,.55); background: rgba(226,180,93,.045); }
-.atlas-day.is-repaired { border-style: dashed; border-color: rgba(112,184,255,.55); }
-.atlas-day.is-super-repaired .atlas-day__star { background: #dff7ff; box-shadow: 0 0 7px #fff, 0 0 20px #63c9ff; }
+.atlas-tools button:focus-visible { outline: 2px solid var(--ui-primary); outline-offset: 2px; }
+.atlas-day.is-selected { border-color: var(--ui-primary); background: var(--ui-bg-accented); box-shadow: none; }
+.atlas-day__number { position: absolute; top: 7px; left: 8px; color: var(--ui-text-highlighted); font-size: 11px; font-variant-numeric: tabular-nums; }
+.atlas-day__star { --level: 0; width: calc(5px + var(--level) * 4px); height: calc(5px + var(--level) * 4px); border-radius: 50%; background: var(--ui-bg); box-shadow: none; }
+.atlas-day small { position: absolute; bottom: 6px; color: var(--ui-text-muted); font-size: 10px; letter-spacing: .08em; }
+.atlas-day.is-today { border-color: var(--ui-border); background: var(--ui-bg); }
+.atlas-day.is-repaired { border-style: dashed; border-color: var(--ui-border); }
+.atlas-day.is-super-repaired .atlas-day__star { background: var(--ui-bg); box-shadow: none; }
 .atlas-day.is-future { opacity: .35; }
-.atlas-legend { display: flex; flex-wrap: wrap; gap: 16px; margin-bottom: 14px; color: #8c98ab; font-size: 12px; }
+.atlas-legend { display: flex; flex-wrap: wrap; gap: 16px; margin-bottom: 14px; color: var(--ui-text-highlighted); font-size: 12px; }
 .atlas-legend span { display: inline-flex; align-items: center; gap: 7px; }
 .atlas-foot { display: grid; grid-template-columns: 1fr 1fr minmax(260px, .9fr); gap: 10px; }
-.streak-card, .atlas-tools { display: flex; align-items: center; gap: 12px; padding: 15px; border-radius: 14px; background: rgba(255,255,255,.03); }
+.streak-card, .atlas-tools { display: flex; align-items: center; gap: 12px; padding: 15px; border-radius: var(--radius-xl); background: var(--ui-bg); }
 .streak-icon { width: 38px; height: 38px; display: grid; place-items: center; border-radius: 50%; }
-.streak-icon--gold { color: #f4c267; background: rgba(244,194,103,.1); }
-.streak-icon--cyan { color: #66d8ff; background: rgba(102,216,255,.1); }
+.streak-icon--gold { color: var(--ui-text-highlighted); background: var(--ui-bg); }
+.streak-icon--cyan { color: var(--ui-text-highlighted); background: var(--ui-bg); }
 .streak-card div { display: grid; grid-template-columns: auto auto; align-items: baseline; gap: 6px; }
-.streak-card small { color: #8d9ab0; font-size: 12px; }
-.streak-card strong { color: #f2f0e8; font-size: 16px; font-variant-numeric: tabular-nums; }
-.streak-card p { grid-column: 1 / 3; margin: 3px 0 0; color: #7e8b9f; font-size: 11px; }
+.streak-card small { color: var(--ui-text-muted); font-size: 12px; }
+.streak-card strong { color: var(--ui-text-highlighted); font-size: 16px; font-variant-numeric: tabular-nums; }
+.streak-card p { grid-column: 1 / 3; margin: 3px 0 0; color: var(--ui-text-muted); font-size: 11px; }
 .atlas-tools { display:grid; gap:7px; }
-.makeup-task { display:grid; grid-template-columns:1fr auto; gap:4px 8px; padding:9px 10px; border:1px solid rgba(92,205,244,.22); border-radius:9px; background:rgba(92,205,244,.055); }
-.makeup-task span { color:#6ed4f5; font-size:11px; letter-spacing:.04em; }
-.makeup-task a { grid-column:1; overflow:hidden; color:#edf5f8; font-size:12px; text-decoration:none; text-overflow:ellipsis; white-space:nowrap; }
+.makeup-task { display:grid; grid-template-columns:1fr auto; gap:4px 8px; padding:9px 10px; border:1px solid var(--ui-border); border-radius:9px; background:var(--ui-bg); }
+.makeup-task span { color:var(--ui-text-highlighted); font-size:11px; letter-spacing:.04em; }
+.makeup-task a { grid-column:1; overflow:hidden; color:var(--ui-text-highlighted); font-size:12px; text-decoration:none; text-overflow:ellipsis; white-space:nowrap; }
 .makeup-task button { grid-column:2; grid-row:1 / 3; }
 .atlas-tools__line { display:flex; gap:6px; }
-.atlas-tools input { min-width:0; width:100%; min-height:36px; border:1px solid rgba(255,255,255,.12); border-radius:8px; outline:0; padding:7px 9px; color:#e5eaf0; background:rgba(0,0,0,.22); font:inherit; font-size:12px; color-scheme:dark; }
-.atlas-tools button { flex:0 0 auto; min-height:36px; border:0; border-radius:8px; padding:7px 11px; color:#171c27; background:#dcb05b; font:inherit; font-size:12px; font-weight:800; cursor:pointer; font-variant-numeric:tabular-nums; transition: opacity var(--dur-fast) var(--ease-out), transform var(--dur-fast) var(--ease-out); }
+.atlas-tools input { min-width:0; width:100%; min-height:36px; border:1px solid var(--ui-border); border-radius:8px; outline:0; padding:7px 9px; color:var(--ui-text-highlighted); background:var(--ui-bg); font:inherit; font-size:12px; color-scheme:dark; }
+.atlas-tools button { flex:0 0 auto; min-height:36px; border:0; border-radius:8px; padding:7px 11px; color:var(--ui-text-highlighted); background:var(--ui-bg-muted); font:inherit; font-size:12px; font-weight:800; cursor:pointer; font-variant-numeric:tabular-nums; transition: opacity var(--dur-fast) var(--ease-out), transform var(--dur-fast) var(--ease-out); }
 .atlas-tools button:not(:disabled):active { transform:scale(.97); }
 .atlas-tools button:disabled { opacity:.35; cursor:not-allowed; }
 .legend-dot { width: 12px; height: 12px; border-radius: 50%; display: inline-block; }
-.legend-dot--signed { background: #ffc65c; box-shadow: 0 0 8px rgba(255, 186, 70, 0.5); }
-.legend-dot--repair { border: 1px dashed #65baff; }
-.legend-dot--super { background: #e9fbff; box-shadow: 0 0 8px #66cfff; }
+.legend-dot--signed { background: var(--ui-bg); box-shadow: none; }
+.legend-dot--repair { border: 1px dashed var(--ui-border); }
+.legend-dot--super { background: var(--ui-bg); box-shadow: none; }
 
 @media (min-width: 1121px) {
   .atlas-panel {
@@ -267,7 +267,7 @@ function dayClass(day) {
   .atlas-day small { bottom: 3px; }
   .atlas-foot { grid-template-columns: 1fr 1fr minmax(210px, .8fr); gap: 6px; }
   .streak-card,
-  .atlas-tools { gap: 6px; padding: 7px 9px; border-radius: 10px; }
+  .atlas-tools { gap: 6px; padding: 7px 9px; border-radius: var(--radius-lg); }
   .streak-icon { width: 28px; height: 28px; }
   .streak-card p { display: none; }
   .atlas-tools { gap: 4px; }

@@ -1,0 +1,87 @@
+@layer theme, base, components, utilities;
+@import "tailwindcss/theme.css" layer(theme);
+@import "tailwindcss/utilities.css" layer(utilities);
+@import "@nuxt/ui";
+
+:root {
+  /* Nuxt UI Theme Studio palette: Nuxt Green on Slate neutrals */
+  --ui-color-primary-50: #effdf5;
+  --ui-color-primary-100: #d9fbe8;
+  --ui-color-primary-200: #b3f5d1;
+  --ui-color-primary-300: #75edae;
+  --ui-color-primary-400: #00dc82;
+  --ui-color-primary-500: #00c16a;
+  --ui-color-primary-600: #00a155;
+  --ui-color-primary-700: #007f45;
+  --ui-color-primary-800: #016538;
+  --ui-color-primary-900: #0a5331;
+  --ui-color-primary-950: #052e16;
+
+  --ui-color-success-50: #effdf5;
+  --ui-color-success-100: #d9fbe8;
+  --ui-color-success-200: #b3f5d1;
+  --ui-color-success-300: #75edae;
+  --ui-color-success-400: #00dc82;
+  --ui-color-success-500: #00c16a;
+  --ui-color-success-600: #00a155;
+  --ui-color-success-700: #007f45;
+  --ui-color-success-800: #016538;
+  --ui-color-success-900: #0a5331;
+  --ui-color-success-950: #052e16;
+
+  --ui-primary: var(--ui-color-primary-600);
+  --ui-success: var(--ui-color-success-600);
+  --ui-radius: 0.25rem;
+  --ui-header-height: 4rem;
+  --site-width: 80rem;
+  --ui-container: 90rem;
+  --header-height: 4rem;
+  --container-width: 90rem;
+  --focus-ring: color-mix(in oklab, var(--ui-primary) 20%, transparent);
+
+  --radius-sm: calc(var(--ui-radius) * 1);
+  --radius-md: calc(var(--ui-radius) * 1.5);
+  --radius-lg: calc(var(--ui-radius) * 2);
+  --radius-xl: calc(var(--ui-radius) * 3);
+  --radius-2xl: calc(var(--ui-radius) * 4);
+
+  /* Restrained, slate-tinted elevation */
+  --shadow-sm: 0 1px 2px 0 rgb(15 23 42 / 0.04), 0 1px 3px 0 rgb(15 23 42 / 0.03);
+  --shadow-md: 0 4px 12px -2px rgb(15 23 42 / 0.06), 0 2px 4px -2px rgb(15 23 42 / 0.04);
+  --shadow-lg: 0 12px 28px -6px rgb(15 23 42 / 0.1), 0 4px 10px -4px rgb(15 23 42 / 0.05);
+}
+
+@layer base {
+  [data-slot], [data-slot]::before, [data-slot]::after { border: 0 solid var(--ui-border); }
+  button[data-slot], input[data-slot], textarea[data-slot] {
+    font: inherit;
+    color: inherit;
+    background: transparent;
+    padding: 0;
+  }
+  a[data-slot] { color: inherit; }
+  button:not(:disabled) { cursor: pointer; }
+  button:disabled { cursor: not-allowed; }
+}
+.field-shell { display: flex; width: 100%; min-width: 0; }
+.field-shell :is(.input, .textarea) {
+  width: 100%;
+  padding: 10px 13px;
+  border: 1px solid var(--ui-border-accented);
+  border-radius: var(--radius-md);
+  background: var(--ui-bg);
+  color: var(--ui-text-highlighted);
+  font-size: 15px;
+  transition: border-color .16s, box-shadow .16s;
+}
+.field-shell :is(.input, .textarea):focus {
+  outline: none;
+  border-color: var(--ui-primary);
+  box-shadow: 0 0 0 3px var(--focus-ring);
+}
+.field-shell .query-field {padding: 12px 42px;height: 46px;}
+.field-select { min-width: 0; text-align: left; }
+[data-slot="content"][role="listbox"] { z-index: 1500; }
+@media (max-width:620px) {
+  .field-shell :is(.input, .textarea) {font-size:16px;}
+}

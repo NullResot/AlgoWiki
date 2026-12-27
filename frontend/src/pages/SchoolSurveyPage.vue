@@ -1,30 +1,23 @@
 <template>
   <section class="school-survey-page">
-    <header class="survey-hero card">
+    <CompetitionTabs />
+    <header class="survey-hero">
       <div>
-        <p class="kicker">AlgoWiki School Survey</p>
-        <h1>高校算法竞赛队伍情况收集表</h1>
-        <p class="meta">
-          收集各高校算法竞赛队伍建设、训练情况、经费支持、奖励政策、保研影响等核心信息。信息可能随年份变化，请以学校当年官方文件和实际执行情况为准。
-        </p>
-      </div>
-      <div class="hero-stat tabular-nums">
-        <strong>{{ schools.length }}</strong>
-        <span>已收录参赛院校</span>
+        <h1>高校调研</h1>
+        <p class="meta">已收录 {{ schools.length }} 所院校的算法竞赛队信息。训练、经费及奖励政策以各校当年文件为准。</p>
       </div>
     </header>
 
     <section class="survey-toolbar">
       <div class="search-box">
         <span class="search-icon" aria-hidden="true"></span>
-        <input
+        <UInput variant="none"
           v-model="schoolQuery"
-          class="search-input"
+          class="field-shell" :ui="{ base: 'search-input' }"
           type="text"
-          placeholder="搜索参赛院校名称、省份或城市"
-          aria-label="搜索学校"
-        />
-        <button
+          placeholder="搜索院校、省份或城市"
+          aria-label="搜索学校" />
+        <UButton variant="ghost" color="neutral"
           v-if="schoolQuery"
           type="button"
           class="survey-search-clear"
@@ -32,19 +25,19 @@
           @click="schoolQuery = ''"
         >
           ×
-        </button>
+        </UButton>
       </div>
-      <button type="button" class="btn" :disabled="loadingSchools" @click="loadSchools">
+      <UButton variant="outline" color="neutral" type="button" class="btn" :disabled="loadingSchools" @click="loadSchools">
         {{ loadingSchools ? "刷新中..." : "刷新" }}
-      </button>
-      <button
+      </UButton>
+      <UButton variant="ghost" color="neutral"
         v-if="auth.isManager"
         type="button"
         class="btn btn-ghost"
         @click="openAddSchoolModal"
       >
         添加学校
-      </button>
+      </UButton>
     </section>
 
     <SkeletonBlock
@@ -73,7 +66,7 @@
       @action="schoolQuery = ''"
     />
     <section v-else class="school-grid" :class="{ 'is-loading': loadingSchools }" aria-label="参赛院校列表">
-      <button
+      <UButton variant="ghost" color="neutral"
         v-for="school in filteredSchools"
         :key="school.id"
         type="button"
@@ -98,7 +91,7 @@
         <span class="school-card-meta tabular-nums">
           {{ school.submissions_count || 0 }} 份
         </span>
-      </button>
+      </UButton>
     </section>
 
     <Teleport to="body">
@@ -111,23 +104,23 @@
                 <h2>{{ selectedSchool.name }}</h2>
                 <p class="meta">{{ schoolLocation(selectedSchool) || "高校" }}</p>
               </div>
-              <button type="button" class="icon-close" aria-label="关闭弹窗" @click="closeActionModal">×</button>
+              <UButton variant="ghost" color="neutral" type="button" class="icon-close" aria-label="关闭弹窗" @click="closeActionModal">×</UButton>
             </header>
             <div class="action-list">
-              <button type="button" class="action-choice" :disabled="savingDraft" @click="startNewSubmission">
+              <UButton variant="ghost" color="neutral" type="button" class="action-choice" :disabled="savingDraft" @click="startNewSubmission">
                 <span class="choice-mark">+</span>
                 <span>
                   <strong>{{ savingDraft ? "正在加载草稿..." : "提交新问卷" }}</strong>
                   <small>打开问卷窗口，关闭时自动保存草稿。</small>
                 </span>
-              </button>
-              <button type="button" class="action-choice" :disabled="savingDraft" @click="openSubmittedList">
+              </UButton>
+              <UButton variant="ghost" color="neutral" type="button" class="action-choice" :disabled="savingDraft" @click="openSubmittedList">
                 <span class="choice-mark choice-mark--soft">□</span>
                 <span>
                   <strong>查看已提交问卷</strong>
                   <small>浏览该校已提交的多份问卷记录。</small>
                 </span>
-              </button>
+              </UButton>
             </div>
           </section>
         </div>
@@ -142,7 +135,7 @@
                 <h2>{{ selectedSchool.name }}</h2>
                 <p class="meta">每次正式提交都会生成一条独立记录。</p>
               </div>
-              <button type="button" class="icon-close" aria-label="关闭弹窗" @click="closeListModal">×</button>
+              <UButton variant="ghost" color="neutral" type="button" class="icon-close" aria-label="关闭弹窗" @click="closeListModal">×</UButton>
             </header>
             <SkeletonBlock v-if="loadingSubmissions && !submissions.length" :lines="4" :line-height="16" label="正在加载问卷记录" class="empty-inline" />
             <EmptyErrorState
@@ -157,7 +150,7 @@
             />
             <div v-else-if="!submissions.length" class="empty-inline">该校暂时没有已提交问卷。</div>
             <div v-else class="submission-list">
-              <button
+              <UButton variant="ghost" color="neutral"
                 v-for="item in submissions"
                 :key="item.id"
                 type="button"
@@ -172,7 +165,7 @@
                 <span class="submission-author">
                   {{ loadingDetailId === item.id ? "加载中..." : item.author?.username || "已注销用户" }}
                 </span>
-              </button>
+              </UButton>
             </div>
           </section>
         </div>
@@ -190,10 +183,10 @@
                 </p>
               </div>
               <div class="form-head-actions">
-                <button type="button" class="btn btn-ghost" :disabled="savingDraft" @click="saveDraftNow">
+                <UButton variant="ghost" color="neutral" type="button" class="btn btn-ghost" :disabled="savingDraft" @click="saveDraftNow">
                   {{ savingDraft ? "保存中..." : "保存草稿" }}
-                </button>
-                <button type="button" class="icon-close" aria-label="关闭弹窗" @click="closeFormModal">×</button>
+                </UButton>
+                <UButton variant="ghost" color="neutral" type="button" class="icon-close" aria-label="关闭弹窗" @click="closeFormModal">×</UButton>
               </div>
             </header>
             <div class="form-modal-body">
@@ -206,10 +199,10 @@
             </div>
             <footer class="form-modal-foot">
               <span class="meta">提交后会进入该学校的历史问卷列表，仍可再次提交新版本。</span>
-              <button type="button" class="btn" :disabled="savingDraft || submitting" @click="closeFormModal">关闭</button>
-              <button type="button" class="btn btn-accent" :disabled="submitting" @click="submitQuestionnaire">
+              <UButton variant="outline" color="neutral" type="button" class="btn" :disabled="savingDraft || submitting" @click="closeFormModal">关闭</UButton>
+              <UButton type="button" class="btn btn-accent" :disabled="submitting" @click="submitQuestionnaire">
                 {{ submitting ? "提交中..." : "提交问卷" }}
-              </button>
+              </UButton>
             </footer>
           </section>
         </div>
@@ -226,7 +219,7 @@
                   提交时间：{{ formatDateTime(detailSubmission.submitted_at || detailSubmission.updated_at) }}
                 </p>
               </div>
-              <button type="button" class="icon-close" aria-label="关闭弹窗" @click="closeDetailModal">×</button>
+              <UButton variant="ghost" color="neutral" type="button" class="icon-close" aria-label="关闭弹窗" @click="closeDetailModal">×</UButton>
             </header>
             <div class="form-modal-body">
               <QuestionnaireForm
@@ -241,7 +234,7 @@
               <span class="meta">
                 已提交问卷仅展示已填写的问题，未填写项会自动隐藏。
               </span>
-              <button type="button" class="btn btn-accent" @click="closeDetailModal">关闭</button>
+              <UButton type="button" class="btn btn-accent" @click="closeDetailModal">关闭</UButton>
             </footer>
           </section>
         </div>
@@ -256,37 +249,35 @@
                 <h2>添加学校收集表</h2>
                 <p class="meta">新增学校会立即进入调研列表，可被用户提交问卷。</p>
               </div>
-              <button type="button" class="icon-close" aria-label="关闭弹窗" @click="closeAddSchoolModal">×</button>
+              <UButton variant="ghost" color="neutral" type="button" class="icon-close" aria-label="关闭弹窗" @click="closeAddSchoolModal">×</UButton>
             </header>
             <form class="add-school-form" @submit.prevent="createSchool">
               <label class="admin-field admin-field--wide">
                 <span class="field-label">学校名称</span>
-                <input v-model.trim="newSchool.name" class="input" type="text" maxlength="120" required placeholder="例如：深圳职业技术大学" />
+                <UInput variant="none" v-model.trim="newSchool.name" class="field-shell" :ui="{ base: 'input' }" type="text" maxlength="120" required placeholder="例如：深圳职业技术大学" />
               </label>
               <label class="admin-field">
                 <span class="field-label">简称</span>
-                <input v-model.trim="newSchool.abbreviation" class="input" type="text" maxlength="40" placeholder="例如：SZPU" />
+                <UInput variant="none" v-model.trim="newSchool.abbreviation" class="field-shell" :ui="{ base: 'input' }" type="text" maxlength="40" placeholder="例如：SZPU" />
               </label>
               <label class="admin-field">
                 <span class="field-label">类型</span>
-                <select v-model="newSchool.school_type" class="input">
-                  <option value="university">本科/大学</option>
-                  <option value="other">高职/专科/其他</option>
-                </select>
+                <FieldSelect v-model="newSchool.school_type" class="input"
+                  :items="[{ label: '本科/大学', value: 'university' }, { label: '高职/专科/其他', value: 'other' }]" />
               </label>
               <label class="admin-field">
                 <span class="field-label">省份</span>
-                <input v-model.trim="newSchool.province" class="input" type="text" maxlength="80" placeholder="例如：广东省" />
+                <UInput variant="none" v-model.trim="newSchool.province" class="field-shell" :ui="{ base: 'input' }" type="text" maxlength="80" placeholder="例如：广东省" />
               </label>
               <label class="admin-field">
                 <span class="field-label">城市</span>
-                <input v-model.trim="newSchool.city" class="input" type="text" maxlength="80" placeholder="例如：深圳市" />
+                <UInput variant="none" v-model.trim="newSchool.city" class="field-shell" :ui="{ base: 'input' }" type="text" maxlength="80" placeholder="例如：深圳市" />
               </label>
               <footer class="add-school-actions">
-                <button type="button" class="btn" @click="closeAddSchoolModal">取消</button>
-                <button type="submit" class="btn btn-accent" :disabled="creatingSchool">
+                <UButton variant="outline" color="neutral" type="button" class="btn" @click="closeAddSchoolModal">取消</UButton>
+                <UButton type="submit" class="btn btn-accent" :disabled="creatingSchool">
                   {{ creatingSchool ? "添加中..." : "添加学校" }}
-                </button>
+                </UButton>
               </footer>
             </form>
           </section>
@@ -297,6 +288,7 @@
 </template>
 
 <script setup>
+import CompetitionTabs from "../components/CompetitionTabs.vue";
 import { computed, defineComponent, h, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { useRouter } from "vue-router";
 
@@ -980,7 +972,7 @@ onBeforeUnmount(() => {
 
 .kicker {
   margin: 0 0 8px;
-  color: var(--accent);
+  color: var(--ui-primary);
   font-size: 12px;
   font-weight: 700;
   letter-spacing: 0.08em;
@@ -991,7 +983,7 @@ onBeforeUnmount(() => {
 .modal-head h2,
 .form-modal-head h2 {
   margin: 0;
-  color: var(--text-strong);
+  color: var(--ui-text-highlighted);
   font-family: var(--font-display);
   letter-spacing: 0;
 }
@@ -1003,23 +995,23 @@ onBeforeUnmount(() => {
 
 .meta {
   margin: 8px 0 0;
-  color: var(--text-soft);
+  color: var(--ui-text-muted);
   font-size: 14px;
   line-height: 1.7;
 }
 
 .hero-stat {
   min-width: 118px;
-  border: 1px solid var(--hairline);
+  border: 1px solid var(--ui-border);
   border-radius: var(--radius-md);
   padding: 16px;
-  background: var(--surface-strong);
+  background: var(--ui-bg);
   text-align: center;
 }
 
 .hero-stat strong {
   display: block;
-  color: var(--text-strong);
+  color: var(--ui-text-highlighted);
   font-size: 34px;
   line-height: 1;
 }
@@ -1027,7 +1019,7 @@ onBeforeUnmount(() => {
 .hero-stat span {
   display: block;
   margin-top: 6px;
-  color: var(--text-soft);
+  color: var(--ui-text-muted);
   font-size: 13px;
 }
 
@@ -1043,10 +1035,10 @@ onBeforeUnmount(() => {
   display: flex;
   align-items: center;
   gap: 10px;
-  border: 1px solid var(--input-border);
+  border: 1px solid var(--ui-border-accented);
   border-radius: 999px;
   padding: 10px 16px;
-  background: var(--input-bg);
+  background: var(--ui-bg);
   box-shadow: var(--shadow-sm);
 }
 
@@ -1054,7 +1046,7 @@ onBeforeUnmount(() => {
   position: relative;
   width: 16px;
   height: 16px;
-  color: var(--text-quiet);
+  color: var(--ui-text-muted);
   flex: 0 0 auto;
 }
 
@@ -1084,7 +1076,7 @@ onBeforeUnmount(() => {
   border: 0;
   outline: 0;
   background: transparent;
-  color: var(--text-strong);
+  color: var(--ui-text-highlighted);
   font-size: 16px;
 }
 
@@ -1102,7 +1094,7 @@ onBeforeUnmount(() => {
   align-items: center;
   gap: 14px;
   text-align: left;
-  color: var(--text);
+  color: var(--ui-text-highlighted);
   cursor: pointer;
   transition:
     transform 0.18s ease,
@@ -1112,24 +1104,24 @@ onBeforeUnmount(() => {
 
 .school-card:hover {
   transform: translateY(-2px);
-  border-color: color-mix(in srgb, var(--accent) 30%, var(--panel-border));
+  border-color: color-mix(in srgb, var(--ui-primary) 30%, var(--ui-border));
   box-shadow: var(--card-shadow-hover);
 }
 
 .school-logo {
   width: 56px;
   height: 56px;
-  border-radius: 16px;
+  border-radius: var(--radius-xl);
   object-fit: cover;
-  border: 1px solid var(--hairline);
-  background: var(--surface-soft);
+  border: 1px solid var(--ui-border);
+  background: var(--ui-bg-muted);
 }
 
 .school-logo--fallback {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  color: var(--accent);
+  color: var(--ui-primary);
   font-family: var(--font-display);
   font-size: 15px;
   font-weight: 800;
@@ -1143,21 +1135,21 @@ onBeforeUnmount(() => {
 }
 
 .school-card-main strong {
-  color: var(--text-strong);
+  color: var(--ui-text-highlighted);
   font-size: 17px;
   line-height: 1.35;
 }
 
 .school-card-main small,
 .school-card-meta {
-  color: var(--text-soft);
+  color: var(--ui-text-muted);
   font-size: 12px;
 }
 
 .school-card-meta {
   padding: 5px 8px;
   border-radius: 999px;
-  background: var(--surface-chip);
+  background: var(--ui-bg-elevated);
   white-space: nowrap;
 }
 
@@ -1167,8 +1159,8 @@ onBeforeUnmount(() => {
   height: 22px;
   border: 0;
   border-radius: 999px;
-  background: color-mix(in srgb, var(--text-quiet) 16%, transparent);
-  color: var(--text-soft);
+  background: color-mix(in srgb, var(--ui-text-muted) 16%, transparent);
+  color: var(--ui-text-muted);
   font-size: 15px;
   line-height: 1;
   display: inline-flex;
@@ -1178,8 +1170,8 @@ onBeforeUnmount(() => {
 }
 
 .survey-search-clear:hover {
-  background: color-mix(in srgb, var(--text-quiet) 26%, transparent);
-  color: var(--text-strong);
+  background: color-mix(in srgb, var(--ui-text-muted) 26%, transparent);
+  color: var(--ui-text-highlighted);
 }
 
 .school-grid {
@@ -1193,7 +1185,7 @@ onBeforeUnmount(() => {
 
 .empty-card {
   padding: 28px;
-  color: var(--text-soft);
+  color: var(--ui-text-muted);
   text-align: center;
 }
 
@@ -1214,7 +1206,7 @@ onBeforeUnmount(() => {
   width: min(520px, calc(100vw - 28px));
   max-height: min(82vh, 680px);
   overflow: auto;
-  background: var(--surface-overlay);
+  background: var(--ui-bg);
 }
 
 .modal-head,
@@ -1225,7 +1217,7 @@ onBeforeUnmount(() => {
   justify-content: space-between;
   gap: 14px;
   padding: 18px;
-  border-bottom: 1px solid var(--hairline);
+  border-bottom: 1px solid var(--ui-border);
 }
 
 .modal-head h2,
@@ -1236,10 +1228,10 @@ onBeforeUnmount(() => {
 .icon-close {
   width: 34px;
   height: 34px;
-  border: 1px solid var(--button-border);
+  border: 1px solid var(--ui-border-accented);
   border-radius: 999px;
-  background: var(--button-bg);
-  color: var(--text-strong);
+  background: var(--ui-bg);
+  color: var(--ui-text-highlighted);
   font-size: 22px;
   line-height: 1;
   cursor: pointer;
@@ -1252,43 +1244,43 @@ onBeforeUnmount(() => {
 }
 
 .action-choice {
-  border: 1px solid var(--hairline);
+  border: 1px solid var(--ui-border);
   border-radius: var(--radius-md);
-  background: var(--surface-strong);
+  background: var(--ui-bg);
   padding: 16px;
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);
   gap: 14px;
   text-align: left;
-  color: var(--text);
+  color: var(--ui-text-highlighted);
   cursor: pointer;
 }
 
 .action-choice:hover {
-  border-color: color-mix(in srgb, var(--accent) 34%, var(--hairline));
+  border-color: color-mix(in srgb, var(--ui-primary) 34%, var(--ui-border));
 }
 
 .choice-mark {
   width: 44px;
   height: 44px;
-  border-radius: 14px;
+  border-radius: var(--radius-xl);
   display: inline-flex;
   align-items: center;
   justify-content: center;
   background: var(--accent-gradient);
-  color: var(--accent-contrast);
+  color: var(--ui-text-inverted);
   font-size: 25px;
   font-weight: 700;
 }
 
 .choice-mark--soft {
-  background: var(--surface-soft);
-  color: var(--accent);
+  background: var(--ui-bg-muted);
+  color: var(--ui-primary);
 }
 
 .action-choice strong,
 .submission-row strong {
-  color: var(--text-strong);
+  color: var(--ui-text-highlighted);
   font-size: 16px;
 }
 
@@ -1296,14 +1288,14 @@ onBeforeUnmount(() => {
 .submission-row small {
   display: block;
   margin-top: 4px;
-  color: var(--text-soft);
+  color: var(--ui-text-muted);
   font-size: 13px;
   line-height: 1.5;
 }
 
 .empty-inline {
   padding: 28px 18px;
-  color: var(--text-soft);
+  color: var(--ui-text-muted);
   text-align: center;
 }
 
@@ -1314,25 +1306,25 @@ onBeforeUnmount(() => {
 }
 
 .submission-row {
-  border: 1px solid var(--hairline);
-  border-radius: 14px;
-  background: var(--surface-strong);
+  border: 1px solid var(--ui-border);
+  border-radius: var(--radius-xl);
+  background: var(--ui-bg);
   padding: 14px;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
   text-align: left;
-  color: var(--text);
+  color: var(--ui-text-highlighted);
   cursor: pointer;
 }
 
 .submission-row:hover {
-  border-color: color-mix(in srgb, var(--accent) 30%, var(--hairline));
+  border-color: color-mix(in srgb, var(--ui-primary) 30%, var(--ui-border));
 }
 
 .submission-author {
-  color: var(--text-soft);
+  color: var(--ui-text-muted);
   font-size: 13px;
   white-space: nowrap;
 }
@@ -1371,12 +1363,12 @@ onBeforeUnmount(() => {
   height: min(90vh, 860px);
   display: grid;
   grid-template-rows: auto minmax(0, 1fr) auto;
-  background: var(--surface-overlay);
+  background: var(--ui-bg);
 }
 
 .form-modal-head,
 .form-modal-foot {
-  background: var(--surface-overlay);
+  background: var(--ui-bg);
 }
 
 .form-head-actions {
@@ -1393,7 +1385,7 @@ onBeforeUnmount(() => {
 
 .form-modal-foot {
   align-items: center;
-  border-top: 1px solid var(--hairline);
+  border-top: 1px solid var(--ui-border);
   border-bottom: 0;
 }
 
@@ -1408,9 +1400,9 @@ onBeforeUnmount(() => {
 }
 
 :deep(.questionnaire-section) {
-  border: 1px solid var(--hairline);
+  border: 1px solid var(--ui-border);
   border-radius: var(--radius-md);
-  background: var(--surface-strong);
+  background: var(--ui-bg);
   overflow: hidden;
 }
 
@@ -1420,13 +1412,13 @@ onBeforeUnmount(() => {
   gap: 12px;
   align-items: start;
   padding: 16px;
-  border-bottom: 1px solid var(--hairline);
-  background: var(--surface-soft);
+  border-bottom: 1px solid var(--ui-border);
+  background: var(--ui-bg-muted);
 }
 
 :deep(.questionnaire-section-head h3) {
   margin: 0;
-  color: var(--text-strong);
+  color: var(--ui-text-highlighted);
   font-size: 18px;
   letter-spacing: 0;
 }
@@ -1434,12 +1426,12 @@ onBeforeUnmount(() => {
 :deep(.section-index) {
   width: 34px;
   height: 34px;
-  border-radius: 12px;
+  border-radius: var(--radius-lg);
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  background: var(--accent-soft);
-  color: var(--accent);
+  background: var(--ui-bg-accented);
+  color: var(--ui-primary);
   font-family: var(--font-mono);
   font-size: 12px;
   font-weight: 700;
@@ -1466,7 +1458,7 @@ onBeforeUnmount(() => {
 }
 
 :deep(.field-label) {
-  color: var(--text-strong);
+  color: var(--ui-text-highlighted);
   font-size: 13px;
   font-weight: 700;
 }
@@ -1478,27 +1470,27 @@ onBeforeUnmount(() => {
 }
 
 :deep(.choice-pill) {
-  border: 1px solid var(--hairline);
+  border: 1px solid var(--ui-border);
   border-radius: 999px;
   padding: 8px 11px;
   display: inline-flex;
   align-items: center;
   gap: 7px;
-  background: var(--surface);
-  color: var(--text);
+  background: var(--ui-bg);
+  color: var(--ui-text-highlighted);
   font-size: 13px;
 }
 
 :deep(.choice-pill input) {
   margin: 0;
-  accent-color: var(--accent);
+  accent-color: var(--ui-primary);
 }
 
 :deep(.matrix-scroll) {
   overflow-x: auto;
-  border: 1px solid var(--hairline);
-  border-radius: 14px;
-  background: var(--surface);
+  border: 1px solid var(--ui-border);
+  border-radius: var(--radius-xl);
+  background: var(--ui-bg);
 }
 
 :deep(.survey-matrix) {
@@ -1511,8 +1503,8 @@ onBeforeUnmount(() => {
 :deep(.survey-matrix th),
 :deep(.survey-matrix td) {
   padding: 10px;
-  border-bottom: 1px solid var(--hairline);
-  border-right: 1px solid var(--hairline);
+  border-bottom: 1px solid var(--ui-border);
+  border-right: 1px solid var(--ui-border);
   text-align: left;
   vertical-align: top;
 }
@@ -1528,17 +1520,17 @@ onBeforeUnmount(() => {
 }
 
 :deep(.survey-matrix thead th) {
-  background: var(--surface-soft);
-  color: var(--text-strong);
+  background: var(--ui-bg-muted);
+  color: var(--ui-text-highlighted);
   font-weight: 800;
   white-space: nowrap;
 }
 
 :deep(.survey-matrix tbody th) {
   width: 170px;
-  color: var(--text-strong);
+  color: var(--ui-text-highlighted);
   font-weight: 700;
-  background: color-mix(in srgb, var(--surface-soft) 70%, transparent);
+  background: color-mix(in srgb, var(--ui-bg-muted) 70%, transparent);
 }
 
 :deep(.matrix-input) {
@@ -1550,18 +1542,18 @@ onBeforeUnmount(() => {
 
 :deep(.matrix-value) {
   min-width: 120px;
-  color: var(--text);
+  color: var(--ui-text-highlighted);
   line-height: 1.6;
   white-space: pre-wrap;
 }
 
 :deep(.readonly-value) {
   min-height: 42px;
-  border: 1px solid var(--hairline);
-  border-radius: 12px;
+  border: 1px solid var(--ui-border);
+  border-radius: var(--radius-lg);
   padding: 10px 12px;
-  background: var(--surface-soft);
-  color: var(--text);
+  background: var(--ui-bg-muted);
+  color: var(--ui-text-highlighted);
   font-size: 14px;
   line-height: 1.6;
   white-space: pre-wrap;
@@ -1571,7 +1563,7 @@ onBeforeUnmount(() => {
 :deep(.textarea[readonly]),
 :deep(input:disabled) {
   cursor: default;
-  color: var(--text-soft);
+  color: var(--ui-text-muted);
 }
 
 @media (max-width: 760px) {
@@ -1625,4 +1617,20 @@ onBeforeUnmount(() => {
     grid-template-columns: 1fr;
   }
 }
+
+.school-survey-page {width:min(1224px,100%);margin:auto;display:grid;grid-template-columns:minmax(0,1fr);gap:22px}
+.survey-hero {display:block;padding:0;background:none;border:none}
+.survey-hero h1 {font-size:clamp(24px,2.3vw,32px);margin-bottom:5px}
+.survey-toolbar {display:flex;align-items:center;flex-wrap:wrap;gap:10px}
+.survey-toolbar {flex-direction:row;justify-content:flex-start}
+.search-box {flex:1;min-width:165px;border-radius:9px;padding:5px 10px;box-shadow:none}
+.search-box .field-shell {flex:1;min-width:0}
+.search-box :deep(input) {width:100%;font-size:14px}
+.school-grid {grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.school-grid .school-card {display:grid;grid-template-columns:42px minmax(0,1fr) auto;padding:16px;gap:12px;white-space:normal;text-align:left;border-radius:12px}
+.school-card-main strong {font-size:15px;line-height:1.5;white-space:normal}
+.school-card .school-logo {width:42px;height:42px}
+.school-card-meta {font-size:12px;white-space:nowrap}
+@media(max-width:1050px){.school-grid {grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:680px){.school-grid {grid-template-columns:minmax(0,1fr);gap:9px}.school-grid .school-card {padding:12px}}
 </style>
