@@ -9,7 +9,7 @@
               <h2>请先完成人机验证</h2>
               <p>{{ sceneLabel }}需要完成人机验证，验证通过后将自动继续。</p>
             </div>
-            <button type="button" class="captcha-close" aria-label="关闭验证" @click="cancel">×</button>
+            <UButton variant="ghost" color="neutral" type="button" class="captcha-close" aria-label="关闭验证" @click="cancel">×</UButton>
           </header>
 
           <div v-if="showTwoStepIndicator" class="captcha-steps" aria-label="验证步骤">
@@ -39,7 +39,7 @@
 
           <footer class="captcha-foot">
             <span class="captcha-status">{{ statusText }}</span>
-            <button type="button" class="btn btn-mini" @click="cancel">取消</button>
+            <UButton variant="outline" color="neutral" size="sm" type="button" class="btn btn-mini" @click="cancel">取消</UButton>
           </footer>
         </section>
       </div>
@@ -167,9 +167,9 @@ onBeforeUnmount(() => {
 .captcha-dialog {
   width: min(440px, calc(100vw - 28px));
   overflow: hidden;
-  border: 1px solid var(--panel-border-strong);
+  border: 1px solid var(--ui-border-accented);
   border-radius: var(--radius-md);
-  background: var(--surface-overlay);
+  background: var(--ui-bg);
   box-shadow: var(--shadow-md);
 }
 
@@ -182,20 +182,20 @@ onBeforeUnmount(() => {
 
 .captcha-head h2 {
   margin: 0;
-  color: var(--text-strong);
+  color: var(--ui-text-highlighted);
   font-size: 20px;
 }
 
 .captcha-head p {
   margin: 6px 0 0;
-  color: var(--text-soft);
+  color: var(--ui-text-muted);
   font-size: 13px;
   line-height: 1.6;
 }
 
 .captcha-kicker {
   margin: 0 0 4px !important;
-  color: var(--accent) !important;
+  color: var(--ui-primary) !important;
   font-size: 11px !important;
   font-weight: 800;
   letter-spacing: 0.08em;
@@ -205,10 +205,10 @@ onBeforeUnmount(() => {
   width: 32px;
   height: 32px;
   flex: 0 0 auto;
-  border: 1px solid var(--hairline);
+  border: 1px solid var(--ui-border);
   border-radius: 999px;
-  color: var(--text-soft);
-  background: var(--surface-soft);
+  color: var(--ui-text-muted);
+  background: var(--ui-bg-muted);
   cursor: pointer;
   font-size: 18px;
   line-height: 1;
@@ -219,8 +219,8 @@ onBeforeUnmount(() => {
 }
 
 .captcha-close:hover {
-  color: var(--text-strong);
-  background: var(--surface-strong);
+  color: var(--ui-text-highlighted);
+  background: var(--ui-bg);
 }
 
 .captcha-close:active {
@@ -239,8 +239,8 @@ onBeforeUnmount(() => {
   height: 26px;
   place-items: center;
   border-radius: 999px;
-  color: var(--text-soft);
-  background: var(--surface-chip);
+  color: var(--ui-text-muted);
+  background: var(--ui-bg-elevated);
   font-size: 12px;
   font-weight: 800;
   transition:
@@ -249,19 +249,19 @@ onBeforeUnmount(() => {
 }
 
 .captcha-step.active {
-  color: var(--accent-contrast);
-  background: var(--accent);
+  color: var(--ui-text-inverted);
+  background: var(--ui-primary);
 }
 
 .captcha-step.done {
   color: #ffffff;
-  background: var(--success);
+  background: var(--ui-success);
 }
 
 .captcha-line {
   flex: 1;
   height: 2px;
-  background: var(--hairline-strong);
+  background: var(--ui-border-accented);
 }
 
 .captcha-body {
@@ -273,12 +273,12 @@ onBeforeUnmount(() => {
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  border-top: 1px solid var(--hairline);
+  border-top: 1px solid var(--ui-border);
   padding: 14px 20px;
 }
 
 .captcha-status {
-  color: var(--text-soft);
+  color: var(--ui-text-muted);
   font-size: 13px;
 }
 </style>

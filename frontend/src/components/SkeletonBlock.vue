@@ -1,11 +1,11 @@
 <template>
   <div class="skeleton-wrap" role="status" aria-busy="true" :aria-label="label">
-    <span
+    <USkeleton
       v-for="(width, idx) in lineWidths"
       :key="idx"
       class="aw-skeleton-line"
       :style="{ width, height: `${lineHeight}px` }"
-    ></span>
+    />
   </div>
 </template>
 

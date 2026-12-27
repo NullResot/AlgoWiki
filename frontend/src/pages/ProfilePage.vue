@@ -3,46 +3,22 @@
     <article class="profile-main">
       <div class="profile-shell">
         <aside class="profile-sidebar" aria-label="个人中心分区导航">
-          <section class="sidebar-card sidebar-summary">
-            <div class="sidebar-profile">
-              <img v-if="profile.user.avatar_url" class="sidebar-avatar" :src="profile.user.avatar_url" alt="用户头像" />
-              <div v-else class="sidebar-avatar sidebar-avatar--fallback">{{ initials(profile.user.username) }}</div>
-              <div class="sidebar-profile__body">
-                <h2>{{ profile.user.username }}</h2>
-                <p class="meta">{{ formatRole(profile.user.role) }}</p>
-                <p class="meta">{{ profile.user.school_name || "暂无学校信息" }}</p>
-                <p class="meta">
-                  手机号：
-                  <span class="pill" :class="{ 'pill-success': phoneVerification.status === 'verified' }">
-                    {{ formatPhoneVerificationStatus(phoneVerification.status) }}
-                  </span>
-                </p>
-                <button
-                  v-if="phoneVerification.status !== 'verified' || phoneVerification.requires_reverification"
-                  class="btn btn-mini btn-accent sidebar-action"
-                  type="button"
-                  @click="openPhoneVerificationModal"
-                >
-                  {{ phoneVerification.requires_reverification ? "重新验证手机号" : "手机号验证" }}
-                </button>
-              </div>
-            </div>
-          </section>
-
+          <FieldSelect class="section-picker" aria-label="切换个人中心分区" :model-value="activeTab"
+            :items="profileSections.map(item => ({ label: item.label, value: item.key }))" @change="activateTab" />
           <nav class="profile-nav">
             <div v-for="group in profileNavGroups" :key="group.title" class="profile-nav-group">
               <p class="profile-nav-title">{{ group.title }}</p>
-              <button
+              <UButton variant="ghost" color="neutral"
                 v-for="item in group.items"
                 :key="item.key"
-                class="profile-nav-item"
+                class="profile-nav-item" :aria-current="activeTab === item.key ? 'page' : undefined"
                 :class="{ 'is-active': activeTab === item.key }"
                 type="button"
                 @click="activateTab(item.key)"
               >
-                <span class="profile-nav-icon" aria-hidden="true">{{ item.icon }}</span>
+                <component class="profile-nav-icon" :size="16" :is="item.icon" />
                 <span>{{ item.label }}</span>
-              </button>
+              </UButton>
             </div>
           </nav>
         </aside>
@@ -50,7 +26,7 @@
         <div ref="profileContentRef" class="profile-content">
       <header class="profile-headline">
         <div>
-          <p class="kicker">个人中心</p>
+          <div class="workspace-label"><UIcon name="i-lucide-user-round" />个人中心</div>
           <h1>{{ activeProfileSection.title }}</h1>
           <p class="meta">{{ activeProfileSection.description }}</p>
         </div>
@@ -58,7 +34,7 @@
 
       <section v-show="profileUtilityTabs.includes(activeTab)" class="tab-panel">
         <div v-show="activeTab === 'profile'" class="profile-head profile-overview" id="profile-summary">
-          <div class="profile-identity">
+          <div class="profile-identity" :class="{ editing: profileEditVisible }">
             <div class="profile-avatar-edit">
               <img v-if="currentAvatarPreview" class="avatar" :src="currentAvatarPreview" alt="用户头像" />
               <div v-else class="avatar avatar--fallback">{{ initials(profile.user.username) }}</div>
@@ -71,51 +47,52 @@
                   @change="onAvatarSelected"
                 />
                 <div class="profile-avatar-actions">
-                  <button class="btn btn-mini" type="button" @click="pickAvatar">
+                  <UButton variant="outline" color="neutral" size="sm" class="btn btn-mini" type="button" @click="pickAvatar">
                     {{ avatarFile ? "重新选择头像" : "上传头像" }}
-                  </button>
-                  <button v-if="avatarFile" class="btn btn-mini" type="button" @click="clearSelectedAvatar">
+                  </UButton>
+                  <UButton variant="outline" color="neutral" size="sm" v-if="avatarFile" class="btn btn-mini" type="button" @click="clearSelectedAvatar">
                     取消选择
-                  </button>
+                  </UButton>
                 </div>
               </template>
             </div>
             <div class="profile-identity__body">
-              <input
+              <UInput variant="none"
                 v-if="profileEditVisible"
-                class="input profile-inline-name"
+                class="field-shell" :ui="{ base: 'input profile-inline-name' }"
                 v-model="profileForm.username"
-                placeholder="昵称"
-              />
+                placeholder="昵称" />
               <h2 v-else>{{ profile.user.username }}</h2>
-              <p class="meta">{{ formatRole(profile.user.role) }}</p>
+              <div class="identity-tags">
+                <UBadge variant="soft">{{ formatRole(profile.user.role) }}</UBadge>
+                <UBadge variant="subtle" color="neutral">{{ formatPhoneVerificationStatus(phoneVerification.status) }}</UBadge>
+              </div>
               <p v-if="profileEditVisible" class="meta">支持 JPG、PNG、WebP 头像，单张最大 2MB。</p>
             </div>
-          </div>
-
-          <section class="section-block profile-overview-card">
-            <div class="profile-overview-card__head">
-              <div>
-                <h3>资料概览</h3>
-                <p class="meta">展示账号身份、联系方式与学习资料。</p>
-              </div>
               <div class="profile-edit-actions">
-                <button
+                <UButton icon="i-lucide-pencil" size="md"
                   v-if="!profileEditVisible"
                   class="btn btn-mini"
                   type="button"
                   @click="toggleProfileEditor"
                 >
                   编辑资料
-                </button>
+                </UButton>
                 <template v-else>
-                  <button class="btn btn-mini btn-accent" type="button" :disabled="savingProfile" @click="saveProfile">
+                  <UButton size="sm" class="btn btn-mini btn-accent" type="button" :disabled="savingProfile" @click="saveProfile">
                     {{ savingProfile ? "保存中..." : "保存" }}
-                  </button>
-                  <button class="btn btn-mini" type="button" :disabled="savingProfile" @click="cancelProfileEditor">
+                  </UButton>
+                  <UButton variant="outline" color="neutral" size="sm" class="btn btn-mini" type="button" :disabled="savingProfile" @click="cancelProfileEditor">
                     取消
-                  </button>
+                  </UButton>
                 </template>
+              </div>
+          </div>
+
+          <section class="section-block profile-overview-card">
+            <div class="profile-overview-card__head">
+              <div>
+                <h3>基本信息</h3>
               </div>
             </div>
             <div class="profile-info-grid">
@@ -133,12 +110,8 @@
               </article>
               <article class="profile-info-item">
                 <span>性别</span>
-                <div v-if="profileEditVisible" class="inline-radio-group" role="radiogroup" aria-label="性别">
-                  <label v-for="item in genderOptions" :key="item.value" class="inline-radio">
-                    <input type="radio" v-model="profileForm.gender" :value="item.value" />
-                    <span>{{ item.label }}</span>
-                  </label>
-                </div>
+                <URadioGroup v-if="profileEditVisible" v-model="profileForm.gender"
+                  orientation="horizontal" :items="genderOptions" aria-label="性别" />
                 <strong v-else>{{ formatGender(profile.user.gender || profile.profile_settings?.gender) }}</strong>
               </article>
               <article class="profile-info-item">
@@ -152,23 +125,21 @@
               </article>
               <article class="profile-info-item">
                 <span>学习 / 学校</span>
-                <input
+                <UInput variant="none"
                   v-if="profileEditVisible"
-                  class="input profile-inline-input"
+                  class="field-shell" :ui="{ base: 'input profile-inline-input' }"
                   v-model="profileForm.school_name"
-                  placeholder="学校"
-                />
+                  placeholder="学校" />
                 <strong v-else>{{ profile.profile_settings?.school_name || profile.user.school_name || "未填写" }}</strong>
               </article>
               <article class="profile-info-item">
                 <span>个人简介</span>
-                <textarea
+                <UTextarea variant="none"
                   v-if="profileEditVisible"
-                  class="textarea profile-inline-textarea"
+                  class="field-shell" :ui="{ base: 'textarea profile-inline-textarea' }"
                   v-model="profileForm.bio"
                   placeholder="个人简介"
-                  rows="3"
-                ></textarea>
+                  :rows="3" />
                 <strong v-else>{{ profile.profile_settings?.bio || profile.user.bio || "暂无个人简介" }}</strong>
               </article>
             </div>
@@ -178,9 +149,9 @@
             <div class="profile-overview-card__head">
               <div>
                 <h3>我的待办</h3>
-                <p class="meta">优先处理会影响发布、审核或账号可用性的事项。</p>
+                <p class="meta">查看账号与发布状态。</p>
               </div>
-              <strong class="summary-total">{{ profile.todo_summary?.total || 0 }}</strong>
+              <UBadge variant="soft">{{ profile.todo_summary?.total || 0 }} 项</UBadge>
             </div>
             <div v-if="visibleTodoSummaryItems.length" class="summary-card-grid">
               <RouterLink
@@ -236,17 +207,17 @@
             <span v-if="phoneVerification.verified_at"> · {{ formatTime(phoneVerification.verified_at) }}</span>
           </p>
           <div class="settings-actions">
-            <button
+            <UButton
               v-if="phoneVerification.status !== 'verified' || phoneVerification.requires_reverification"
               class="btn btn-accent"
               type="button"
               @click="openPhoneVerificationModal"
             >
               {{ phoneVerification.requires_reverification ? "重新验证手机号" : "手机号验证" }}
-            </button>
-            <button v-else class="btn" type="button" disabled>
+            </UButton>
+            <UButton variant="outline" color="neutral" v-else class="btn" type="button" disabled>
               已完成验证
-            </button>
+            </UButton>
           </div>
         </section>
 
@@ -275,10 +246,10 @@
             <RouterLink class="btn btn-accent" :to="{ name: 'pulse' }">去绑定</RouterLink>
           </div>
           <div v-if="pulse.state.binding?.is_active" class="settings-grid codeforces-unbind-grid">
-            <input v-model="codeforcesUnbindPassword" class="input" type="password" autocomplete="current-password" placeholder="输入当前 AlgoWiki 密码确认解绑" />
-            <button class="btn btn-danger" type="button" :disabled="codeforcesUnbinding || !codeforcesUnbindPassword" @click="unbindCodeforces">
+            <UInput variant="none" v-model="codeforcesUnbindPassword" class="field-shell" :ui="{ base: 'input' }" type="password" autocomplete="current-password" placeholder="输入当前 AlgoWiki 密码确认解绑" />
+            <UButton color="error" class="btn btn-danger" type="button" :disabled="codeforcesUnbinding || !codeforcesUnbindPassword" @click="unbindCodeforces">
               {{ codeforcesUnbinding ? "解绑中..." : "解除 Codeforces 绑定" }}
-            </button>
+            </UButton>
           </div>
           <p class="meta">自助解绑后，Handle 进入 7 天转移冷却期，但原用户可以在冷却期内重新绑定。历史积分、签到和挑战证据不会删除。</p>
         </section>
@@ -296,9 +267,9 @@
               <span>我的邀请码</span>
               <strong>{{ myInvitation?.code?.code || "-" }}</strong>
             </div>
-            <button class="btn btn-accent" type="button" :disabled="!myInvitation?.invite_url" @click="copyInviteLink">
+            <UButton class="btn btn-accent" type="button" :disabled="!myInvitation?.invite_url" @click="copyInviteLink">
               复制邀请链接
-            </button>
+            </UButton>
           </div>
           <div class="summary-card-grid invite-summary-grid">
             <article class="summary-stat-card">
@@ -335,30 +306,29 @@
         <section v-show="activeTab === 'stars'" class="section-block" id="profile-stars">
           <h3>&#x6536;&#x85CF;&#x6761;&#x76EE;</h3>
           <div class="event-filters">
-            <input
-              class="input"
+            <UInput variant="none"
+              class="field-shell" :ui="{ base: 'input' }"
               v-model="starFilters.search"
               placeholder="搜索收藏内容"
-              @keyup.enter="loadStarredArticles()"
-            />
-            <button class="btn btn-mini" @click="loadStarredArticles">筛选</button>
+              @keyup.enter="loadStarredArticles()" />
+            <UButton variant="outline" color="neutral" size="sm" class="btn btn-mini" @click="loadStarredArticles">筛选</UButton>
           </div>
           <p class="meta tabular-nums">共 {{ starredMeta.count }} 条</p>
           <article class="star-row" v-for="item in starredArticles" :key="item.id">
             <RouterLink class="star-link" :to="{ name: 'article', params: { id: item.id } }">
               {{ item.title }}
             </RouterLink>
-            <button
+            <UButton variant="outline" color="neutral" size="sm"
               class="btn btn-mini"
               :disabled="unstarLoadingId === item.id"
               @click="unstarFromProfile(item)"
             >
               {{ unstarLoadingId === item.id ? "处理中..." : "取消收藏" }}
-            </button>
+            </UButton>
           </article>
-          <button v-if="starredMeta.next" class="btn" @click="loadMoreStarredArticles">
+          <UButton variant="outline" color="neutral" v-if="starredMeta.next" class="btn" @click="loadMoreStarredArticles">
             {{ starredMeta.loadingMore ? "加载中..." : "加载更多" }}
-          </button>
+          </UButton>
           <p v-if="!starredArticles.length" class="meta">暂无收藏条目。</p>
         </section>
 
@@ -377,31 +347,29 @@
             </span>
           </p>
           <div class="settings-grid">
-            <input
-              class="input"
+            <UInput variant="none"
+              class="field-shell" :ui="{ base: 'input' }"
               v-model="emailChangeForm.email"
               placeholder="新邮箱，或输入当前邮箱重新验证"
-              @input="clearEmailChangeSession"
-            />
-            <input
-              class="input"
+              @input="clearEmailChangeSession" />
+            <UInput variant="none"
+              class="field-shell" :ui="{ base: 'input' }"
               type="password"
               v-model="emailChangeForm.current_password"
               placeholder="当前密码"
-              @input="clearEmailChangeSession"
-            />
+              @input="clearEmailChangeSession" />
           </div>
           <div v-if="emailChangeTicket.token" class="email-verify-card">
             <p class="meta">验证码已发送至 {{ emailChangeTicket.masked_email }}。</p>
-            <input class="input" v-model="emailChangeForm.code" placeholder="邮箱验证码" inputmode="numeric" />
+            <UInput variant="none" class="field-shell" :ui="{ base: 'input' }" v-model="emailChangeForm.code" placeholder="邮箱验证码" inputmode="numeric" />
           </div>
           <div class="settings-actions">
-            <button class="btn" :disabled="sendingEmailCode" @click="sendEmailChangeCode">
+            <UButton variant="outline" color="neutral" class="btn" :disabled="sendingEmailCode" @click="sendEmailChangeCode">
               {{ sendingEmailCode ? "发送中..." : emailChangeTicket.token ? "重新发送验证码" : "发送验证码" }}
-            </button>
-            <button class="btn btn-accent" :disabled="changingEmail || !emailChangeTicket.token" @click="confirmEmailChange">
+            </UButton>
+            <UButton class="btn btn-accent" :disabled="changingEmail || !emailChangeTicket.token" @click="confirmEmailChange">
               {{ changingEmail ? "更新中..." : "确认邮箱" }}
-            </button>
+            </UButton>
           </div>
         </section>
 
@@ -409,14 +377,13 @@
           <h3>&#x5BC6;&#x7801;&#x4FEE;&#x6539;</h3>
           <div class="settings-grid">
             <div class="password-field">
-              <input
-                class="input password-input"
+              <UInput variant="none"
+                class="field-shell" :ui="{ base: 'input password-input' }"
                 :type="passwordVisibility.old ? 'text' : 'password'"
                 v-model="passwordForm.old_password"
                 placeholder="当前密码"
-                @input="clearPasswordChangeSession"
-              />
-              <button
+                @input="clearPasswordChangeSession" />
+              <UButton variant="ghost" color="neutral"
                 class="password-toggle"
                 type="button"
                 :aria-label="passwordVisibility.old ? '隐藏密码' : '显示密码'"
@@ -424,17 +391,16 @@
                 @click="togglePasswordVisibility('old')"
               >
                 {{ passwordVisibility.old ? "隐藏" : "显示" }}
-              </button>
+              </UButton>
             </div>
             <div class="password-field">
-              <input
-                class="input password-input"
+              <UInput variant="none"
+                class="field-shell" :ui="{ base: 'input password-input' }"
                 :type="passwordVisibility.new ? 'text' : 'password'"
                 v-model="passwordForm.new_password"
                 placeholder="新密码（至少 8 位）"
-                @input="clearPasswordChangeSession"
-              />
-              <button
+                @input="clearPasswordChangeSession" />
+              <UButton variant="ghost" color="neutral"
                 class="password-toggle"
                 type="button"
                 :aria-label="passwordVisibility.new ? '隐藏密码' : '显示密码'"
@@ -442,18 +408,17 @@
                 @click="togglePasswordVisibility('new')"
               >
                 {{ passwordVisibility.new ? "隐藏" : "显示" }}
-              </button>
+              </UButton>
             </div>
           </div>
           <div class="password-field">
-            <input
-              class="input password-input"
+            <UInput variant="none"
+              class="field-shell" :ui="{ base: 'input password-input' }"
               :type="passwordVisibility.confirm ? 'text' : 'password'"
               v-model="passwordForm.confirm_password"
               placeholder="确认新密码"
-              @input="clearPasswordChangeSession"
-            />
-            <button
+              @input="clearPasswordChangeSession" />
+            <UButton variant="ghost" color="neutral"
               class="password-toggle"
               type="button"
               :aria-label="passwordVisibility.confirm ? '隐藏密码' : '显示密码'"
@@ -461,19 +426,19 @@
               @click="togglePasswordVisibility('confirm')"
             >
               {{ passwordVisibility.confirm ? "隐藏" : "显示" }}
-            </button>
+            </UButton>
           </div>
           <div v-if="passwordChangeTicket.token" class="email-verify-card">
             <p class="meta">验证码已发送至 {{ passwordChangeTicket.masked_email }}。</p>
-            <input class="input" v-model="passwordForm.code" placeholder="邮箱验证码" inputmode="numeric" />
+            <UInput variant="none" class="field-shell" :ui="{ base: 'input' }" v-model="passwordForm.code" placeholder="邮箱验证码" inputmode="numeric" />
           </div>
           <div class="settings-actions">
-            <button class="btn" :disabled="sendingPasswordCode" @click="sendPasswordChangeCode">
+            <UButton variant="outline" color="neutral" class="btn" :disabled="sendingPasswordCode" @click="sendPasswordChangeCode">
               {{ sendingPasswordCode ? "发送中..." : passwordChangeTicket.token ? "重新发送验证码" : "发送验证码" }}
-            </button>
-            <button class="btn btn-accent" :disabled="changingPassword || !passwordChangeTicket.token" @click="changePassword">
+            </UButton>
+            <UButton class="btn btn-accent" :disabled="changingPassword || !passwordChangeTicket.token" @click="changePassword">
               {{ changingPassword ? "更新中..." : "确认修改密码" }}
-            </button>
+            </UButton>
           </div>
         </section>
 
@@ -481,25 +446,18 @@
           <h3>社区互动记录</h3>
           <p class="meta">这里记录你在站内的收藏、评论、修订和管理类操作轨迹。</p>
           <div class="event-filters">
-            <select class="select" v-model="eventFilters.event_type" @change="loadMyEvents()">
-              <option value="">全部事件</option>
-              <option value="star">收藏</option>
-              <option value="comment">评论</option>
-              <option value="issue">Issue/Request</option>
-              <option value="revision">修订</option>
-              <option value="announcement">公告</option>
-              <option value="admin">管理操作</option>
-            </select>
-            <button class="btn btn-mini" @click="loadMyEvents">筛选</button>
+            <FieldSelect class="select" v-model="eventFilters.event_type" @change="loadMyEvents()"
+              :items="[{ label: '全部事件', value: '' }, { label: '收藏', value: 'star' }, { label: '评论', value: 'comment' }, { label: 'Issue/Request', value: 'issue' }, { label: '修订', value: 'revision' }, { label: '公告', value: 'announcement' }, { label: '管理操作', value: 'admin' }]" />
+            <UButton variant="outline" color="neutral" size="sm" class="btn btn-mini" @click="loadMyEvents">筛选</UButton>
           </div>
           <div class="event" v-for="item in myEvents" :key="item.id">
             <span class="pill">{{ formatEventType(item.event_type) }}</span>
             <span class="event-target">{{ item.target_type }} #{{ item.target_id }}</span>
             <span class="meta">{{ formatTime(item.created_at) }}</span>
           </div>
-          <button v-if="myEventsMeta.next" class="btn" @click="loadMoreMyEvents">
+          <UButton variant="outline" color="neutral" v-if="myEventsMeta.next" class="btn" @click="loadMoreMyEvents">
             {{ myEventsMeta.loadingMore ? "加载中..." : "加载更多" }}
-          </button>
+          </UButton>
           <p v-if="!myEvents.length" class="meta">暂无记录。</p>
         </section>
 
@@ -507,14 +465,11 @@
           <h3>&#x8D26;&#x53F7;&#x5B89;&#x5168;&#x8BB0;&#x5F55;</h3>
           <p v-if="securitySchemaOutdated" class="meta">安全表结构较旧，请先执行数据库迁移。</p>
           <div class="event-filters">
-            <select class="select" v-model="securitySummaryWindow">
-              <option :value="24">最近 24 小时</option>
-              <option :value="72">最近 72 小时</option>
-              <option :value="168">最近 7 天</option>
-            </select>
-            <button class="btn btn-mini" :disabled="securitySummaryLoading" @click="loadMySecuritySummary">
+            <FieldSelect class="select" v-model="securitySummaryWindow"
+              :items="[{ label: '最近 24 小时', value: 24 }, { label: '最近 72 小时', value: 72 }, { label: '最近 7 天', value: 168 }]" />
+            <UButton variant="outline" color="neutral" size="sm" class="btn btn-mini" :disabled="securitySummaryLoading" @click="loadMySecuritySummary">
               {{ securitySummaryLoading ? "刷新中..." : "刷新" }}
-            </button>
+            </UButton>
           </div>
           <div class="security-summary-grid" v-if="mySecuritySummary">
             <div class="security-summary-item">
@@ -536,27 +491,10 @@
           </div>
           <p class="meta" v-if="mySecuritySummary?.since">统计起点：{{ formatTime(mySecuritySummary.since) }}</p>
           <div class="event-filters">
-            <select class="select" v-model="securityEventFilters.event_type" @change="loadMySecurityEvents()">
-              <option value="">全部事件类型</option>
-              <option value="login_success">登录成功</option>
-              <option value="login_failed">登录失败</option>
-              <option value="login_locked">登录锁定</option>
-              <option value="login_denied">登录拒绝</option>
-              <option value="register_code_sent">注册验证码发送</option>
-              <option value="register_success">注册成功</option>
-              <option value="logout">退出登录</option>
-              <option value="password_change_requested">密码修改验证码</option>
-              <option value="password_changed">密码修改</option>
-              <option value="password_reset_requested">找回密码验证码</option>
-              <option value="password_reset_completed">找回密码完成</option>
-              <option value="email_change_requested">邮箱验证码发送</option>
-              <option value="email_changed">邮箱变更</option>
-            </select>
-            <select class="select" v-model="securityEventFilters.success" @change="loadMySecurityEvents()">
-              <option value="">全部结果</option>
-              <option value="1">成功</option>
-              <option value="0">失败</option>
-            </select>
+            <FieldSelect class="select" v-model="securityEventFilters.event_type" @change="loadMySecurityEvents()"
+              :items="[{ label: '全部事件类型', value: '' }, { label: '登录成功', value: 'login_success' }, { label: '登录失败', value: 'login_failed' }, { label: '登录锁定', value: 'login_locked' }, { label: '登录拒绝', value: 'login_denied' }, { label: '注册验证码发送', value: 'register_code_sent' }, { label: '注册成功', value: 'register_success' }, { label: '退出登录', value: 'logout' }, { label: '密码修改验证码', value: 'password_change_requested' }, { label: '密码修改', value: 'password_changed' }, { label: '找回密码验证码', value: 'password_reset_requested' }, { label: '找回密码完成', value: 'password_reset_completed' }, { label: '邮箱验证码发送', value: 'email_change_requested' }, { label: '邮箱变更', value: 'email_changed' }]" />
+            <FieldSelect class="select" v-model="securityEventFilters.success" @change="loadMySecurityEvents()"
+              :items="[{ label: '全部结果', value: '' }, { label: '成功', value: '1' }, { label: '失败', value: '0' }]" />
           </div>
           <p class="meta tabular-nums">共 {{ mySecurityEventsMeta.count }} 条</p>
           <div class="event" v-for="item in mySecurityEvents" :key="item.id">
@@ -565,9 +503,9 @@
             <span class="meta">{{ formatTime(item.created_at) }}</span>
             <span class="meta" v-if="item.detail">{{ item.detail }}</span>
           </div>
-          <button v-if="mySecurityEventsMeta.next" class="btn" @click="loadMoreMySecurityEvents">
+          <UButton variant="outline" color="neutral" v-if="mySecurityEventsMeta.next" class="btn" @click="loadMoreMySecurityEvents">
             {{ mySecurityEventsMeta.loadingMore ? "加载中..." : "加载更多" }}
-          </button>
+          </UButton>
           <p v-if="!mySecurityEvents.length" class="meta">暂无安全记录。</p>
         </section>
 
@@ -593,14 +531,14 @@
             </article>
           </div>
           <div class="settings-actions">
-            <button
+            <UButton color="error" size="sm"
               class="btn btn-mini btn-danger"
               type="button"
               :disabled="auth.isManager || cancellingAccount"
               @click="openAccountCancellationModal"
             >
               账号注销
-            </button>
+            </UButton>
           </div>
           <p v-if="auth.isManager" class="meta danger-note">管理员账号请先完成权限移交，再执行注销。</p>
         </section>
@@ -642,17 +580,11 @@
           <h3>我发布的帖子</h3>
           <p class="meta">已删除的帖子不会再跳转回动态页，仅管理员可以在删除内容管理中查看。</p>
           <div class="event-filters">
-            <select class="select" v-model="momentPostFilters.status" @change="loadMyMomentPosts()">
-              <option value="">全部状态</option>
-              <option value="pending">待审核</option>
-              <option value="published">已发布</option>
-              <option value="rejected">已驳回</option>
-              <option value="hidden">已隐藏</option>
-              <option value="deleted">已删除</option>
-            </select>
-            <input class="input" v-model="momentPostFilters.search" placeholder="搜索帖子 ID / 内容" @keyup.enter="loadMyMomentPosts()" />
-            <button class="btn btn-mini" @click="loadMyMomentPosts">筛选</button>
-            <button class="btn btn-mini" @click="resetMomentPostFilters">重置</button>
+            <FieldSelect class="select" v-model="momentPostFilters.status" @change="loadMyMomentPosts()"
+              :items="[{ label: '全部状态', value: '' }, { label: '待审核', value: 'pending' }, { label: '已发布', value: 'published' }, { label: '已驳回', value: 'rejected' }, { label: '已隐藏', value: 'hidden' }, { label: '已删除', value: 'deleted' }]" />
+            <UInput variant="none" class="field-shell" :ui="{ base: 'input' }" v-model="momentPostFilters.search" placeholder="搜索帖子 ID / 内容" @keyup.enter="loadMyMomentPosts()" />
+            <UButton variant="outline" color="neutral" size="sm" class="btn btn-mini" @click="loadMyMomentPosts">筛选</UButton>
+            <UButton variant="outline" color="neutral" size="sm" class="btn btn-mini" @click="resetMomentPostFilters">重置</UButton>
           </div>
           <p class="meta tabular-nums">共 {{ myMomentPostsMeta.count }} 条</p>
           <article class="history-row" v-for="item in myMomentPosts" :key="item.id">
@@ -667,19 +599,19 @@
                 查看
               </RouterLink>
               <span v-else class="meta deleted-note">{{ formatMomentOpenBlockedReason(item) }}</span>
-              <button
+              <UButton color="error" size="sm"
                 v-if="item.status !== 'deleted'"
                 class="btn btn-mini btn-danger"
                 :disabled="deletingMyMomentId === item.id"
                 @click="deleteMyMoment(item)"
               >
                 {{ deletingMyMomentId === item.id ? "删除中..." : "删除" }}
-              </button>
+              </UButton>
             </div>
           </article>
-          <button v-if="myMomentPostsMeta.next" class="btn" @click="loadMoreMyMomentPosts">
+          <UButton variant="outline" color="neutral" v-if="myMomentPostsMeta.next" class="btn" @click="loadMoreMyMomentPosts">
             {{ myMomentPostsMeta.loadingMore ? "加载中..." : "加载更多" }}
-          </button>
+          </UButton>
           <p v-if="!myMomentPosts.length" class="meta">暂无动态帖子记录。</p>
         </section>
 
@@ -687,17 +619,11 @@
           <h3>我发布的动态评论</h3>
           <p class="meta">已删除的评论不会再跳转回动态页，仅管理员可以在删除内容管理中查看。</p>
           <div class="event-filters">
-            <select class="select" v-model="momentCommentFilters.status" @change="loadMyMomentComments()">
-              <option value="">全部状态</option>
-              <option value="pending">待审核</option>
-              <option value="visible">可见</option>
-              <option value="rejected">已驳回</option>
-              <option value="hidden">已隐藏</option>
-              <option value="deleted">已删除</option>
-            </select>
-            <input class="input" v-model="momentCommentFilters.search" placeholder="搜索评论 / 动态 ID" @keyup.enter="loadMyMomentComments()" />
-            <button class="btn btn-mini" @click="loadMyMomentComments">筛选</button>
-            <button class="btn btn-mini" @click="resetMomentCommentFilters">重置</button>
+            <FieldSelect class="select" v-model="momentCommentFilters.status" @change="loadMyMomentComments()"
+              :items="[{ label: '全部状态', value: '' }, { label: '待审核', value: 'pending' }, { label: '可见', value: 'visible' }, { label: '已驳回', value: 'rejected' }, { label: '已隐藏', value: 'hidden' }, { label: '已删除', value: 'deleted' }]" />
+            <UInput variant="none" class="field-shell" :ui="{ base: 'input' }" v-model="momentCommentFilters.search" placeholder="搜索评论 / 动态 ID" @keyup.enter="loadMyMomentComments()" />
+            <UButton variant="outline" color="neutral" size="sm" class="btn btn-mini" @click="loadMyMomentComments">筛选</UButton>
+            <UButton variant="outline" color="neutral" size="sm" class="btn btn-mini" @click="resetMomentCommentFilters">重置</UButton>
           </div>
           <p class="meta tabular-nums">共 {{ myMomentCommentsMeta.count }} 条</p>
           <article class="history-row" v-for="item in myMomentComments" :key="item.id">
@@ -713,19 +639,19 @@
                 查看动态
               </RouterLink>
               <span v-else class="meta deleted-note">{{ formatMomentCommentOpenBlockedReason(item) }}</span>
-              <button
+              <UButton color="error" size="sm"
                 v-if="item.status !== 'deleted'"
                 class="btn btn-mini btn-danger"
                 :disabled="deletingMyMomentCommentId === item.id"
                 @click="deleteMyMomentComment(item)"
               >
                 {{ deletingMyMomentCommentId === item.id ? "删除中..." : "删除" }}
-              </button>
+              </UButton>
             </div>
           </article>
-          <button v-if="myMomentCommentsMeta.next" class="btn" @click="loadMoreMyMomentComments">
+          <UButton variant="outline" color="neutral" v-if="myMomentCommentsMeta.next" class="btn" @click="loadMoreMyMomentComments">
             {{ myMomentCommentsMeta.loadingMore ? "加载中..." : "加载更多" }}
-          </button>
+          </UButton>
           <p v-if="!myMomentComments.length" class="meta">暂无动态评论记录。</p>
         </section>
       </section>
@@ -755,23 +681,22 @@
                 </div>
               </div>
               <div class="history-row-actions">
-                <button class="btn btn-mini" @click="startEditMyTrick(item)">
+                <UButton variant="outline" color="neutral" size="sm" class="btn btn-mini" @click="startEditMyTrick(item)">
                   {{ item.source === "deleted_archive" ? "编辑并重新提交" : "编辑并提交审核" }}
-                </button>
+                </UButton>
               </div>
             </div>
 
             <pre class="content-preview my-trick-preview">{{ summarizeText(item.content_md, 260) }}</pre>
 
             <div v-if="editingMyTrickRecordId === item.record_id" class="my-trick-editor">
-              <input class="input" v-model="myTrickEditForm.title" placeholder="标题" />
-              <input
-                class="input"
+              <UInput variant="none" class="field-shell" :ui="{ base: 'input' }" v-model="myTrickEditForm.title" placeholder="标题" />
+              <UInput variant="none"
+                class="field-shell" :ui="{ base: 'input' }"
                 v-model="myTrickEditForm.keywords_text"
-                placeholder="关键词，使用空格分隔"
-              />
+                placeholder="关键词，使用空格分隔" />
               <div class="my-trick-term-grid">
-                <button
+                <UButton variant="ghost" color="neutral"
                   v-for="term in myTrickTerms"
                   :key="term.id"
                   type="button"
@@ -780,15 +705,14 @@
                   @click="toggleMyTrickTerm(term.id)"
                 >
                   {{ term.name }}
-                </button>
+                </UButton>
               </div>
-              <textarea
-                class="textarea my-trick-content-editor"
+              <UTextarea variant="none"
+                class="field-shell" :ui="{ base: 'textarea my-trick-content-editor' }"
                 v-model="myTrickEditForm.content_md"
-                placeholder="Markdown 内容"
-              ></textarea>
+                placeholder="Markdown 内容" />
               <div class="my-trick-editor-actions">
-                <button
+                <UButton
                   class="btn btn-accent"
                   :disabled="savingMyTrickRecordId === item.record_id"
                   @click="submitMyTrickEdit"
@@ -800,10 +724,10 @@
                         ? "重新提交审核"
                         : "保存并提交审核"
                   }}
-                </button>
-                <button class="btn btn-mini" :disabled="savingMyTrickRecordId === item.record_id" @click="cancelEditMyTrick">
+                </UButton>
+                <UButton variant="outline" color="neutral" size="sm" class="btn btn-mini" :disabled="savingMyTrickRecordId === item.record_id" @click="cancelEditMyTrick">
                   取消
-                </button>
+                </UButton>
               </div>
             </div>
           </article>
@@ -854,18 +778,18 @@
             <strong>{{ item.article_title || `文章 #${item.article}` }}</strong>
             <div class="meta">{{ formatModerationStatus(item.status) }} | {{ formatTime(item.created_at) }}</div>
             <p class="meta">{{ item.content }}</p>
-            <button
+            <UButton color="error" size="sm"
               v-if="item.status !== 'hidden'"
               class="btn btn-mini btn-danger"
               :disabled="deletingMyCommentId === item.id"
               @click="deleteMyComment(item)"
             >
               {{ deletingMyCommentId === item.id ? "删除中..." : "删除" }}
-            </button>
+            </UButton>
           </article>
-          <button v-if="myCommentsMeta.next" class="btn" @click="loadMoreMyComments">
+          <UButton variant="outline" color="neutral" v-if="myCommentsMeta.next" class="btn" @click="loadMoreMyComments">
             {{ myCommentsMeta.loadingMore ? "加载中..." : "加载更多" }}
-          </button>
+          </UButton>
           <p v-if="!myComments.length" class="meta">暂无评论记录。</p>
         </section>
       </section>
@@ -875,20 +799,15 @@
           <h3>&#x6211;&#x7684;&#x4FEE;&#x8BA2;&#x610F;&#x89C1;</h3>
           <p class="meta tabular-nums">共 {{ myRevisionsMeta.count }} 条 · 待审核 {{ pendingRevisionCount }}/5</p>
           <div class="revision-filters">
-            <select class="select" v-model="revisionFilters.status" @change="loadMyRevisions()">
-              <option value="">全部状态</option>
-              <option value="pending">审核中</option>
-              <option value="approved">通过</option>
-              <option value="rejected">驳回</option>
-            </select>
-            <input
-              class="input"
+            <FieldSelect class="select" v-model="revisionFilters.status" @change="loadMyRevisions()"
+              :items="[{ label: '全部状态', value: '' }, { label: '审核中', value: 'pending' }, { label: '通过', value: 'approved' }, { label: '驳回', value: 'rejected' }]" />
+            <UInput variant="none"
+              class="field-shell" :ui="{ base: 'input' }"
               v-model="revisionFilters.search"
               placeholder="搜索标题或批注"
-              @keyup.enter="loadMyRevisions()"
-            />
-            <button class="btn" @click="loadMyRevisions">筛选</button>
-            <button class="btn" @click="resetRevisionFilters">重置</button>
+              @keyup.enter="loadMyRevisions()" />
+            <UButton variant="outline" color="neutral" class="btn" @click="loadMyRevisions">筛选</UButton>
+            <UButton variant="outline" color="neutral" class="btn" @click="resetRevisionFilters">重置</UButton>
           </div>
           <article
             class="history-row revision-row"
@@ -896,35 +815,34 @@
             v-for="item in myRevisions"
             :key="item.id"
           >
-            <button class="revision-card-trigger" @click="toggleRevisionDetails(item.id)">
+            <UButton variant="ghost" color="neutral" class="revision-card-trigger" @click="toggleRevisionDetails(item.id)">
               <strong>{{ item.article_title || item.proposed_title || `条目 #${item.article}` }}</strong>
               <div class="meta">{{ formatModerationStatus(item.status) }} | {{ formatTime(item.created_at) }}</div>
               <p class="meta">
                 {{ (item.reason || item.proposed_summary || item.proposed_content_md || "").slice(0, 120) || "暂无说明" }}
               </p>
-            </button>
+            </UButton>
 
             <div v-if="expandedRevisionId === item.id" class="revision-detail" @click.stop>
               <template v-if="editingRevisionId === item.id">
-                <input class="input" v-model="revisionEditForm.proposed_title" placeholder="建议标题" />
-                <textarea class="textarea" v-model="revisionEditForm.proposed_summary" placeholder="建议摘要"></textarea>
-                <textarea
-                  class="textarea revision-editor-content"
+                <UInput variant="none" class="field-shell" :ui="{ base: 'input' }" v-model="revisionEditForm.proposed_title" placeholder="建议标题" />
+                <UTextarea variant="none" class="field-shell" :ui="{ base: 'textarea' }" v-model="revisionEditForm.proposed_summary" placeholder="建议摘要" />
+                <UTextarea variant="none"
+                  class="field-shell" :ui="{ base: 'textarea revision-editor-content' }"
                   v-model="revisionEditForm.proposed_content_md"
-                  placeholder="Markdown 正文"
-                ></textarea>
-                <textarea class="textarea" v-model="revisionEditForm.reason" placeholder="修改说明"></textarea>
+                  placeholder="Markdown 正文" />
+                <UTextarea variant="none" class="field-shell" :ui="{ base: 'textarea' }" v-model="revisionEditForm.reason" placeholder="修改说明" />
                 <div class="revision-actions">
-                  <button
+                  <UButton variant="outline" color="neutral" size="sm"
                     class="btn btn-mini"
                     :disabled="savingRevisionEditId === item.id"
                     @click="saveRevisionEdit(item)"
                   >
                     {{ savingRevisionEditId === item.id ? "保存中..." : "保存修改" }}
-                  </button>
-                  <button class="btn btn-mini" :disabled="savingRevisionEditId === item.id" @click="cancelRevisionEdit">
+                  </UButton>
+                  <UButton variant="outline" color="neutral" size="sm" class="btn btn-mini" :disabled="savingRevisionEditId === item.id" @click="cancelRevisionEdit">
                     取消
-                  </button>
+                  </UButton>
                 </div>
               </template>
               <template v-else>
@@ -935,21 +853,21 @@
                 <p class="meta"><strong>提交的 Markdown：</strong></p>
                 <pre class="revision-content-preview">{{ item.proposed_content_md }}</pre>
                 <div class="revision-actions" v-if="item.status === 'pending'">
-                  <button class="btn btn-mini" @click="startEditRevision(item)">编辑</button>
-                  <button
+                  <UButton variant="outline" color="neutral" size="sm" class="btn btn-mini" @click="startEditRevision(item)">编辑</UButton>
+                  <UButton color="error" size="sm"
                     class="btn btn-mini btn-danger"
                     :disabled="cancellingRevisionId === item.id"
                     @click="cancelRevision(item)"
                   >
                     {{ cancellingRevisionId === item.id ? "取消中..." : "撤销提案" }}
-                  </button>
+                  </UButton>
                 </div>
               </template>
             </div>
           </article>
-          <button v-if="myRevisionsMeta.next" class="btn" @click="loadMoreMyRevisions">
+          <UButton variant="outline" color="neutral" v-if="myRevisionsMeta.next" class="btn" @click="loadMoreMyRevisions">
             {{ myRevisionsMeta.loadingMore ? "加载中..." : "加载更多" }}
-          </button>
+          </UButton>
           <p v-if="!myRevisions.length" class="meta">暂无修订记录。</p>
         </section>
       </section>
@@ -959,45 +877,27 @@
           <h3>&#x6211;&#x7684; Issue / Request</h3>
           <p class="meta tabular-nums">共 {{ issuesMeta.count }} 条</p>
           <div class="issue-form">
-            <select class="select" v-model="issueForm.kind">
-              <option value="issue">问题</option>
-              <option value="request">需求</option>
-            </select>
-            <select class="select" v-model="issueForm.visibility">
-              <option value="public">公开</option>
-              <option value="private">个人</option>
-            </select>
-            <input class="input" v-model="issueForm.title" placeholder="标题" />
-            <textarea class="textarea" v-model="issueForm.content" placeholder="描述"></textarea>
-            <button class="btn" @click="submitIssue">提交</button>
+            <FieldSelect class="select" v-model="issueForm.kind"
+              :items="[{ label: '问题', value: 'issue' }, { label: '需求', value: 'request' }]" />
+            <FieldSelect class="select" v-model="issueForm.visibility"
+              :items="[{ label: '公开', value: 'public' }, { label: '个人', value: 'private' }]" />
+            <UInput variant="none" class="field-shell" :ui="{ base: 'input' }" v-model="issueForm.title" placeholder="标题" />
+            <UTextarea variant="none" class="field-shell" :ui="{ base: 'textarea' }" v-model="issueForm.content" placeholder="描述" />
+            <UButton variant="outline" color="neutral" class="btn" @click="submitIssue">提交</UButton>
           </div>
 
           <div class="issue-filters">
-            <select class="select" v-model="issueFilters.scope" @change="loadIssues()">
-              <option value="mine">我的</option>
-              <option value="all">全部</option>
-            </select>
-            <select class="select" v-model="issueFilters.kind" @change="loadIssues()">
-              <option value="">全部类型</option>
-              <option value="issue">问题</option>
-              <option value="request">需求</option>
-            </select>
-            <select class="select" v-model="issueFilters.visibility" @change="loadIssues()">
-              <option value="">全部可见性</option>
-              <option value="private">个人</option>
-              <option value="public">公开</option>
-            </select>
-            <select class="select" v-model="issueFilters.status" @change="loadIssues()">
-              <option value="">全部状态</option>
-              <option value="pending">审核中</option>
-              <option value="open">开放</option>
-              <option value="in_progress">处理中</option>
-              <option value="resolved">已解决</option>
-              <option value="rejected">驳回</option>
-            </select>
-            <input class="input" v-model="issueFilters.search" placeholder="搜索标题或描述" @keyup.enter="loadIssues()" />
-            <button class="btn" @click="loadIssues">筛选</button>
-            <button class="btn" @click="resetIssueFilters">重置</button>
+            <FieldSelect class="select" v-model="issueFilters.scope" @change="loadIssues()"
+              :items="[{ label: '我的', value: 'mine' }, { label: '全部', value: 'all' }]" />
+            <FieldSelect class="select" v-model="issueFilters.kind" @change="loadIssues()"
+              :items="[{ label: '全部类型', value: '' }, { label: '问题', value: 'issue' }, { label: '需求', value: 'request' }]" />
+            <FieldSelect class="select" v-model="issueFilters.visibility" @change="loadIssues()"
+              :items="[{ label: '全部可见性', value: '' }, { label: '个人', value: 'private' }, { label: '公开', value: 'public' }]" />
+            <FieldSelect class="select" v-model="issueFilters.status" @change="loadIssues()"
+              :items="[{ label: '全部状态', value: '' }, { label: '审核中', value: 'pending' }, { label: '开放', value: 'open' }, { label: '处理中', value: 'in_progress' }, { label: '已解决', value: 'resolved' }, { label: '驳回', value: 'rejected' }]" />
+            <UInput variant="none" class="field-shell" :ui="{ base: 'input' }" v-model="issueFilters.search" placeholder="搜索标题或描述" @keyup.enter="loadIssues()" />
+            <UButton variant="outline" color="neutral" class="btn" @click="loadIssues">筛选</UButton>
+            <UButton variant="outline" color="neutral" class="btn" @click="resetIssueFilters">重置</UButton>
           </div>
 
           <article class="issue-row" v-for="item in issues" :key="item.id">
@@ -1011,9 +911,9 @@
             <p class="meta" v-if="item.related_article_title">关联文章：{{ item.related_article_title }}</p>
             <p class="issue-note" v-if="item.resolution_note">说明：{{ item.resolution_note }}</p>
           </article>
-          <button v-if="issuesMeta.next" class="btn" @click="loadMoreIssues">
+          <UButton variant="outline" color="neutral" v-if="issuesMeta.next" class="btn" @click="loadMoreIssues">
             {{ issuesMeta.loadingMore ? "加载中..." : "加载更多" }}
-          </button>
+          </UButton>
           <p v-if="!issues.length" class="meta">暂无 Issue / Request 记录。</p>
         </section>
       </section>
@@ -1029,32 +929,31 @@
                 <p class="meta">手机号验证</p>
                 <h2>验证手机号</h2>
               </div>
-              <button type="button" class="icon-close" aria-label="关闭弹窗" @click="closePhoneVerificationModal">×</button>
+              <UButton variant="ghost" color="neutral" type="button" icon="i-lucide-x" aria-label="关闭弹窗" @click="closePhoneVerificationModal" />
             </header>
             <p class="meta">完成手机号验证后，你可以使用动态发布、评论、点赞和收藏功能。</p>
             <form class="verification-form" @submit.prevent="checkPhoneVerificationCode">
-              <input v-model.trim="phoneVerificationForm.phone_number" class="input" placeholder="手机号" autocomplete="tel" />
+              <UInput variant="none" v-model.trim="phoneVerificationForm.phone_number" class="field-shell" :ui="{ base: 'input' }" placeholder="手机号" autocomplete="tel" />
               <div class="settings-actions">
-                <button class="btn" type="button" :disabled="sendingPhoneCode || phoneVerificationTicket.send_pending || phoneVerificationTicket.check_pending" @click="sendPhoneVerificationCode">
+                <UButton variant="outline" color="neutral" class="btn" type="button" :disabled="sendingPhoneCode || phoneVerificationTicket.send_pending || phoneVerificationTicket.check_pending" @click="sendPhoneVerificationCode">
                   {{ sendingPhoneCode ? "发送中..." : "发送验证码" }}
-                </button>
-                <button
+                </UButton>
+                <UButton
                   v-if="phoneVerificationTicket.ticket_token"
                   class="btn btn-accent"
                   type="submit"
                   :disabled="checkingPhoneCode || phoneVerificationTicket.send_pending || phoneVerificationTicket.check_pending"
                 >
                   {{ checkingPhoneCode ? "验证中..." : "完成验证" }}
-                </button>
+                </UButton>
               </div>
-              <input
+              <UInput variant="none"
                 v-if="phoneVerificationTicket.ticket_token"
                 v-model.trim="phoneVerificationForm.verify_code"
-                class="input"
+                class="field-shell" :ui="{ base: 'input' }"
                 placeholder="短信验证码"
                 inputmode="numeric"
-                autocomplete="one-time-code"
-              />
+                autocomplete="one-time-code" />
             </form>
             <p v-if="phoneVerificationTicket.masked_phone" class="meta">
               验证码已发送至 {{ phoneVerificationTicket.masked_phone }}，5 分钟内有效。
@@ -1072,32 +971,30 @@
                 <p class="meta">账号注销</p>
                 <h2>确认注销账号</h2>
               </div>
-              <button type="button" class="icon-close" aria-label="关闭弹窗" :disabled="cancellingAccount" @click="closeAccountCancellationModal">×</button>
+              <UButton variant="ghost" color="neutral" type="button" class="icon-close" aria-label="关闭弹窗" :disabled="cancellingAccount" @click="closeAccountCancellationModal">×</UButton>
             </header>
             <p class="meta danger-copy">
               注销后当前账号将无法登录。已发布的帖子、评论和修改记录不会回到个人身份名下，相关作者统一显示为“已注销用户”。
             </p>
             <form class="verification-form" @submit.prevent="submitAccountCancellation">
-              <input
+              <UInput variant="none"
                 v-model="accountCancellationForm.current_password"
-                class="input"
+                class="field-shell" :ui="{ base: 'input' }"
                 type="password"
                 placeholder="当前密码"
-                autocomplete="current-password"
-              />
-              <input
+                autocomplete="current-password" />
+              <UInput variant="none"
                 v-model.trim="accountCancellationForm.confirmation"
-                class="input"
+                class="field-shell" :ui="{ base: 'input' }"
                 :placeholder="`输入：${ACCOUNT_CANCELLATION_CONFIRM_TEXT}`"
-                autocomplete="off"
-              />
+                autocomplete="off" />
               <div class="settings-actions">
-                <button class="btn" type="button" :disabled="cancellingAccount" @click="closeAccountCancellationModal">
+                <UButton variant="outline" color="neutral" class="btn" type="button" :disabled="cancellingAccount" @click="closeAccountCancellationModal">
                   取消
-                </button>
-                <button class="btn btn-danger" type="submit" :disabled="cancellingAccount">
+                </UButton>
+                <UButton color="error" class="btn btn-danger" type="submit" :disabled="cancellingAccount">
                   {{ cancellingAccount ? "注销中..." : "确认注销" }}
-                </button>
+                </UButton>
               </div>
             </form>
           </section>
@@ -1110,6 +1007,7 @@
 
 
 <script setup>
+import { CodeXml as IconCodeXml, GraduationCap as IconGraduationCap, History as IconHistory, LockKeyhole as IconLockKeyhole, MessagesSquare as IconMessagesSquare, Settings2 as IconSettings2, ShieldCheck as IconShieldCheck, SquarePen as IconSquarePen, Star as IconStar, UserPlus as IconUserPlus, UserRound as IconUserRound } from "@lucide/vue";
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from "vue";
 import { RouterLink, useRoute, useRouter } from "vue-router";
 
@@ -1141,26 +1039,26 @@ const baseProfileNavGroups = [
   {
     title: "账户管理",
     items: [
-      { key: "profile", label: "个人资料", icon: "○", title: "个人资料", description: "管理昵称、学校、简介、头像和个人贡献概览。" },
-      { key: "security", label: "账号安全", icon: "◇", title: "账号安全", description: "管理手机号验证、邮箱验证和登录密码。" },
-      { key: "codeforces", label: "Codeforces", icon: "◎", title: "Codeforces 绑定", description: "管理每日挑战使用的 Codeforces 训练身份。" },
-      { key: "invitation", label: "邀请与贡献", icon: "＋", title: "邀请与贡献", description: "复制邀请链接、查看邀请记录和社区贡献。" },
-      { key: "security-log", label: "安全记录", icon: "□", title: "安全记录", description: "查看登录、验证码、改密等账号安全事件。" },
-      { key: "privacy", label: "数据与隐私", icon: "◇", title: "数据与隐私", description: "了解手机号用途、内容审核、删除归档和账号数据处理规则。" },
+      { key: "profile", label: "个人资料", icon: IconUserRound, title: "个人资料", description: "管理昵称、学校、简介、头像和个人贡献概览。" },
+      { key: "security", label: "账号安全", icon: IconShieldCheck, title: "账号安全", description: "管理手机号验证、邮箱验证和登录密码。" },
+      { key: "codeforces", label: "Codeforces", icon: IconCodeXml, title: "Codeforces 绑定", description: "管理每日挑战使用的 Codeforces 训练身份。" },
+      { key: "invitation", label: "邀请与贡献", icon: IconUserPlus, title: "邀请与贡献", description: "复制邀请链接、查看邀请记录和社区贡献。" },
+      { key: "security-log", label: "安全记录", icon: IconHistory, title: "安全记录", description: "查看登录、验证码、改密等账号安全事件。" },
+      { key: "privacy", label: "数据与隐私", icon: IconLockKeyhole, title: "数据与隐私", description: "了解手机号用途、内容审核、删除归档和账号数据处理规则。" },
     ],
   },
   {
     title: "社区内容",
     items: [
-      { key: "published", label: "我的发布", icon: "✎", title: "我的发布", description: "管理动态、评论、Trick 和 Wiki 修订记录。" },
-      { key: "interaction", label: "我的互动", icon: "◎", title: "我的互动", description: "查看收藏、评论、修订、管理等社区行为记录。" },
-      { key: "stars", label: "我的收藏", icon: "☆", title: "我的收藏", description: "查看并管理你收藏的 Wiki 条目。" },
+      { key: "published", label: "我的发布", icon: IconSquarePen, title: "我的发布", description: "管理动态、评论、Trick 和 Wiki 修订记录。" },
+      { key: "interaction", label: "我的互动", icon: IconMessagesSquare, title: "我的互动", description: "查看收藏、评论、修订、管理等社区行为记录。" },
+      { key: "stars", label: "我的收藏", icon: IconStar, title: "我的收藏", description: "查看并管理你收藏的 Wiki 条目。" },
     ],
   },
   {
     title: "学习与协作",
     items: [
-      { key: "learning", label: "竞赛与学习", icon: "△", title: "竞赛与学习", description: "查看补题链接、赛事公告、协作工单和学习贡献概览。" },
+      { key: "learning", label: "竞赛与学习", icon: IconGraduationCap, title: "竞赛与学习", description: "查看补题链接、赛事公告、协作工单和学习贡献概览。" },
     ],
   },
 ];
@@ -1168,7 +1066,7 @@ const baseProfileNavGroups = [
 const adminProfileGroup = {
   title: "管理员",
   items: [
-    { key: "admin", label: "管理员入口", icon: "□", title: "管理员入口", description: "快速进入审核、举报、删除归档和站点管理页面。" },
+    { key: "admin", label: "管理员入口", icon: IconSettings2, title: "管理员入口", description: "快速进入审核、举报、删除归档和站点管理页面。" },
   ],
 };
 
@@ -2837,10 +2735,10 @@ onBeforeUnmount(() => {
 
 .profile-shell {
   display: grid;
-  grid-template-columns: minmax(190px, 260px) minmax(0, 1fr);
-  gap: 44px;
+  grid-template-columns: 218px minmax(0, 1fr);
+  gap: 36px;
   align-items: start;
-  width: min(1180px, 100%);
+  width: min(1240px, 100%);
   margin: 0 auto;
 }
 
@@ -2858,7 +2756,7 @@ onBeforeUnmount(() => {
   display: grid;
   gap: 26px;
   width: 100%;
-  max-width: 780px;
+  max-width: 980px;
   margin: 0 auto;
 }
 
@@ -2867,48 +2765,6 @@ onBeforeUnmount(() => {
   top: 84px;
   display: grid;
   gap: 14px;
-}
-
-.sidebar-card {
-  border: 0;
-  border-radius: 0;
-  background: transparent;
-  box-shadow: none;
-  padding: 0;
-}
-
-.sidebar-summary {
-  display: none;
-}
-
-.sidebar-profile {
-  display: grid;
-  gap: 12px;
-}
-
-.sidebar-avatar {
-  width: 72px;
-  height: 72px;
-  border-radius: 50%;
-  object-fit: cover;
-}
-
-.sidebar-avatar--fallback {
-  display: grid;
-  place-items: center;
-  background: color-mix(in srgb, var(--accent) 18%, var(--surface));
-  color: var(--accent);
-  font-size: 24px;
-  font-weight: 800;
-}
-
-.profile-sidebar .sidebar-profile__body h2 {
-  margin: 0;
-  font-size: 22px;
-}
-
-.sidebar-action {
-  width: fit-content;
 }
 
 .profile-nav {
@@ -2925,7 +2781,7 @@ onBeforeUnmount(() => {
   margin: 0;
   font-size: 12px;
   font-weight: 700;
-  color: var(--text-quiet);
+  color: var(--ui-text-muted);
   letter-spacing: 0.08em;
   text-transform: uppercase;
 }
@@ -2936,8 +2792,8 @@ onBeforeUnmount(() => {
   gap: 12px;
   border: 0;
   background: transparent;
-  color: var(--text-soft);
-  border-radius: 10px;
+  color: var(--ui-text-muted);
+  border-radius: var(--radius-lg);
   padding: 10px 12px;
   text-align: left;
   font-size: 14px;
@@ -2948,13 +2804,13 @@ onBeforeUnmount(() => {
 }
 
 .profile-nav-item:hover {
-  color: var(--text-strong);
-  background: color-mix(in srgb, var(--surface) 70%, transparent);
+  color: var(--ui-text-highlighted);
+  background: color-mix(in srgb, var(--ui-bg) 70%, transparent);
 }
 
 .profile-nav-item.is-active {
-  background: color-mix(in srgb, var(--accent) 12%, var(--surface-strong));
-  color: var(--accent);
+  background: color-mix(in srgb, var(--ui-primary) 12%, var(--ui-bg));
+  color: var(--ui-primary);
   font-weight: 600;
 }
 
@@ -2988,9 +2844,9 @@ onBeforeUnmount(() => {
 }
 
 .profile-tab {
-  border: 1px solid var(--hairline);
-  background: var(--surface-strong);
-  color: var(--text-soft);
+  border: 1px solid var(--ui-border);
+  background: var(--ui-bg);
+  color: var(--ui-text-muted);
   border-radius: 999px;
   padding: 7px 14px;
   font-size: 14px;
@@ -3000,14 +2856,14 @@ onBeforeUnmount(() => {
 }
 
 .profile-tab:hover {
-  border-color: var(--hairline-strong);
-  color: var(--text-strong);
+  border-color: var(--ui-border-accented);
+  color: var(--ui-text-highlighted);
 }
 
 .profile-tab.is-active {
-  border-color: color-mix(in srgb, var(--accent) 35%, transparent);
-  background: color-mix(in srgb, var(--accent) 12%, var(--surface-strong));
-  color: var(--accent);
+  border-color: color-mix(in srgb, var(--ui-primary) 35%, transparent);
+  background: color-mix(in srgb, var(--ui-primary) 12%, var(--ui-bg));
+  color: var(--ui-primary);
   font-weight: 600;
 }
 
@@ -3033,22 +2889,22 @@ onBeforeUnmount(() => {
   height: 112px;
   border-radius: 50%;
   object-fit: cover;
-  border: 1px solid var(--hairline);
+  border: 1px solid var(--ui-border);
   box-shadow: var(--shadow-sm);
 }
 
 .avatar--fallback {
   display: grid;
   place-items: center;
-  background: color-mix(in srgb, var(--accent) 16%, var(--surface));
-  color: var(--accent);
+  background: color-mix(in srgb, var(--ui-primary) 16%, var(--ui-bg));
+  color: var(--ui-primary);
   font-size: 24px;
   font-weight: 800;
 }
 
 .bio {
   margin: 8px 0 0;
-  color: var(--text);
+  color: var(--ui-text-highlighted);
   font-size: 17px;
 }
 
@@ -3117,26 +2973,26 @@ onBeforeUnmount(() => {
   gap: 4px;
   min-width: 0;
   padding: 12px 14px;
-  border: 1px solid var(--hairline);
-  border-radius: 12px;
-  background: var(--surface-strong);
+  border: 1px solid var(--ui-border);
+  border-radius: var(--radius-lg);
+  background: var(--ui-bg);
 }
 
 .profile-info-item span {
-  color: var(--text-quiet);
+  color: var(--ui-text-muted);
   font-size: 12px;
   font-weight: 700;
 }
 
 .profile-info-item strong {
-  color: var(--text-strong);
+  color: var(--ui-text-highlighted);
   font-size: 15px;
   line-height: 1.45;
   overflow-wrap: anywhere;
 }
 
 .profile-info-item small {
-  color: var(--text-soft);
+  color: var(--ui-text-muted);
   font-size: 12px;
 }
 
@@ -3163,17 +3019,17 @@ onBeforeUnmount(() => {
   gap: 6px;
   min-height: 34px;
   padding: 7px 10px;
-  border: 1px solid var(--hairline);
+  border: 1px solid var(--ui-border);
   border-radius: 999px;
-  background: var(--surface);
-  color: var(--text-soft);
+  background: var(--ui-bg);
+  color: var(--ui-text-muted);
   font-size: 13px;
   font-weight: 700;
   cursor: pointer;
 }
 
 .inline-radio input {
-  accent-color: var(--accent);
+  accent-color: var(--ui-primary);
 }
 
 .summary-total {
@@ -3182,8 +3038,8 @@ onBeforeUnmount(() => {
   border-radius: 999px;
   display: inline-grid;
   place-items: center;
-  background: color-mix(in srgb, var(--accent) 12%, var(--surface-strong));
-  color: var(--accent);
+  background: color-mix(in srgb, var(--ui-primary) 12%, var(--ui-bg));
+  color: var(--ui-primary);
   font-size: 18px;
 }
 
@@ -3198,9 +3054,9 @@ onBeforeUnmount(() => {
   min-width: 0;
   display: grid;
   gap: 6px;
-  border: 1px solid var(--hairline);
-  border-radius: 12px;
-  background: var(--surface-strong);
+  border: 1px solid var(--ui-border);
+  border-radius: var(--radius-lg);
+  background: var(--ui-bg);
   color: inherit;
   text-decoration: none;
   transition:
@@ -3216,18 +3072,18 @@ onBeforeUnmount(() => {
 .summary-stat-card:hover,
 .summary-mini-item:hover {
   transform: translateY(-1px);
-  border-color: color-mix(in srgb, var(--accent) 28%, var(--hairline));
-  background: color-mix(in srgb, var(--accent) 7%, var(--surface-strong));
+  border-color: color-mix(in srgb, var(--ui-primary) 28%, var(--ui-border));
+  background: color-mix(in srgb, var(--ui-primary) 7%, var(--ui-bg));
 }
 
 .summary-stat-card span,
 .summary-mini-item span {
-  color: var(--text-soft);
+  color: var(--ui-text-muted);
   font-size: 13px;
 }
 
 .summary-stat-card strong {
-  color: var(--text-strong);
+  color: var(--ui-text-highlighted);
   font-size: 24px;
 }
 
@@ -3237,20 +3093,20 @@ onBeforeUnmount(() => {
   justify-content: space-between;
   gap: 16px;
   padding: 16px;
-  border: 1px solid var(--hairline);
-  border-radius: 14px;
-  background: var(--surface-strong);
+  border: 1px solid var(--ui-border);
+  border-radius: var(--radius-xl);
+  background: var(--ui-bg);
 }
 
 .invite-share-card span {
   display: block;
-  color: var(--text-soft);
+  color: var(--ui-text-muted);
   font-size: 13px;
   margin-bottom: 4px;
 }
 
 .invite-share-card strong {
-  color: var(--text-strong);
+  color: var(--ui-text-highlighted);
   font-size: 24px;
   letter-spacing: 0;
 }
@@ -3270,17 +3126,17 @@ onBeforeUnmount(() => {
   justify-content: space-between;
   gap: 14px;
   padding: 12px 14px;
-  border: 1px solid var(--hairline);
-  border-radius: 12px;
-  background: var(--surface-strong);
+  border: 1px solid var(--ui-border);
+  border-radius: var(--radius-lg);
+  background: var(--ui-bg);
 }
 
 .summary-stat-card--warning {
-  border-color: color-mix(in srgb, #d97706 28%, var(--hairline));
+  border-color: color-mix(in srgb, #d97706 28%, var(--ui-border));
 }
 
 .summary-stat-card--danger {
-  border-color: color-mix(in srgb, #dc2626 30%, var(--hairline));
+  border-color: color-mix(in srgb, #dc2626 30%, var(--ui-border));
 }
 
 .creation-summary-list {
@@ -3295,7 +3151,7 @@ onBeforeUnmount(() => {
 
 .creation-summary-group h4 {
   margin: 0;
-  color: var(--text-strong);
+  color: var(--ui-text-highlighted);
   font-size: 15px;
 }
 
@@ -3310,16 +3166,16 @@ onBeforeUnmount(() => {
 }
 
 .summary-mini-item strong {
-  color: var(--text-strong);
+  color: var(--ui-text-highlighted);
   font-size: 18px;
 }
 
 .section-block {
   margin-top: 0;
   padding: 18px 20px;
-  border: 1px solid var(--hairline);
-  border-radius: 16px;
-  background: var(--surface);
+  border: 1px solid var(--ui-border);
+  border-radius: var(--radius-xl);
+  background: var(--ui-bg);
   box-shadow: var(--shadow-sm);
 }
 
@@ -3373,9 +3229,9 @@ onBeforeUnmount(() => {
   align-items: center;
   margin: 0 0 8px;
   padding: 12px;
-  border: 1px solid var(--hairline);
-  border-radius: 14px;
-  background: var(--surface-strong);
+  border: 1px solid var(--ui-border);
+  border-radius: var(--radius-xl);
+  background: var(--ui-bg);
 }
 
 .avatar-upload-preview,
@@ -3394,8 +3250,8 @@ onBeforeUnmount(() => {
 .avatar-upload-fallback {
   display: grid;
   place-items: center;
-  background: color-mix(in srgb, var(--accent) 16%, var(--surface));
-  color: var(--accent);
+  background: color-mix(in srgb, var(--ui-primary) 16%, var(--ui-bg));
+  color: var(--ui-primary);
   font-weight: 800;
 }
 
@@ -3407,9 +3263,9 @@ onBeforeUnmount(() => {
 .email-verify-card {
   margin-bottom: 8px;
   padding: 10px 12px;
-  border-radius: 10px;
-  border: 1px solid var(--hairline);
-  background: var(--surface-strong);
+  border-radius: var(--radius-lg);
+  border: 1px solid var(--ui-border);
+  background: var(--ui-bg);
 }
 
 .modal-backdrop {
@@ -3431,9 +3287,9 @@ onBeforeUnmount(() => {
   display: grid;
   gap: 14px;
   width: min(520px, 100%);
-  border: 1px solid var(--hairline);
-  border-radius: 16px;
-  background: var(--surface);
+  border: 1px solid var(--ui-border);
+  border-radius: var(--radius-xl);
+  background: var(--ui-bg);
   box-shadow: var(--shadow-lg);
   padding: 18px;
 }
@@ -3454,8 +3310,8 @@ onBeforeUnmount(() => {
   border-radius: 999px;
   width: 32px;
   height: 32px;
-  background: var(--surface-strong);
-  color: var(--text);
+  background: var(--ui-bg);
+  color: var(--ui-text-highlighted);
   font-size: 20px;
   cursor: pointer;
 }
@@ -3483,12 +3339,12 @@ onBeforeUnmount(() => {
   padding: 0;
   font-size: 12px;
   font-weight: 600;
-  color: var(--text-soft);
+  color: var(--ui-text-muted);
   cursor: pointer;
 }
 
 .password-toggle:hover {
-  color: var(--accent);
+  color: var(--ui-primary);
 }
 
 .pill {
@@ -3498,18 +3354,18 @@ onBeforeUnmount(() => {
   border-radius: 999px;
   font-size: 12px;
   margin-left: 8px;
-  background: var(--surface-strong);
-  color: var(--text-soft);
+  background: var(--ui-bg);
+  color: var(--ui-text-muted);
 }
 
 .pill-success {
-  background: color-mix(in srgb, var(--accent) 16%, var(--surface-strong));
-  color: var(--accent);
+  background: color-mix(in srgb, var(--ui-primary) 16%, var(--ui-bg));
+  color: var(--ui-primary);
 }
 
 .kicker {
   margin: 0 0 6px;
-  color: var(--accent);
+  color: var(--ui-primary);
   font-size: 12px;
   font-weight: 800;
   letter-spacing: 0.12em;
@@ -3521,17 +3377,17 @@ onBeforeUnmount(() => {
   align-items: center;
   padding: 4px 8px;
   border-radius: 999px;
-  background: color-mix(in srgb, var(--accent) 10%, var(--surface-strong));
-  color: var(--text-soft);
+  background: color-mix(in srgb, var(--ui-primary) 10%, var(--ui-bg));
+  color: var(--ui-text-muted);
   font-size: 12px;
 }
 
 .history-row {
   margin-top: 10px;
   padding: 11px 12px;
-  border-radius: 10px;
-  background: var(--surface-strong);
-  border: 1px solid var(--hairline);
+  border-radius: var(--radius-lg);
+  background: var(--ui-bg);
+  border: 1px solid var(--ui-border);
 }
 
 .history-row-head {
@@ -3573,20 +3429,20 @@ onBeforeUnmount(() => {
   padding: 2px 8px;
   font-size: 12px;
   font-weight: 600;
-  background: color-mix(in srgb, var(--accent) 12%, var(--surface));
-  color: var(--accent);
+  background: color-mix(in srgb, var(--ui-primary) 12%, var(--ui-bg));
+  color: var(--ui-primary);
 }
 
 .trick-chip-keyword {
-  background: var(--surface-soft);
-  color: var(--text-soft);
-  border: 1px solid var(--hairline);
+  background: var(--ui-bg-muted);
+  color: var(--ui-text-muted);
+  border: 1px solid var(--ui-border);
 }
 
 .content-preview {
   margin: 0;
   border: 1px solid var(--content-code-border);
-  border-radius: 10px;
+  border-radius: var(--radius-lg);
   background: linear-gradient(180deg, var(--content-code-bg-top), var(--content-code-bg));
   color: var(--content-code-text);
   padding: 10px;
@@ -3606,7 +3462,7 @@ onBeforeUnmount(() => {
   display: grid;
   gap: 8px;
   padding-top: 10px;
-  border-top: 1px solid var(--hairline);
+  border-top: 1px solid var(--ui-border);
 }
 
 .my-trick-term-grid {
@@ -3616,10 +3472,10 @@ onBeforeUnmount(() => {
 }
 
 .my-trick-term-option {
-  border: 1px solid var(--hairline);
+  border: 1px solid var(--ui-border);
   border-radius: 999px;
-  background: var(--surface-soft);
-  color: var(--text-soft);
+  background: var(--ui-bg-muted);
+  color: var(--ui-text-muted);
   padding: 6px 11px;
   font-size: 13px;
   cursor: pointer;
@@ -3627,14 +3483,14 @@ onBeforeUnmount(() => {
 }
 
 .my-trick-term-option:hover {
-  border-color: color-mix(in srgb, var(--accent) 40%, var(--hairline));
-  color: var(--text-strong);
+  border-color: color-mix(in srgb, var(--ui-primary) 40%, var(--ui-border));
+  color: var(--ui-text-highlighted);
 }
 
 .my-trick-term-option.is-active {
-  border-color: color-mix(in srgb, var(--accent) 45%, transparent);
-  background: color-mix(in srgb, var(--accent) 14%, var(--surface-strong));
-  color: var(--accent);
+  border-color: color-mix(in srgb, var(--ui-primary) 45%, transparent);
+  background: color-mix(in srgb, var(--ui-primary) 14%, var(--ui-bg));
+  color: var(--ui-primary);
   font-weight: 700;
 }
 
@@ -3667,7 +3523,7 @@ onBeforeUnmount(() => {
 }
 
 .revision-row.is-expanded .revision-card-trigger {
-  border-bottom: 1px solid var(--hairline);
+  border-bottom: 1px solid var(--ui-border);
 }
 
 .revision-detail {
@@ -3683,7 +3539,7 @@ onBeforeUnmount(() => {
 .revision-content-preview {
   margin: 0;
   border: 1px solid var(--content-code-border);
-  border-radius: 10px;
+  border-radius: var(--radius-lg);
   background: linear-gradient(180deg, var(--content-code-bg-top), var(--content-code-bg));
   color: var(--content-code-text);
   padding: 10px;
@@ -3751,14 +3607,14 @@ onBeforeUnmount(() => {
 .issue-row {
   margin-top: 10px;
   padding: 11px 12px;
-  border-radius: 10px;
-  background: var(--surface-strong);
-  border: 1px solid var(--hairline);
+  border-radius: var(--radius-lg);
+  background: var(--ui-bg);
+  border: 1px solid var(--ui-border);
 }
 
 .issue-note {
   margin-top: 6px;
-  color: var(--text);
+  color: var(--ui-text-highlighted);
 }
 
 .event {
@@ -3798,10 +3654,10 @@ onBeforeUnmount(() => {
 }
 
 .security-summary-item {
-  border: 1px solid var(--hairline);
-  border-radius: 10px;
+  border: 1px solid var(--ui-border);
+  border-radius: var(--radius-lg);
   padding: 8px;
-  background: var(--surface-strong);
+  background: var(--ui-bg);
   display: grid;
   gap: 2px;
 }
@@ -3811,18 +3667,18 @@ onBeforeUnmount(() => {
 }
 
 .security-summary-item span {
-  color: var(--muted);
+  color: var(--ui-text-muted);
   font-size: 12px;
 }
 
 .event-target {
   font-size: 13px;
-  color: var(--text-quiet);
+  color: var(--ui-text-muted);
 }
 
 .star-link {
   display: block;
-  color: var(--accent);
+  color: var(--ui-primary);
   font-size: 14px;
   line-height: 1.4;
 }
@@ -3847,9 +3703,9 @@ onBeforeUnmount(() => {
   display: grid;
   gap: 6px;
   padding: 12px 14px;
-  border: 1px solid var(--hairline);
-  border-radius: 12px;
-  background: var(--surface-strong);
+  border: 1px solid var(--ui-border);
+  border-radius: var(--radius-lg);
+  background: var(--ui-bg);
   transition:
     border-color 0.2s ease,
     background 0.2s ease,
@@ -3859,24 +3715,24 @@ onBeforeUnmount(() => {
 .privacy-item strong,
 .admin-link-card strong {
   font-size: 15px;
-  color: var(--text-strong);
+  color: var(--ui-text-highlighted);
 }
 
 .privacy-item p,
 .admin-link-card span {
   margin: 0;
-  color: var(--text-soft);
+  color: var(--ui-text-muted);
   font-size: 13px;
   line-height: 1.55;
 }
 
 .danger-copy {
-  color: var(--danger, #cf3f53);
+  color: var(--ui-error, #cf3f53);
 }
 
 .danger-note {
   margin-top: 10px;
-  color: var(--text-soft);
+  color: var(--ui-text-muted);
   font-size: 13px;
 }
 
@@ -3893,8 +3749,8 @@ onBeforeUnmount(() => {
 }
 
 .admin-link-card:hover {
-  border-color: color-mix(in srgb, var(--accent) 28%, var(--hairline));
-  background: color-mix(in srgb, var(--accent) 8%, var(--surface-strong));
+  border-color: color-mix(in srgb, var(--ui-primary) 28%, var(--ui-border));
+  background: color-mix(in srgb, var(--ui-primary) 8%, var(--ui-bg));
   transform: translateY(-1px);
 }
 
@@ -3979,5 +3835,43 @@ onBeforeUnmount(() => {
     grid-template-columns: 1fr;
   }
 }
-</style>
 
+
+.profile-content { gap:20px; grid-template-columns:minmax(0,1fr); }
+.profile-main h1 {font-size:28px;}
+.profile-headline .meta {margin:3px 0 0;}
+.profile-head.profile-overview {gap:18px;grid-template-columns:minmax(0,1fr);}
+.profile-identity {
+  display:flex; align-items:center; gap:18px; text-align:left; padding:20px 24px;
+  background:linear-gradient(105deg,color-mix(in srgb,var(--ui-primary) 7%,var(--ui-bg)),var(--ui-bg) 75%);
+  border:1px solid var(--ui-border);border-radius:var(--radius-xl);
+}
+.profile-identity .avatar {width:72px;height:72px;box-shadow:0 0 0 4px var(--ui-bg);}
+.profile-identity__body {justify-items:start;min-width:0;}
+.profile-identity h2 {margin:0;font-size:22px;overflow-wrap:anywhere;}
+.identity-tags {display:flex;gap:8px;flex-wrap:wrap;}
+.profile-edit-actions {margin-left:auto;}
+.profile-content .section-block {box-shadow:none;padding:22px;}
+.profile-overview-card__head h3 {font-size:17px;margin:0;}
+.profile-info-grid {gap:0 28px;}
+.profile-info-item {border:0;border-top:1px solid var(--ui-border);border-radius:0;padding:14px 0;gap:6px;}
+.profile-info-item > span {font-size:13px;font-weight:400;}
+.profile-info-item strong {font-weight:500;overflow-wrap:anywhere;}
+.profile-sidebar .profile-nav-item {justify-content:flex-start;gap:10px;font-size:14px;box-shadow:none;border:0;}
+.profile-sidebar {border-right:1px solid var(--ui-border);max-height:calc(100vh - 104px);overflow-y:auto;padding-right:16px;scrollbar-width:thin;}
+.profile-sidebar .section-picker {display:none;}
+@media(max-width:1080px){
+ .profile-shell {gap:20px;grid-template-columns:minmax(0,1fr);}
+ .profile-sidebar {border:0;padding:0;overflow:visible;}
+ .profile-sidebar .profile-nav {display:none;}
+ .profile-sidebar .section-picker {display:flex;}
+ .profile-layout {padding:0 0 36px;}
+}
+@media(max-width:640px){
+ .profile-identity {padding:16px;gap:14px;flex-wrap:wrap;}
+ .profile-identity .avatar {width:56px;height:56px;}
+ .profile-edit-actions {width:100%;justify-content:start;}
+ .profile-content .section-block {padding:16px;}
+ .profile-main h1 {font-size:24px;}
+}
+</style>

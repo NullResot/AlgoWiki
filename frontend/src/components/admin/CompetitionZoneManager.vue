@@ -5,38 +5,31 @@
         <h2>赛事专区页面管理</h2>
         <p class="meta">这里管理“赛事专区”标题下级菜单的页面入口、顺序、显隐和目标类型。</p>
       </div>
-      <button class="btn" type="button" :disabled="loading" @click="loadAll">
+      <UButton variant="outline" color="neutral" class="btn" type="button" :disabled="loading" @click="loadAll">
         {{ loading ? "刷新中..." : "刷新专区页面" }}
-      </button>
+      </UButton>
     </header>
 
     <div class="form-card">
       <div class="form-grid">
-        <input v-model.trim="form.title" class="input" placeholder="显示标题" />
-        <input v-model.trim="form.key" class="input" placeholder="唯一 key，如 calendar" />
-        <select v-model="form.target_type" class="select">
-          <option value="builtin">内置页面</option>
-          <option value="page">扩展页面</option>
-        </select>
-        <select v-if="form.target_type === 'builtin'" v-model="form.builtin_view" class="select">
-          <option v-for="item in builtinOptions" :key="item.value" :value="item.value">{{ item.label }}</option>
-        </select>
-        <select v-else v-model="form.page" class="select">
-          <option value="">请选择扩展页面</option>
-          <option v-for="item in enabledPages" :key="item.id" :value="String(item.id)">
-            {{ item.title }} (/extra/{{ item.slug }})
-          </option>
-        </select>
+        <UInput variant="none" v-model.trim="form.title" class="field-shell" :ui="{ base: 'input' }" placeholder="显示标题" />
+        <UInput variant="none" v-model.trim="form.key" class="field-shell" :ui="{ base: 'input' }" placeholder="唯一 key，如 calendar" />
+        <FieldSelect v-model="form.target_type" class="select"
+          :items="[{ label: '内置页面', value: 'builtin' }, { label: '扩展页面', value: 'page' }]" />
+        <FieldSelect v-if="form.target_type === 'builtin'" v-model="form.builtin_view" class="select"
+          :items="[...(builtinOptions).map(item => ({ label: (item.label), value: item.value }))]" />
+        <FieldSelect v-else v-model="form.page" class="select"
+          :items="[{ label: '请选择扩展页面', value: '' }, ...(enabledPages).map(item => ({ label: (item.title) + '(/extra/' + (item.slug) + ')', value: String(item.id) }))]" />
       </div>
       <div class="toolbar">
         <label class="check-line">
-          <input v-model="form.is_visible" type="checkbox" />
+          <UCheckbox v-model="form.is_visible" />
           <span>显示</span>
         </label>
-        <button class="btn btn-accent" type="button" :disabled="saving" @click="saveSection">
+        <UButton class="btn btn-accent" type="button" :disabled="saving" @click="saveSection">
           {{ saving ? "保存中..." : (editingSectionId ? "保存页面入口" : "新增页面入口") }}
-        </button>
-        <button v-if="editingSectionId" class="btn" type="button" @click="resetForm">取消编辑</button>
+        </UButton>
+        <UButton variant="outline" color="neutral" v-if="editingSectionId" class="btn" type="button" @click="resetForm">取消编辑</UButton>
       </div>
     </div>
 
@@ -54,13 +47,13 @@
           </p>
         </div>
         <div class="row-actions">
-          <button class="btn btn-mini" type="button" :disabled="actingId === item.id" @click="startEdit(item)">编辑</button>
-          <button class="btn btn-mini" type="button" :disabled="!canMoveUp(item) || actingId === item.id" @click="moveSection(item, 'up')">上移</button>
-          <button class="btn btn-mini" type="button" :disabled="!canMoveDown(item) || actingId === item.id" @click="moveSection(item, 'down')">下移</button>
-          <button class="btn btn-mini" type="button" :disabled="actingId === item.id" @click="toggleVisibility(item)">
+          <UButton variant="outline" color="neutral" size="sm" class="btn btn-mini" type="button" :disabled="actingId === item.id" @click="startEdit(item)">编辑</UButton>
+          <UButton variant="outline" color="neutral" size="sm" class="btn btn-mini" type="button" :disabled="!canMoveUp(item) || actingId === item.id" @click="moveSection(item, 'up')">上移</UButton>
+          <UButton variant="outline" color="neutral" size="sm" class="btn btn-mini" type="button" :disabled="!canMoveDown(item) || actingId === item.id" @click="moveSection(item, 'down')">下移</UButton>
+          <UButton variant="outline" color="neutral" size="sm" class="btn btn-mini" type="button" :disabled="actingId === item.id" @click="toggleVisibility(item)">
             {{ item.is_visible ? "隐藏" : "显示" }}
-          </button>
-          <button class="btn btn-mini btn-danger" type="button" :disabled="actingId === item.id" @click="deleteSection(item)">删除</button>
+          </UButton>
+          <UButton color="error" size="sm" class="btn btn-mini btn-danger" type="button" :disabled="actingId === item.id" @click="deleteSection(item)">删除</UButton>
         </div>
       </article>
 
@@ -324,9 +317,9 @@ onMounted(() => {
   display: grid;
   gap: 10px;
   padding: 14px;
-  border-radius: 14px;
-  background: var(--surface-soft);
-  border: 1px solid var(--hairline);
+  border-radius: var(--radius-xl);
+  background: var(--ui-bg-muted);
+  border: 1px solid var(--ui-border);
 }
 
 .form-grid {
@@ -346,9 +339,9 @@ onMounted(() => {
   grid-template-columns: minmax(0, 1fr) auto;
   gap: 12px;
   padding: 12px;
-  border-radius: 14px;
-  background: var(--surface-soft);
-  border: 1px solid var(--hairline);
+  border-radius: var(--radius-xl);
+  background: var(--ui-bg-muted);
+  border: 1px solid var(--ui-border);
 }
 
 .row-main {
@@ -357,7 +350,7 @@ onMounted(() => {
 
 .meta {
   margin: 0;
-  color: var(--text-quiet);
+  color: var(--ui-text-muted);
 }
 
 @media (max-width: 960px) {

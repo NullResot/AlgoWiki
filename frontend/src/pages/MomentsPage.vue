@@ -6,7 +6,7 @@
     </nav>
     <header class="moments-hero">
       <div>
-        <p class="kicker">AlgoWiki Moments</p>
+
         <h1>竞赛社群动态</h1>
         <p class="meta">记录学习日常，交流算法心得，分享每一次 AC 的喜悦。</p>
       </div>
@@ -17,14 +17,14 @@
         <span :class="['status-pill', verification.status === 'verified' ? 'status-pill--ok' : '']">
           {{ verificationLabel }}
         </span>
-        <button
+        <UButton size="sm"
           v-if="settings.is_enabled && settings.require_real_name && verification.status === 'verified' && verification.requires_reverification"
           type="button"
           class="btn btn-mini btn-accent"
           @click="openPhoneVerificationModal"
         >
           重新验证手机号
-        </button>
+        </UButton>
       </div>
     </header>
 
@@ -41,7 +41,7 @@
             动态、评论、点赞和收藏仅面向已完成手机号验证的用户。点击“手机号验证”打开验证弹窗。
           </p>
         </div>
-        <button type="button" class="btn btn-accent" @click="openPhoneVerificationModal">手机号验证</button>
+        <UButton type="button" class="btn btn-accent" @click="openPhoneVerificationModal">手机号验证</UButton>
       </section>
 
       <div class="moments-layout">
@@ -58,20 +58,19 @@
             />
             <div v-else class="avatar avatar-me">{{ initials(auth.user?.username || "ME") }}</div>
             <form class="publisher-body" @submit.prevent="publishMoment">
-              <textarea
+              <UTextarea variant="none"
                 v-model="publishForm.content"
-                class="publisher-input"
+                class="field-shell" :ui="{ base: 'publisher-input' }"
                 :maxlength="settings.max_text_length || 2000"
-                rows="4"
+                :rows="4"
                 placeholder="写下你的算法心得，或分享竞赛日常（支持粘贴图片，Ctrl/⌘ + Enter 发送）..."
                 @keydown.ctrl.enter.prevent="publishMoment"
                 @keydown.meta.enter.prevent="publishMoment"
-                @paste="handlePublisherPaste"
-              ></textarea>
+                @paste="handlePublisherPaste" />
               <div v-if="imagePreviews.length" class="image-preview-grid">
                 <div v-for="(item, index) in imagePreviews" :key="item.url" class="image-preview">
                   <img :src="item.url" alt="" />
-                  <button type="button" @click="removeImage(index)">移除</button>
+                  <UButton variant="ghost" color="neutral" type="button" @click="removeImage(index)">移除</UButton>
                 </div>
               </div>
               <div class="publisher-toolbar">
@@ -80,17 +79,17 @@
                   <span>＋ 图片</span>
                 </label>
                 <span class="meta tabular-nums">{{ publishForm.content.length }}/{{ settings.max_text_length || 2000 }}</span>
-                <button
+                <UButton variant="ghost" color="neutral"
                   v-if="publishForm.content || publishForm.images.length"
                   type="button"
                   class="btn btn-ghost"
                   @click="resetPublisher"
                 >
                   清除
-                </button>
-                <button class="btn btn-accent" type="submit" :disabled="publishing || !publishForm.content.trim()">
+                </UButton>
+                <UButton class="btn btn-accent" type="submit" :disabled="publishing || !publishForm.content.trim()">
                   {{ publishing ? "提交审核中..." : "发布动态" }}
-                </button>
+                </UButton>
               </div>
             </form>
           </article>
@@ -101,7 +100,7 @@
           </article>
 
           <nav class="feed-tabs" aria-label="动态列表">
-            <button
+            <UButton variant="ghost" color="neutral"
               v-for="item in tabs"
               :key="item.key"
               type="button"
@@ -109,18 +108,17 @@
               @click="switchTab(item.key)"
             >
               {{ item.label }}
-            </button>
+            </UButton>
           </nav>
 
           <div class="feed-search">
-            <input
+            <UInput variant="none"
               v-model.trim="momentSearch"
-              class="input"
+              class="field-shell" :ui="{ base: 'input' }"
               placeholder="输入帖子 ID 或内容检索"
-              @keyup.enter="searchMoments"
-            />
-            <button class="btn btn-mini" type="button" @click="searchMoments">检索</button>
-            <button v-if="momentSearch" class="btn btn-mini" type="button" @click="resetMomentSearch">清除</button>
+              @keyup.enter="searchMoments" />
+            <UButton variant="outline" color="neutral" size="sm" class="btn btn-mini" type="button" @click="searchMoments">检索</UButton>
+            <UButton variant="outline" color="neutral" size="sm" v-if="momentSearch" class="btn btn-mini" type="button" @click="resetMomentSearch">清除</UButton>
           </div>
 
           <SkeletonBlock
@@ -148,7 +146,7 @@
                 <span class="meta tabular-nums">#{{ item.id }} · {{ formatDateTime(item.published_at || item.created_at) }}</span>
               </div>
               <div class="menu-wrap">
-                <button
+                <UButton variant="ghost" color="neutral"
                   type="button"
                   class="row-menu menu-trigger"
                   :aria-expanded="openMenuKey === `moment-${item.id}`"
@@ -157,7 +155,7 @@
                   @click.stop="toggleActionMenu(`moment-${item.id}`)"
                 >
                   ⋯
-                </button>
+                </UButton>
                 <Transition name="aw-popover">
                   <div
                     v-if="openMenuKey === `moment-${item.id}`"
@@ -165,10 +163,10 @@
                     role="menu"
                     @click.stop
                   >
-                    <button type="button" role="menuitem" class="menu-popover-item" @click="handleMomentAction(item, 'report')">
+                    <UButton variant="ghost" color="neutral" type="button" role="menuitem" class="menu-popover-item" @click="handleMomentAction(item, 'report')">
                       举报动态
-                    </button>
-                    <button
+                    </UButton>
+                    <UButton variant="ghost" color="neutral"
                       v-if="item.can_manage && !item.is_featured"
                       type="button"
                       role="menuitem"
@@ -176,8 +174,8 @@
                       @click="handleMomentAction(item, 'feature_on')"
                     >
                       设为精选
-                    </button>
-                    <button
+                    </UButton>
+                    <UButton variant="ghost" color="neutral"
                       v-if="item.can_manage && item.is_featured"
                       type="button"
                       role="menuitem"
@@ -185,8 +183,8 @@
                       @click="handleMomentAction(item, 'feature_off')"
                     >
                       取消精选
-                    </button>
-                    <button
+                    </UButton>
+                    <UButton variant="ghost" color="neutral"
                       v-if="item.can_edit"
                       type="button"
                       role="menuitem"
@@ -194,7 +192,7 @@
                       @click="handleMomentAction(item, 'delete')"
                     >
                       删除动态
-                    </button>
+                    </UButton>
                   </div>
                 </Transition>
               </div>
@@ -203,7 +201,7 @@
             <p class="moment-content">{{ item.content }}</p>
 
             <div v-if="item.images?.length" :class="momentImageGridClass(item.images.length)">
-              <button
+              <UButton variant="ghost" color="neutral"
                 v-for="(image, imageIndex) in item.images"
                 :key="image.id"
                 type="button"
@@ -211,11 +209,11 @@
                 @click="openImageViewer(item.images, imageIndex)"
               >
                 <img :src="image.thumbnail_url || image.url" :alt="image.original_name || '动态图片'" loading="lazy" decoding="async" />
-              </button>
+              </UButton>
             </div>
 
             <footer class="moment-actions">
-              <button
+              <UButton variant="ghost" color="neutral"
                 v-if="settings.reactions_enabled"
                 type="button"
                 class="tabular-nums"
@@ -224,11 +222,11 @@
                 @click="toggleLike(item)"
               >
                 赞 {{ item.like_count || 0 }}
-              </button>
-              <button type="button" class="tabular-nums" @click="toggleComments(item)">
+              </UButton>
+              <UButton variant="ghost" color="neutral" type="button" class="tabular-nums" @click="toggleComments(item)">
                 评论 {{ item.comment_count || 0 }}
-              </button>
-              <button
+              </UButton>
+              <UButton variant="ghost" color="neutral"
                 v-if="settings.favorites_enabled"
                 type="button"
                 :class="{ active: item.favorited }"
@@ -236,7 +234,7 @@
                 @click="toggleFavorite(item)"
               >
                 {{ item.favorited ? "已收藏" : "收藏" }}
-              </button>
+              </UButton>
             </footer>
 
             <Transition name="aw-collapse">
@@ -260,7 +258,7 @@
                     <span class="meta tabular-nums">{{ formatDateTime(comment.created_at) }}</span>
                   </div>
                   <div class="menu-wrap">
-                    <button
+                    <UButton variant="ghost" color="neutral"
                       type="button"
                       class="comment-menu menu-trigger"
                       :aria-expanded="openMenuKey === `comment-${comment.id}`"
@@ -269,7 +267,7 @@
                       @click.stop="toggleActionMenu(`comment-${comment.id}`)"
                     >
                       ⋯
-                    </button>
+                    </UButton>
                     <Transition name="aw-popover">
                       <div
                         v-if="openMenuKey === `comment-${comment.id}`"
@@ -277,10 +275,10 @@
                         role="menu"
                         @click.stop
                       >
-                        <button type="button" role="menuitem" class="menu-popover-item" @click="handleCommentAction(item, comment, 'report')">
+                        <UButton variant="ghost" color="neutral" type="button" role="menuitem" class="menu-popover-item" @click="handleCommentAction(item, comment, 'report')">
                           举报评论
-                        </button>
-                        <button
+                        </UButton>
+                        <UButton variant="ghost" color="neutral"
                           v-if="comment.can_delete || comment.can_manage"
                           type="button"
                           role="menuitem"
@@ -288,21 +286,20 @@
                           @click="handleCommentAction(item, comment, 'delete')"
                         >
                           删除评论
-                        </button>
+                        </UButton>
                       </div>
                     </Transition>
                   </div>
                 </div>
                 <form v-if="canComment(item)" class="comment-form" @submit.prevent="postComment(item)">
-                  <input
+                  <UInput variant="none"
                     v-model.trim="commentDrafts[item.id]"
-                    class="input"
+                    class="field-shell" :ui="{ base: 'input' }"
                     :maxlength="settings.max_comment_length || 500"
-                    placeholder="写一句善意的评论（Enter 发送）..."
-                  />
-                  <button class="btn btn-accent btn-mini" type="submit" :disabled="Boolean(postingCommentIds[item.id])">
+                    placeholder="写一句善意的评论（Enter 发送）..." />
+                  <UButton size="sm" class="btn btn-accent btn-mini" type="submit" :disabled="Boolean(postingCommentIds[item.id])">
                     {{ postingCommentIds[item.id] ? "发送中..." : "发送" }}
-                  </button>
+                  </UButton>
                 </form>
                 <p v-else class="meta">评论暂不可用。</p>
               </section>
@@ -310,9 +307,9 @@
           </article>
 
           <p v-if="!moments.length && !loading" class="empty">暂无动态。</p>
-          <button v-if="nextPage" class="btn load-more" type="button" :disabled="loading" @click="loadMoments(nextPage, true)">
+          <UButton variant="outline" color="neutral" v-if="nextPage" class="btn load-more" type="button" :disabled="loading" @click="loadMoments(nextPage, true)">
             {{ loading ? "加载中..." : "加载更多" }}
-          </button>
+          </UButton>
         </main>
 
         <aside class="side-column">
@@ -325,10 +322,10 @@
           <section class="side-card">
             <h3>热门前十</h3>
             <div v-if="hotMoments.length" class="hot-list">
-              <button v-for="(item, index) in hotMoments" :key="item.id" type="button" @click="focusMoment(item)">
+              <UButton variant="ghost" color="neutral" v-for="(item, index) in hotMoments" :key="item.id" type="button" @click="focusMoment(item)">
                 <span>{{ index + 1 }}</span>
                 <strong>{{ item.content }}</strong>
-              </button>
+              </UButton>
             </div>
             <p v-else class="meta">热门榜暂未开放或暂无内容。</p>
           </section>
@@ -350,34 +347,33 @@
                 <p class="kicker">手机号验证</p>
                 <h2>完成验证后使用动态功能</h2>
               </div>
-              <button type="button" class="icon-close" aria-label="关闭弹窗" @click="closePhoneVerificationModal">×</button>
+              <UButton variant="ghost" color="neutral" type="button" class="icon-close" aria-label="关闭弹窗" @click="closePhoneVerificationModal">×</UButton>
             </header>
             <p class="meta">
               只有完成手机号验证后，才能发布、评论、点赞和收藏动态。站内只保存脱敏手机号与验证状态。
             </p>
             <form class="verification-form" @submit.prevent="checkPhoneVerificationCode">
-              <input v-model.trim="verifyForm.phone_number" class="input" placeholder="手机号" autocomplete="tel" />
+              <UInput variant="none" v-model.trim="verifyForm.phone_number" class="field-shell" :ui="{ base: 'input' }" placeholder="手机号" autocomplete="tel" />
               <div class="verification-actions">
-                <button class="btn" type="button" :disabled="submittingVerify || phoneVerificationSession.send_pending || phoneVerificationSession.check_pending" @click="sendPhoneVerificationCode">
+                <UButton variant="outline" color="neutral" class="btn" type="button" :disabled="submittingVerify || phoneVerificationSession.send_pending || phoneVerificationSession.check_pending" @click="sendPhoneVerificationCode">
                   {{ submittingVerify ? "发送中..." : "发送验证码" }}
-                </button>
-                <button
+                </UButton>
+                <UButton
                   v-if="phoneVerificationSession.ticket_token"
                   class="btn btn-accent"
                   type="submit"
                   :disabled="checkingVerify || phoneVerificationSession.send_pending || phoneVerificationSession.check_pending"
                 >
                   {{ checkingVerify ? "验证中..." : "完成验证" }}
-                </button>
+                </UButton>
               </div>
-              <input
+              <UInput variant="none"
                 v-if="phoneVerificationSession.ticket_token"
                 v-model.trim="verifyForm.verify_code"
-                class="input"
+                class="field-shell" :ui="{ base: 'input' }"
                 placeholder="短信验证码"
                 inputmode="numeric"
-                autocomplete="one-time-code"
-              />
+                autocomplete="one-time-code" />
             </form>
             <p v-if="phoneVerificationSession.masked_phone" class="meta">
               验证码已发送至：{{ phoneVerificationSession.masked_phone }}，5 分钟内有效。
@@ -392,8 +388,8 @@
       <Transition name="aw-modal">
         <div v-if="imageViewer.open" class="image-viewer-backdrop" @click.self="closeImageViewer">
           <section class="image-viewer aw-modal-panel" role="dialog" aria-modal="true" aria-label="图片预览">
-            <button type="button" class="image-viewer__close" aria-label="关闭预览" @click="closeImageViewer">×</button>
-            <button
+            <UButton variant="ghost" color="neutral" type="button" class="image-viewer__close" aria-label="关闭预览" @click="closeImageViewer">×</UButton>
+            <UButton variant="ghost" color="neutral"
               v-if="imageViewer.images.length > 1"
               type="button"
               class="image-viewer__nav image-viewer__nav--prev"
@@ -401,7 +397,7 @@
               @click.stop="showPreviousImage"
             >
               ‹
-            </button>
+            </UButton>
             <img
               v-if="currentViewerImage"
               class="image-viewer__image"
@@ -409,7 +405,7 @@
               :alt="currentViewerImage.original_name || '动态图片'"
               decoding="async"
             />
-            <button
+            <UButton variant="ghost" color="neutral"
               v-if="imageViewer.images.length > 1"
               type="button"
               class="image-viewer__nav image-viewer__nav--next"
@@ -417,7 +413,7 @@
               @click.stop="showNextImage"
             >
               ›
-            </button>
+            </UButton>
             <p v-if="imageViewer.images.length > 1" class="image-viewer__count tabular-nums">
               {{ imageViewer.index + 1 }} / {{ imageViewer.images.length }}
             </p>
@@ -1171,18 +1167,18 @@ onBeforeUnmount(() => {
   align-items: center;
   min-height: 48px;
   margin-bottom: 24px;
-  border-bottom: 1px solid var(--line);
+  border-bottom: 1px solid var(--ui-border);
 }
 
 .moments-local-nav a {
   position: relative;
-  color: var(--muted);
+  color: var(--ui-text-muted);
   text-decoration: none;
   font-size: 14px;
 }
 
 .moments-local-nav a.active {
-  color: var(--text);
+  color: var(--ui-text-highlighted);
 }
 
 .moments-local-nav a.active::after {
@@ -1192,7 +1188,7 @@ onBeforeUnmount(() => {
   bottom: -16px;
   left: 0;
   height: 2px;
-  background: linear-gradient(90deg, var(--accent), #58bfc8);
+  background: linear-gradient(90deg, var(--ui-primary), #58bfc8);
 }
 
 .moments-page {
@@ -1207,8 +1203,8 @@ onBeforeUnmount(() => {
 .publisher-card,
 .moment-card,
 .side-card {
-  border: 1px solid var(--hairline);
-  background: var(--surface);
+  border: 1px solid var(--ui-border);
+  background: var(--ui-bg);
   box-shadow: var(--shadow-sm);
 }
 
@@ -1217,13 +1213,13 @@ onBeforeUnmount(() => {
   justify-content: space-between;
   gap: 18px;
   align-items: flex-start;
-  border-radius: 22px;
+  border-radius: var(--radius-2xl);
   padding: 24px;
 }
 
 .kicker {
   margin: 0 0 6px;
-  color: var(--accent);
+  color: var(--ui-primary);
   font-size: 12px;
   font-weight: 800;
   letter-spacing: 0.12em;
@@ -1237,7 +1233,7 @@ onBeforeUnmount(() => {
 
 .meta {
   margin: 0;
-  color: var(--text-quiet);
+  color: var(--ui-text-muted);
   line-height: 1.65;
 }
 
@@ -1249,22 +1245,22 @@ onBeforeUnmount(() => {
 
 .status-pill {
   border-radius: 999px;
-  background: var(--surface-muted);
-  color: var(--text-soft);
+  background: var(--ui-bg-muted);
+  color: var(--ui-text-muted);
   font-size: 12px;
   font-weight: 800;
   padding: 6px 10px;
 }
 
 .status-pill--ok {
-  background: color-mix(in srgb, var(--accent) 14%, var(--surface));
-  color: var(--accent);
+  background: color-mix(in srgb, var(--ui-primary) 14%, var(--ui-bg));
+  color: var(--ui-primary);
 }
 
 .notice-card {
   display: grid;
   gap: 12px;
-  border-radius: 22px;
+  border-radius: var(--radius-2xl);
   padding: 18px;
 }
 
@@ -1309,9 +1305,9 @@ onBeforeUnmount(() => {
   display: grid;
   gap: 14px;
   width: min(520px, 100%);
-  border: 1px solid var(--hairline);
-  border-radius: 22px;
-  background: var(--surface);
+  border: 1px solid var(--ui-border);
+  border-radius: var(--radius-2xl);
+  background: var(--ui-bg);
   box-shadow: var(--shadow-lg);
   padding: 20px;
 }
@@ -1332,8 +1328,8 @@ onBeforeUnmount(() => {
   border-radius: 999px;
   width: 32px;
   height: 32px;
-  background: var(--surface-muted);
-  color: var(--text-main);
+  background: var(--ui-bg-muted);
+  color: var(--ui-text-highlighted);
   font-size: 20px;
   cursor: pointer;
 }
@@ -1377,14 +1373,14 @@ onBeforeUnmount(() => {
   display: inline-grid;
   place-items: center;
   flex: 0 0 auto;
-  background: color-mix(in srgb, var(--accent) 16%, var(--surface-strong));
-  color: var(--accent);
+  background: color-mix(in srgb, var(--ui-primary) 16%, var(--ui-bg));
+  color: var(--ui-primary);
   font-weight: 900;
 }
 
 .avatar-me {
   background: var(--accent-gradient);
-  color: var(--accent-contrast);
+  color: var(--ui-text-inverted);
 }
 
 .avatar-small {
@@ -1397,7 +1393,7 @@ onBeforeUnmount(() => {
   display: block;
   object-fit: cover;
   padding: 0;
-  background: var(--surface-strong);
+  background: var(--ui-bg);
   color: transparent;
 }
 
@@ -1413,7 +1409,7 @@ onBeforeUnmount(() => {
   resize: vertical;
   min-height: 112px;
   background: transparent;
-  color: var(--text);
+  color: var(--ui-text-highlighted);
   font: inherit;
 }
 
@@ -1428,14 +1424,14 @@ onBeforeUnmount(() => {
 
 .publisher-toolbar {
   justify-content: flex-end;
-  border-top: 1px solid var(--hairline);
+  border-top: 1px solid var(--ui-border);
   padding-top: 12px;
 }
 
 .icon-action {
   margin-right: auto;
   cursor: pointer;
-  color: var(--accent);
+  color: var(--ui-primary);
   font-weight: 800;
 }
 
@@ -1463,9 +1459,9 @@ onBeforeUnmount(() => {
 .image-preview,
 .moment-image {
   overflow: hidden;
-  border: 1px solid var(--hairline);
-  border-radius: 14px;
-  background: var(--surface-strong);
+  border: 1px solid var(--ui-border);
+  border-radius: var(--radius-xl);
+  background: var(--ui-bg);
 }
 
 .image-preview {
@@ -1510,10 +1506,10 @@ onBeforeUnmount(() => {
 
 .feed-tabs button,
 .moment-actions button {
-  border: 1px solid var(--hairline);
+  border: 1px solid var(--ui-border);
   border-radius: 999px;
-  background: var(--surface);
-  color: var(--text-soft);
+  background: var(--ui-bg);
+  color: var(--ui-text-muted);
   padding: 8px 14px;
   font-weight: 800;
   cursor: pointer;
@@ -1521,15 +1517,15 @@ onBeforeUnmount(() => {
 
 .feed-tabs button.active,
 .moment-actions button.active {
-  border-color: color-mix(in srgb, var(--accent) 36%, transparent);
-  color: var(--accent);
-  background: color-mix(in srgb, var(--accent) 10%, var(--surface));
+  border-color: color-mix(in srgb, var(--ui-primary) 36%, transparent);
+  color: var(--ui-primary);
+  background: color-mix(in srgb, var(--ui-primary) 10%, var(--ui-bg));
 }
 
 .moment-card {
   display: grid;
   gap: 14px;
-  border-radius: 24px;
+  border-radius: var(--radius-2xl);
   padding: 18px;
 }
 
@@ -1550,10 +1546,10 @@ onBeforeUnmount(() => {
 
 .row-menu,
 .comment-menu {
-  border: 1px solid var(--hairline);
+  border: 1px solid var(--ui-border);
   border-radius: 999px;
-  background: var(--surface);
-  color: var(--text-soft);
+  background: var(--ui-bg);
+  color: var(--ui-text-muted);
   padding: 6px 10px;
   cursor: pointer;
   line-height: 1;
@@ -1565,8 +1561,8 @@ onBeforeUnmount(() => {
 
 .row-menu:hover,
 .comment-menu:hover {
-  border-color: color-mix(in srgb, var(--accent) 30%, var(--hairline));
-  color: var(--text-strong);
+  border-color: color-mix(in srgb, var(--ui-primary) 30%, var(--ui-border));
+  color: var(--ui-text-highlighted);
 }
 
 .menu-popover {
@@ -1578,17 +1574,17 @@ onBeforeUnmount(() => {
   padding: 6px;
   display: grid;
   gap: 4px;
-  background: var(--surface-overlay, var(--surface));
-  border: 1px solid var(--panel-border-strong, var(--hairline));
-  border-radius: 14px;
+  background: var(--ui-bg, var(--ui-bg));
+  border: 1px solid var(--ui-border-accented, var(--ui-border));
+  border-radius: var(--radius-xl);
   box-shadow: var(--shadow-md);
 }
 
 .menu-popover-item {
   border: 0;
   background: transparent;
-  color: var(--text);
-  border-radius: 10px;
+  color: var(--ui-text-highlighted);
+  border-radius: var(--radius-lg);
   padding: 8px 10px;
   font-size: 13px;
   font-weight: 600;
@@ -1598,20 +1594,20 @@ onBeforeUnmount(() => {
 }
 
 .menu-popover-item:hover {
-  background: color-mix(in srgb, var(--accent) 10%, transparent);
+  background: color-mix(in srgb, var(--ui-primary) 10%, transparent);
 }
 
 .menu-popover-item--danger {
-  color: color-mix(in srgb, var(--danger, #e11d48) 85%, var(--text-strong));
+  color: color-mix(in srgb, var(--ui-error, #e11d48) 85%, var(--ui-text-highlighted));
 }
 
 .menu-popover-item--danger:hover {
-  background: color-mix(in srgb, var(--danger, #e11d48) 12%, transparent);
+  background: color-mix(in srgb, var(--ui-error, #e11d48) 12%, transparent);
 }
 
 .moment-content {
   margin: 0;
-  color: var(--text);
+  color: var(--ui-text-highlighted);
   font-size: 15px;
   line-height: 1.8;
   white-space: pre-wrap;
@@ -1688,7 +1684,7 @@ onBeforeUnmount(() => {
 .image-viewer__image {
   max-width: 100%;
   max-height: 100%;
-  border-radius: 12px;
+  border-radius: var(--radius-lg);
   object-fit: contain;
   box-shadow: 0 24px 80px rgba(0, 0, 0, 0.35);
 }
@@ -1745,7 +1741,7 @@ onBeforeUnmount(() => {
 .comments-panel {
   display: grid;
   gap: 10px;
-  border-top: 1px solid var(--hairline);
+  border-top: 1px solid var(--ui-border);
   padding-top: 12px;
 }
 
@@ -1759,9 +1755,9 @@ onBeforeUnmount(() => {
 .comment-bubble {
   display: grid;
   gap: 4px;
-  border: 1px solid var(--hairline);
-  border-radius: 14px;
-  background: var(--surface-strong);
+  border: 1px solid var(--ui-border);
+  border-radius: var(--radius-xl);
+  background: var(--ui-bg);
   padding: 9px 11px;
 }
 
@@ -1782,7 +1778,7 @@ onBeforeUnmount(() => {
 .side-card {
   display: grid;
   gap: 10px;
-  border-radius: 22px;
+  border-radius: var(--radius-2xl);
   padding: 16px;
 }
 
@@ -1792,7 +1788,7 @@ onBeforeUnmount(() => {
 
 .side-card--rules p {
   margin: 0;
-  color: var(--text-soft);
+  color: var(--ui-text-muted);
   line-height: 1.72;
 }
 
@@ -1808,13 +1804,13 @@ onBeforeUnmount(() => {
   gap: 8px;
   text-align: left;
   background: transparent;
-  color: var(--text);
+  color: var(--ui-text-highlighted);
   padding: 6px 0;
   cursor: pointer;
 }
 
 .hot-list span {
-  color: var(--accent);
+  color: var(--ui-primary);
   font-weight: 900;
 }
 
@@ -1864,4 +1860,9 @@ onBeforeUnmount(() => {
     padding: 16px;
   }
 }
+
+.moments-page .moments-hero {border:0;border-bottom:1px solid var(--ui-border);border-radius:0;box-shadow:none;background:transparent;padding:16px 0 24px;}
+.moments-hero h1 {font-size:30px;}
+.moments-page .status-pill--ok {color:var(--ui-primary);background:var(--ui-bg-accented);}
+.moments-page .notice-card {border:1px solid var(--ui-border);background:var(--ui-bg-muted);box-shadow:none;}
 </style>

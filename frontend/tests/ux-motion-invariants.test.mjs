@@ -13,7 +13,7 @@ import {
   maskContactPreview,
   resolveSafeRedirect,
 } from "../src/utils/format.js";
-import { safeScrollBehavior } from "../src/utils/motion.js";
+import { headingScrollBehavior, safeScrollBehavior, outlineTarget } from "../src/utils/motion.js";
 
 const FRONTEND_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const SRC_DIR = path.join(FRONTEND_ROOT, "src");
@@ -113,4 +113,22 @@ test("UX utility contracts behave safely and predictably", () => {
   assert.equal(resolveConfirmTone("default", true), "danger");
   assert.equal(resolveConfirmTone("default", false), "default");
   assert.equal(resolveConfirmTone("warning", true), "warning");
+});
+
+test("heading links skip long scroll animations in both directions", () => {
+  assert.equal(headingScrollBehavior(450, 800), "smooth");
+  assert.equal(headingScrollBehavior(-900, 800), "smooth");
+  assert.equal(headingScrollBehavior(1800, 800), "instant");
+  assert.equal(headingScrollBehavior(-44000, 800), "instant");
+});
+
+test("long outlines follow in small steps and stay still around the active heading", () => {
+  assert.equal(outlineTarget(0, 620, 3648, 448, 32), null);
+  const next = outlineTarget(0, 620, 3648, 512, 32);
+  assert.equal(next, 100);
+  assert.equal(outlineTarget(next, 620, 3648, 512, 32), null);
+  assert.equal(outlineTarget(next, 620, 3648, 544, 32), null);
+  assert.equal(outlineTarget(100, 620, 3648, 0, 32), 0);
+  assert.equal(outlineTarget(0, 620, 3648, 3616, 32), 3028);
+  assert.equal(outlineTarget(0, 620, 320, 256, 32), null);
 });

@@ -9,17 +9,16 @@
 
     <div class="form-stack">
       <div class="form-grid">
-        <select v-model="selectedKey" class="select">
-          <option v-for="item in items" :key="item.id" :value="item.key">{{ item.title }}</option>
-        </select>
-        <input v-model="form.title" class="input" placeholder="标题名称" />
+        <FieldSelect v-model="selectedKey" class="select"
+          :items="[...(items).map(item => ({ label: (item.title), value: item.key }))]" />
+        <UInput variant="none" v-model="form.title" class="field-shell" :ui="{ base: 'input' }" placeholder="标题名称" />
       </div>
       <div class="action-row">
         <label class="switch-line">
-          <input v-model="form.is_visible" type="checkbox" />
+          <UCheckbox v-model="form.is_visible" />
           <span>显示</span>
         </label>
-        <button class="btn btn-accent" type="button" @click="saveSelected">保存标题</button>
+        <UButton class="btn btn-accent" type="button" @click="saveSelected">保存标题</UButton>
       </div>
     </div>
 
@@ -30,10 +29,10 @@
       </div>
       <div class="row-actions">
         <RouterLink class="btn btn-mini" :to="resolveRoute(item.key)">打开</RouterLink>
-        <button class="btn btn-mini" type="button" @click="pickItem(item)">编辑</button>
-        <button class="btn btn-mini" type="button" @click="moveItem(item, 'up')">上移</button>
-        <button class="btn btn-mini" type="button" @click="moveItem(item, 'down')">下移</button>
-        <button class="btn btn-mini" type="button" @click="toggleVisible(item)">{{ item.is_visible ? "隐藏" : "显示" }}</button>
+        <UButton variant="outline" color="neutral" size="sm" class="btn btn-mini" type="button" @click="pickItem(item)">编辑</UButton>
+        <UButton variant="outline" color="neutral" size="sm" class="btn btn-mini" type="button" @click="moveItem(item, 'up')">上移</UButton>
+        <UButton variant="outline" color="neutral" size="sm" class="btn btn-mini" type="button" @click="moveItem(item, 'down')">下移</UButton>
+        <UButton variant="outline" color="neutral" size="sm" class="btn btn-mini" type="button" @click="toggleVisible(item)">{{ item.is_visible ? "隐藏" : "显示" }}</UButton>
       </div>
     </article>
   </div>
@@ -168,7 +167,7 @@ loadItems();
 
 .meta {
   margin: 6px 0 0;
-  color: var(--text-quiet);
+  color: var(--ui-text-muted);
 }
 
 .form-stack {
@@ -194,8 +193,8 @@ loadItems();
   grid-template-columns: minmax(0, 1fr) auto;
   gap: 12px;
   margin-top: 10px;
-  border-radius: 12px;
-  background: var(--surface-soft);
+  border-radius: var(--radius-lg);
+  background: var(--ui-bg-muted);
   padding: 12px;
 }
 

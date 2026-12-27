@@ -1,10 +1,7 @@
 <template>
   <section class="announcement-page">
     <header class="announcement-page-head">
-      <div>
-        <h1>公告</h1>
-        <p>按优先级和发布时间查看当前有效的站内公告。</p>
-      </div>
+      <h1><Megaphone :size="24" />站内公告</h1>
       <RouterLink v-if="auth.isManager" class="btn btn-accent" :to="{ name: 'manage-announcements' }">
         管理公告
       </RouterLink>
@@ -33,31 +30,29 @@
       description="当前没有生效中的站内公告，后续发布后将显示在这里。"
     />
 
-    <section v-else ref="listRef" class="announcement-list" :class="{ 'is-loading': loading }">
-      <article
-        v-for="item in announcements"
-        :id="getAnnouncementElementId(item.id)"
-        :key="item.id"
-        class="announcement-card"
-        :class="{ 'announcement-card--focused': focusedAnnouncementId === item.id }"
-      >
-        <header class="announcement-card-head">
-          <div class="announcement-title-row">
-            <h2>{{ item.title }}</h2>
-            <div class="pill-row">
-              <span v-if="focusedAnnouncementId === item.id" class="focus-pill">当前公告</span>
-              <span class="level-pill" :class="`level-pill--${item.level || 'normal'}`">{{ levelLabel(item.level) }}</span>
-            </div>
+    <section v-else ref="listRef" class="announcement-list">
+      <p v-if="missingTarget" role="status" class="meta">这条公告已失效或暂不可见。你可以查看以下公告。</p>
+      <article v-for="item in announcements" :id="getAnnouncementElementId(item.id)" :key="item.id">
+        <time :datetime="item.created_at" class="tabular-nums">{{ formatDate(item.created_at) }}</time>
+        <div class="notice">
+          <h2>
+            <button type="button" :aria-expanded="focusedAnnouncementId === item.id"
+              :aria-controls="'body-' + item.id" @click="toggle(item.id)">
+              <UBadge v-if="item.level === 'emergency' || item.level === 'important'" variant="soft"
+                :color="item.level === 'emergency' ? 'error' : 'warning'">{{ item.level === "emergency" ? "紧急" : "重要" }}</UBadge>
+              <span>{{ item.title }}</span>
+              <ChevronDown :size="18" />
+            </button>
+          </h2>
+          <p v-if="item.summary && item.summary.trim() !== item.content_md?.trim()" class="summary">{{ item.summary }}</p>
+          <div v-show="focusedAnnouncementId === item.id" :id="'body-' + item.id">
+            <section class="markdown" v-html="item._renderedHtml"></section>
+            <footer>
+              <span>{{ item.created_by?.username || "官方发布" }} · {{ formatDateTime(item.created_at) }}</span>
+              <button type="button" @click="copyLink(item.id)"><Link2 :size="15" />复制链接</button>
+            </footer>
           </div>
-          <div class="announcement-meta">
-            <span class="tabular-nums">ID #{{ item.id }}</span>
-            <span class="tabular-nums">发布时间：{{ formatDateTime(item.created_at) }}</span>
-            <span>发布者：{{ item?.created_by?.username || "官方发布" }}</span>
-          </div>
-        </header>
-
-        <p v-if="item.summary" class="announcement-summary">{{ item.summary }}</p>
-        <section class="markdown announcement-markdown" v-html="item._renderedHtml"></section>
+        </div>
       </article>
     </section>
   </section>
@@ -65,7 +60,8 @@
 
 <script setup>
 import { nextTick, onMounted, ref, watch } from "vue";
-import { RouterLink, useRoute } from "vue-router";
+import { ChevronDown, Link2, Megaphone } from "@lucide/vue";
+import { RouterLink, useRoute, useRouter } from "vue-router";
 
 import EmptyErrorState from "../components/EmptyErrorState.vue";
 import SkeletonBlock from "../components/SkeletonBlock.vue";
@@ -75,10 +71,12 @@ import api, { isRequestCanceled } from "../services/api";
 import { renderMarkdown } from "../services/markdown";
 import { useAuthStore } from "../stores/auth";
 import { useUiStore } from "../stores/ui";
-import { extractApiError, formatDateTime } from "../utils/format";
+import { extractApiError, formatDate, formatDateTime } from "../utils/format";
 import { safeScrollIntoView } from "../utils/motion";
 
 const route = useRoute();
+const router = useRouter();
+const missingTarget = ref(false);
 const auth = useAuthStore();
 const ui = useUiStore();
 const requests = useRequestControllers();
@@ -112,26 +110,35 @@ function getAnnouncementElementId(id) {
   return `announcement-${id}`;
 }
 
-function levelLabel(value) {
-  const labels = {
-    emergency: "紧急公告",
-    important: "重要公告",
-    normal: "普通公告",
-    low: "低优先级",
-  };
-  return labels[value] || "普通公告";
+async function toggle(id) {
+  focusedAnnouncementId.value = focusedAnnouncementId.value === id ? null : id;
+  await nextTick();
+  const article = document.getElementById(getAnnouncementElementId(id));
+  if (article && article.getBoundingClientRect().top < 72) {
+    safeScrollIntoView(article, { behavior: "instant", block: "start" });
+  }
+}
+
+async function copyLink(id) {
+  const { href } = router.resolve({ name: "announcements", query: { announcement: String(id) } });
+  const url = new URL(href, window.location.href).href;
+  try {
+    await navigator.clipboard.writeText(url);
+    ui.success("已复制公告链接");
+  } catch {
+    ui.info(url, "公告链接", 8000);
+  }
 }
 
 async function focusAnnouncementFromRoute() {
   const targetId = normalizeAnnouncementId(route.query.announcement);
-  focusedAnnouncementId.value = targetId;
-  if (!targetId || !announcements.value.some((item) => item.id === targetId)) {
-    return;
-  }
+  missingTarget.value = !!targetId && !announcements.value.some(item => item.id === targetId);
+  focusedAnnouncementId.value = !targetId || missingTarget.value ? announcements.value[0]?.id : targetId;
+  if (!targetId || missingTarget.value || targetId === announcements.value[0]?.id) return;
   await nextTick();
   const element = document.getElementById(getAnnouncementElementId(targetId));
   if (!element) return;
-  safeScrollIntoView(element, { behavior: "smooth", block: "start" });
+  safeScrollIntoView(element, { behavior: "instant", block: "start" });
 }
 
 async function loadAllAnnouncements() {
@@ -208,178 +215,42 @@ onMounted(async () => {
 </script>
 
 <style scoped>
-.announcement-page {
-  width: min(1120px, 100%);
-  margin: 0 auto;
-  display: grid;
-  gap: 20px;
+.announcement-page {max-width:940px;margin:0 auto;padding:36px 12px 72px;}
+.announcement-page-head,h1,button,footer {display:flex;align-items:center;gap:10px;}
+.announcement-page-head,footer {justify-content:space-between;}
+.announcement-page-head {padding-bottom:22px;border-bottom:1px solid var(--ui-border);}
+h1 {font-size:clamp(24px,3vw,32px);letter-spacing:-.03em;}
+h1 svg {color:var(--ui-primary-text);}
+article {
+  display:grid;
+  grid-template-columns:140px minmax(0,1fr);
+  gap:24px;
+  scroll-margin-top:92px;
 }
-
-.announcement-page-head {
-  display: flex;
-  justify-content: space-between;
-  align-items: end;
-  gap: 16px;
+time {font-size:14px;color:var(--ui-text-muted);padding-top:30px;}
+.notice {position:relative;padding:24px 0 24px 32px;border-left:1px solid var(--ui-border);}
+.notice::before {
+  position:absolute;content:"";top:36px;left:-5px;width:9px;height:9px;
+  border-radius:50%;background:var(--ui-border-accented);box-shadow:0 0 0 5px var(--ui-bg);
 }
-
-.announcement-page-head h1 {
-  font-size: clamp(34px, 3.2vw, 48px);
-  line-height: 1.12;
-}
-
-.announcement-page-head p {
-  margin: 6px 0 0;
-  color: var(--muted);
-  font-size: 15px;
-}
-
-.state-card {
-  padding: 16px 0;
-  border-top: 1px solid color-mix(in srgb, var(--hairline) 84%, transparent);
-}
-
-.announcement-list {
-  display: grid;
-  gap: 0;
-  transition: opacity var(--dur-fast, 150ms) var(--ease-standard, ease);
-}
-
-.announcement-list.is-loading {
-  opacity: 0.56;
-  pointer-events: none;
-}
-
-.announcement-card {
-  padding: 22px 0;
-  border-top: 1px solid color-mix(in srgb, var(--hairline) 84%, transparent);
-  scroll-margin-top: 110px;
-}
-
-.announcement-card:first-child {
-  padding-top: 0;
-  border-top: 0;
-}
-
-.announcement-card--focused,
-.announcement-card--focused:first-child {
-  padding: 20px 20px 20px 18px;
-  margin: 6px 0;
-  border-radius: var(--radius-md);
-  border: 1px solid color-mix(in srgb, var(--accent) 34%, var(--hairline));
-  border-left: 4px solid var(--accent);
-  background: color-mix(in srgb, var(--accent) 5%, var(--surface));
-}
-
-.announcement-card-head {
-  display: grid;
-  gap: 10px;
-  margin-bottom: 14px;
-  padding-bottom: 12px;
-  border-bottom: 1px solid var(--hairline);
-}
-
-.announcement-title-row {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 12px;
-}
-
-.announcement-title-row h2 {
-  font-size: clamp(24px, 2vw, 32px);
-  line-height: 1.2;
-}
-
-.pill-row,
-.announcement-meta {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px 12px;
-}
-
-.announcement-meta {
-  color: var(--text-quiet);
-  font-size: 14px;
-}
-
-.focus-pill,
-.level-pill {
-  display: inline-flex;
-  align-items: center;
-  min-height: 28px;
-  padding: 0 10px;
-  border-radius: 999px;
-  background: var(--surface-soft);
-  color: var(--text-soft);
-  font-size: 13px;
-  font-weight: 700;
-}
-
-.focus-pill {
-  background: color-mix(in srgb, var(--accent) 12%, var(--surface-strong));
-  color: var(--accent);
-}
-
-.level-pill--emergency {
-  background: color-mix(in srgb, var(--danger, #e11d48) 14%, var(--surface-strong));
-  color: color-mix(in srgb, var(--danger, #e11d48) 84%, var(--text-strong));
-}
-
-.level-pill--important {
-  background: color-mix(in srgb, #f59e0b 15%, var(--surface-strong));
-  color: color-mix(in srgb, #f59e0b 78%, var(--text-strong));
-}
-
-.level-pill--normal {
-  background: color-mix(in srgb, var(--success, #16a34a) 14%, var(--surface-strong));
-  color: color-mix(in srgb, var(--success, #16a34a) 82%, var(--text-strong));
-}
-
-.announcement-summary {
-  margin: 0 0 12px;
-  color: var(--muted);
-  font-size: 15px;
-  line-height: 1.7;
-}
-
-.announcement-markdown {
-  color: var(--text);
-  font-size: clamp(1.02rem, 0.98rem + 0.18vw, 1.1rem);
-}
-
-.announcement-markdown :deep(p:first-child) {
-  margin-top: 0;
-}
-
-:global(html[data-theme="academic"]) .announcement-markdown {
-  font-family: var(--font-reading);
-}
-
-@media (max-width: 760px) {
-  .announcement-page {
-    gap: 12px;
-  }
-
-  .announcement-page-head,
-  .announcement-title-row {
-    flex-direction: column;
-    align-items: stretch;
-  }
-
-  .announcement-page-head .btn {
-    width: 100%;
-  }
-
-  .announcement-card {
-    padding: 18px 0;
-  }
-
-  .announcement-title-row h2 {
-    font-size: clamp(20px, 6vw, 26px);
-  }
-
-  .announcement-meta {
-    font-size: 13px;
-  }
+.notice:has([aria-expanded="true"])::before {background:var(--ui-primary);box-shadow:0 0 0 5px var(--ui-color-primary-50);}
+button {border:0;background:none;color:inherit;font:inherit;padding:0;cursor:pointer;}
+h2 {font-size:20px;line-height:1.5;}
+h2 button {width:100%;text-align:left;overflow-wrap:anywhere;}
+h2 svg {margin-left:auto;flex:none;color:var(--ui-text-muted);}
+[aria-expanded="true"] svg {transform:rotate(180deg);}
+button:hover,button:hover svg {color:var(--ui-primary-text);}
+.summary {margin:8px 0 0;color:var(--ui-text-muted);font-size:14px;line-height:1.7;}
+.markdown {margin:18px 0;font-size:16px;overflow-wrap:anywhere;}
+footer {padding-top:14px;border-top:1px solid var(--ui-border);font-size:13px;color:var(--ui-text-muted);}
+footer button {flex:none;gap:5px;}
+@media(max-width:680px){
+  .announcement-page {padding:22px 4px;}
+  article {display:block;padding:20px 0;border-bottom:1px solid var(--ui-border);}
+  time {font-size:12px;}
+  .notice {padding:6px 0 0;border:none;}
+  .notice::before {display:none;}
+  h2 {font-size:18px;}
+  footer {flex-wrap:wrap;}
 }
 </style>

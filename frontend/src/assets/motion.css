@@ -42,32 +42,21 @@
   transition-duration: var(--dur-press);
 }
 
-html[data-theme="geek"] .btn:not(:disabled):active {
-  transform: translate3d(2px, 2px, 0);
-  box-shadow: none;
-}
-
 :where(a, button, input, select, textarea, summary, [tabindex]):focus-visible {
-  outline: 2px solid color-mix(in srgb, var(--accent) 82%, var(--text-strong));
+  outline: 2px solid color-mix(in srgb, var(--ui-primary) 82%, var(--ui-text-highlighted));
   outline-offset: 2px;
 }
 
 /* Shared Vue <Transition> primitives */
-/* 1. Route cross-fade + light directional cue */
-.aw-route-enter-active {
-  transition:
-    opacity var(--dur-fast) var(--ease-out),
-    transform var(--dur-base) var(--ease-out);
+/* Keep text visible and stationary during navigation. */
+@media (prefers-reduced-motion: no-preference) {
+  .aw-route-enter-active {
+    animation: aw-route-arrive 120ms var(--ease-out);
+  }
 }
-.aw-route-leave-active {
-  transition: opacity 90ms var(--ease-in);
-}
-.aw-route-enter-from {
-  opacity: 0;
-  transform: translate3d(0, 4px, 0);
-}
-.aw-route-leave-to {
-  opacity: 0;
+@keyframes aw-route-arrive {
+  from { opacity: .82; }
+  to { opacity: 1; }
 }
 
 /* 2. Modal backdrop + elevated panel */
@@ -261,8 +250,8 @@ html[data-theme="geek"] .btn:not(:disabled):active {
 }
 .aw-skeleton-line {
   display: block;
-  border-radius: 8px;
-  background: color-mix(in srgb, var(--text-quiet) 18%, var(--surface-soft));
+  border-radius: var(--radius-md);
+  background: color-mix(in srgb, var(--ui-text-muted) 18%, var(--ui-bg-muted));
   animation: aw-skeleton-pulse 1.5s var(--ease-standard) infinite;
 }
 
@@ -306,12 +295,9 @@ html[data-theme="geek"] .btn:not(:disabled):active {
   transform: scale(0.95);
 }
 .aw-code-copy-btn.is-copied {
-  border-color: color-mix(in srgb, var(--success) 65%, transparent);
-  background: color-mix(in srgb, var(--success) 20%, var(--content-code-bg));
+  border-color: color-mix(in srgb, var(--ui-success) 65%, transparent);
+  background: color-mix(in srgb, var(--ui-success) 20%, var(--content-code-bg));
   color: #bbf7d0;
-}
-html[data-theme="academic"] .aw-code-copy-btn.is-copied {
-  color: var(--success);
 }
 
 /* Respect reduced motion cleanly without collapsing durations to 0.01ms */
@@ -327,7 +313,6 @@ html[data-theme="academic"] .aw-code-copy-btn.is-copied {
 
   .btn:not(:disabled):hover,
   .btn:not(:disabled):active,
-  .aw-route-enter-from,
   .aw-modal-enter-from .aw-modal-panel,
   .aw-modal-leave-to .aw-modal-panel,
   .aw-popover-enter-from,

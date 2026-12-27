@@ -6,19 +6,18 @@
     <div class="review-record-note">
       {{ existingNote || "暂无批注记录" }}
     </div>
-    <textarea
+    <UTextarea variant="none"
       v-model="draft"
-      class="textarea"
-      placeholder="追加管理员批注"
-    ></textarea>
-    <button
+      class="field-shell" :ui="{ base: 'textarea' }"
+      placeholder="追加管理员批注" />
+    <UButton variant="outline" color="neutral"
       class="btn"
       type="button"
       :disabled="loading || !draft.trim()"
       @click="handleSubmit"
     >
       {{ loading ? "提交中..." : "追加批注" }}
-    </button>
+    </UButton>
   </div>
 </template>
 
@@ -83,10 +82,10 @@ async function handleSubmit() {
 .review-record-note {
   white-space: pre-wrap;
   line-height: 1.6;
-  color: var(--text);
-  border: 1px solid var(--hairline);
-  background: var(--surface-strong);
-  border-radius: 10px;
+  color: var(--ui-text-highlighted);
+  border: 1px solid var(--ui-border);
+  background: var(--ui-bg);
+  border-radius: var(--radius-lg);
   padding: 10px 12px;
 }
 </style>

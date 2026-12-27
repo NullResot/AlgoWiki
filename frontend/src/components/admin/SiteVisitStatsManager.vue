@@ -5,14 +5,14 @@
         <h2>网站访问量</h2>
         <p class="meta">全站访问量包含年度回顾。打开或刷新回顾页计一次，回顾内翻页不重复计数。</p>
       </div>
-      <button class="btn" type="button" :disabled="loading" @click="loadStats">
+      <UButton variant="outline" color="neutral" class="btn" type="button" :disabled="loading" @click="loadStats">
         {{ loading ? "刷新中..." : "刷新访问量" }}
-      </button>
+      </UButton>
     </header>
 
     <div v-if="report?.replay" class="visit-scopes" role="group" aria-label="访问量统计范围">
-      <button type="button" :aria-pressed="scope === 'site'" @click="scope = 'site'">全站</button>
-      <button type="button" :aria-pressed="scope === 'replay'" @click="scope = 'replay'">年度回顾</button>
+      <UButton variant="ghost" color="neutral" type="button" :aria-pressed="scope === 'site'" @click="scope = 'site'">全站</UButton>
+      <UButton variant="ghost" color="neutral" type="button" :aria-pressed="scope === 'replay'" @click="scope = 'replay'">年度回顾</UButton>
     </div>
     <p v-if="scope === 'replay'" class="meta">年度回顾从接入统计时开始计数，不含此前的访问。</p>
     <div v-if="loading && !stats" class="loading-box">
@@ -147,25 +147,25 @@ onMounted(() => {
   justify-self: start;
   padding: 4px;
   gap: 4px;
-  border: 1px solid var(--hairline);
-  border-radius: 12px;
-  background: var(--surface-soft);
+  border: 1px solid var(--ui-border);
+  border-radius: var(--radius-lg);
+  background: var(--ui-bg-muted);
 }
 
 .visit-scopes button {
   padding: 7px 16px;
   border: 0;
-  border-radius: 8px;
+  border-radius: var(--radius-md);
   background: transparent;
-  color: var(--text-quiet);
+  color: var(--ui-text-muted);
   font: inherit;
   cursor: pointer;
 }
 
 .visit-scopes button[aria-pressed="true"] {
-  background: var(--surface-strong);
+  background: var(--ui-bg);
   box-shadow: var(--shadow-sm);
-  color: var(--accent);
+  color: var(--ui-primary);
   font-weight: 700;
 }
 
@@ -179,9 +179,9 @@ onMounted(() => {
   display: grid;
   gap: 6px;
   padding: 16px;
-  border-radius: 16px;
-  border: 1px solid var(--hairline);
-  background: var(--surface-soft);
+  border-radius: var(--radius-xl);
+  border: 1px solid var(--ui-border);
+  background: var(--ui-bg-muted);
 }
 
 .summary-item strong {
@@ -190,20 +190,20 @@ onMounted(() => {
 }
 
 .summary-item span {
-  color: var(--text-quiet);
+  color: var(--ui-text-muted);
 }
 
 .summary-item--accent {
-  background: color-mix(in srgb, var(--accent) 10%, var(--surface-soft));
+  background: color-mix(in srgb, var(--ui-primary) 10%, var(--ui-bg-muted));
 }
 
 .trend-card {
   display: grid;
   gap: 12px;
   padding: 16px;
-  border-radius: 16px;
-  border: 1px solid var(--hairline);
-  background: var(--surface-soft);
+  border-radius: var(--radius-xl);
+  border: 1px solid var(--ui-border);
+  background: var(--ui-bg-muted);
 }
 
 .trend-head {
@@ -226,7 +226,7 @@ onMounted(() => {
 }
 
 .trend-date {
-  color: var(--text-quiet);
+  color: var(--ui-text-muted);
   font-size: 13px;
   font-variant-numeric: tabular-nums;
 }
@@ -240,14 +240,14 @@ onMounted(() => {
   overflow: hidden;
   height: 10px;
   border-radius: 999px;
-  background: var(--surface);
-  border: 1px solid var(--hairline);
+  background: var(--ui-bg);
+  border: 1px solid var(--ui-border);
 }
 
 .bar-fill {
   height: 100%;
   border-radius: inherit;
-  background: linear-gradient(90deg, var(--accent), color-mix(in srgb, var(--accent) 65%, white));
+  background: linear-gradient(90deg, var(--ui-primary), color-mix(in srgb, var(--ui-primary) 65%, white));
   transition: width var(--dur-base) var(--ease-out);
 }
 
@@ -259,7 +259,7 @@ onMounted(() => {
 
 .meta {
   margin: 0;
-  color: var(--text-quiet);
+  color: var(--ui-text-muted);
 }
 
 @media (max-width: 960px) {

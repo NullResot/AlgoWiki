@@ -5,13 +5,13 @@
         <h2>删除内容归档</h2>
         <p class="meta">集中查看被删除或隐藏的内容快照，便于追溯与人工核对。</p>
       </div>
-      <button class="btn" type="button" :disabled="loading" @click="loadArchives(1, false)">
+      <UButton variant="outline" color="neutral" class="btn" type="button" :disabled="loading" @click="loadArchives(1, false)">
         {{ loading ? "刷新中..." : "刷新归档" }}
-      </button>
+      </UButton>
     </header>
 
     <div class="toolbar toolbar--chips">
-      <button
+      <UButton variant="outline" color="neutral" size="sm"
         v-for="option in typeOptions"
         :key="option.value"
         class="btn btn-mini"
@@ -20,22 +20,19 @@
         @click="setTargetType(option.value)"
       >
         {{ option.label }}
-      </button>
+      </UButton>
     </div>
 
     <div class="toolbar">
-      <select v-model="filters.delete_action" class="select" @change="loadArchives(1, false)">
-        <option value="">全部动作</option>
-        <option value="delete">内容删除（物理/彻底移除）</option>
-        <option value="hide">软删 / 隐藏归档（可追溯）</option>
-      </select>
-      <input v-model.trim="filters.search" class="input grow" placeholder="搜索标题、内容、原作者或删除者" @keyup.enter="loadArchives(1, false)" />
-      <input v-model.trim="filters.original_author" class="input" placeholder="原作者" @keyup.enter="loadArchives(1, false)" />
-      <input v-model.trim="filters.deleted_by" class="input" placeholder="删除者" @keyup.enter="loadArchives(1, false)" />
-      <input v-model="filters.start_at" class="input" type="datetime-local" />
-      <input v-model="filters.end_at" class="input" type="datetime-local" />
-      <button class="btn" type="button" :disabled="loading" @click="loadArchives(1, false)">筛选</button>
-      <button class="btn" type="button" :disabled="loading" @click="resetFilters">重置</button>
+      <FieldSelect v-model="filters.delete_action" class="select" @change="loadArchives(1, false)"
+        :items="[{ label: '全部动作', value: '' }, { label: '内容删除（物理/彻底移除）', value: 'delete' }, { label: '软删 / 隐藏归档（可追溯）', value: 'hide' }]" />
+      <UInput variant="none" v-model.trim="filters.search" class="field-shell" :ui="{ base: 'input grow' }" placeholder="搜索标题、内容、原作者或删除者" @keyup.enter="loadArchives(1, false)" />
+      <UInput variant="none" v-model.trim="filters.original_author" class="field-shell" :ui="{ base: 'input' }" placeholder="原作者" @keyup.enter="loadArchives(1, false)" />
+      <UInput variant="none" v-model.trim="filters.deleted_by" class="field-shell" :ui="{ base: 'input' }" placeholder="删除者" @keyup.enter="loadArchives(1, false)" />
+      <UInput variant="none" v-model="filters.start_at" class="field-shell" :ui="{ base: 'input' }" type="datetime-local" />
+      <UInput variant="none" v-model="filters.end_at" class="field-shell" :ui="{ base: 'input' }" type="datetime-local" />
+      <UButton variant="outline" color="neutral" class="btn" type="button" :disabled="loading" @click="loadArchives(1, false)">筛选</UButton>
+      <UButton variant="outline" color="neutral" class="btn" type="button" :disabled="loading" @click="resetFilters">重置</UButton>
     </div>
 
     <p class="meta">共 {{ meta.count }} 条归档记录</p>
@@ -61,7 +58,7 @@
           <div class="archive-meta">
             <span>#{{ item.target_id || "-" }}</span>
             <span>{{ formatDateTime(item.created_at) }}</span>
-            <button
+            <UButton variant="outline" color="neutral" size="sm"
               v-if="canRestoreArchive(item)"
               class="btn btn-mini"
               type="button"
@@ -69,7 +66,7 @@
               @click="restoreArchive(item)"
             >
               {{ restoringId === item.id ? "恢复中..." : "恢复" }}
-            </button>
+            </UButton>
           </div>
         </div>
 
@@ -86,9 +83,9 @@
         </details>
       </article>
 
-      <button v-if="meta.hasMore" class="btn" type="button" :disabled="loading" @click="loadMoreArchives">
+      <UButton variant="outline" color="neutral" v-if="meta.hasMore" class="btn" type="button" :disabled="loading" @click="loadMoreArchives">
         {{ loading ? "加载中..." : "加载更多" }}
-      </button>
+      </UButton>
       <p v-if="!archives.length" class="meta">当前没有匹配的删除归档。</p>
     </template>
   </section>
@@ -356,15 +353,15 @@ watch(
   display: grid;
   gap: 10px;
   padding: 14px;
-  border-radius: 16px;
-  background: var(--surface-soft);
-  border: 1px solid var(--hairline);
+  border-radius: var(--radius-xl);
+  background: var(--ui-bg-muted);
+  border: 1px solid var(--ui-border);
 }
 
 .archive-card--focused {
-  border-color: color-mix(in srgb, var(--accent) 45%, var(--hairline));
-  background: color-mix(in srgb, var(--accent) 8%, var(--surface-soft));
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 10%, transparent);
+  border-color: color-mix(in srgb, var(--ui-primary) 45%, var(--ui-border));
+  background: color-mix(in srgb, var(--ui-primary) 8%, var(--ui-bg-muted));
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--ui-primary) 10%, transparent);
 }
 
 .archive-head {
@@ -390,7 +387,7 @@ watch(
   display: grid;
   gap: 4px;
   justify-items: end;
-  color: var(--text-quiet);
+  color: var(--ui-text-muted);
   font-size: 13px;
   white-space: nowrap;
 }
@@ -402,13 +399,13 @@ watch(
   border-radius: 999px;
   font-size: 12px;
   font-weight: 700;
-  background: color-mix(in srgb, var(--accent) 12%, var(--surface));
-  color: var(--text-strong);
+  background: color-mix(in srgb, var(--ui-primary) 12%, var(--ui-bg));
+  color: var(--ui-text-highlighted);
 }
 
 .badge--muted {
-  background: var(--surface);
-  color: var(--text-quiet);
+  background: var(--ui-bg);
+  color: var(--ui-text-muted);
 }
 
 .archive-summary,
@@ -417,13 +414,13 @@ watch(
 }
 
 .archive-summary {
-  color: var(--text-soft);
+  color: var(--ui-text-muted);
   white-space: pre-wrap;
   word-break: break-word;
 }
 
 .meta {
-  color: var(--text-quiet);
+  color: var(--ui-text-muted);
 }
 
 .archive-details {
@@ -433,7 +430,7 @@ watch(
 
 .archive-details summary {
   cursor: pointer;
-  color: var(--accent);
+  color: var(--ui-primary);
   font-weight: 600;
 }
 
@@ -441,9 +438,9 @@ watch(
 .archive-json {
   margin: 0;
   padding: 12px;
-  border-radius: 12px;
-  background: var(--surface);
-  border: 1px solid var(--hairline);
+  border-radius: var(--radius-lg);
+  background: var(--ui-bg);
+  border: 1px solid var(--ui-border);
   white-space: pre-wrap;
   word-break: break-word;
   overflow-x: auto;

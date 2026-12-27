@@ -15,20 +15,18 @@
         >
           <header class="confirm-head">
             <h3 :id="titleId">{{ dialog.title }}</h3>
-            <button
+            <UButton variant="ghost" color="neutral"
               type="button"
-              class="confirm-close"
+              class="confirm-close" icon="i-lucide-x"
               aria-label="关闭弹窗"
               @click="handleCancel"
-            >
-              ×
-            </button>
+            />
           </header>
 
           <p v-if="dialog.message" :id="descId" class="confirm-message">{{ dialog.message }}</p>
 
           <div v-if="dialog.choices && dialog.choices.length" class="confirm-choices" role="radiogroup">
-            <button
+            <UButton variant="ghost" color="neutral"
               v-for="item in dialog.choices"
               :key="item.value"
               type="button"
@@ -39,48 +37,46 @@
             >
               <strong>{{ item.label }}</strong>
               <small v-if="item.description">{{ item.description }}</small>
-            </button>
+            </UButton>
           </div>
 
           <div v-if="dialog.requireText" class="confirm-field">
             <label class="confirm-label" :for="requireInputId">
               {{ dialog.requireLabel || `请输入 “${dialog.requireText}” 以确认继续：` }}
             </label>
-            <input
+            <UInput variant="none"
               :id="requireInputId"
               ref="primaryInputRef"
               v-model.trim="typedRequireText"
-              class="input"
+              class="field-shell" :ui="{ base: 'input' }"
               :placeholder="dialog.requireText"
               autocomplete="off"
-              @keyup.enter="handleSubmit"
-            />
+              @keyup.enter="handleSubmit" />
           </div>
 
           <div v-if="dialog.inputLabel" class="confirm-field">
             <label class="confirm-label" :for="textInputId">{{ dialog.inputLabel }}</label>
-            <textarea
+            <UTextarea variant="none"
               :id="textInputId"
               ref="secondaryInputRef"
               v-model="typedInput"
-              class="textarea confirm-textarea"
+              class="field-shell" :ui="{ base: 'textarea confirm-textarea' }"
               :placeholder="dialog.inputPlaceholder || '请输入内容'"
-              rows="3"
-            ></textarea>
+              :rows="3" />
           </div>
 
           <p v-if="validationError" class="confirm-error">{{ validationError }}</p>
 
           <footer class="confirm-actions">
-            <button
+            <UButton variant="ghost" color="neutral"
               ref="cancelBtnRef"
               type="button"
               class="btn"
               @click="handleCancel"
             >
               {{ dialog.cancelText || "取消" }}
-            </button>
-            <button
+            </UButton>
+            <UButton variant="ghost" color="neutral"
               ref="confirmBtnRef"
               type="button"
               class="btn"
@@ -89,7 +85,7 @@
               @click="handleSubmit"
             >
               {{ dialog.confirmText || "确认" }}
-            </button>
+            </UButton>
           </footer>
         </section>
       </div>
@@ -175,18 +171,18 @@ watch(
     validationError.value = "";
     if (!nextDialog) return;
     await nextTick();
-    if (nextDialog.requireText && primaryInputRef.value) {
-      primaryInputRef.value.focus();
+    if (nextDialog.requireText && primaryInputRef.value?.inputRef) {
+      primaryInputRef.value?.inputRef.focus();
       return;
     }
-    if (nextDialog.inputLabel && secondaryInputRef.value) {
-      secondaryInputRef.value.focus();
+    if (nextDialog.inputLabel && secondaryInputRef.value?.textareaRef) {
+      secondaryInputRef.value?.textareaRef.focus();
       return;
     }
     if (nextDialog.tone === "danger") {
-      cancelBtnRef.value?.focus();
+      cancelBtnRef.value?.$el?.focus();
     } else {
-      confirmBtnRef.value?.focus();
+      confirmBtnRef.value?.$el?.focus();
     }
   },
   { immediate: true }
@@ -209,8 +205,8 @@ watch(
   padding: 20px;
   display: grid;
   gap: 14px;
-  background: var(--surface-overlay);
-  border: 1px solid var(--panel-border-strong);
+  background: var(--ui-bg);
+  border: 1px solid var(--ui-border-accented);
   box-shadow: var(--shadow-md);
 }
 
@@ -225,17 +221,17 @@ watch(
   margin: 0;
   font-size: 19px;
   line-height: 1.35;
-  color: var(--text-strong);
+  color: var(--ui-text-highlighted);
 }
 
 .confirm-close {
   width: 30px;
   height: 30px;
   flex: 0 0 auto;
-  border: 1px solid var(--hairline);
+  border: 1px solid var(--ui-border);
   border-radius: 999px;
-  background: var(--surface-soft);
-  color: var(--text-soft);
+  background: var(--ui-bg-muted);
+  color: var(--ui-text-muted);
   font-size: 18px;
   line-height: 1;
   cursor: pointer;
@@ -246,8 +242,8 @@ watch(
 }
 
 .confirm-close:hover {
-  color: var(--text-strong);
-  background: var(--surface-strong);
+  color: var(--ui-text-highlighted);
+  background: var(--ui-bg);
 }
 
 .confirm-close:active {
@@ -256,7 +252,7 @@ watch(
 
 .confirm-message {
   margin: 0;
-  color: var(--text);
+  color: var(--ui-text-highlighted);
   font-size: 14.5px;
   line-height: 1.65;
   overflow-wrap: anywhere;
@@ -269,11 +265,11 @@ watch(
 }
 
 .confirm-choice {
-  border: 1px solid var(--hairline-strong);
+  border: 1px solid var(--ui-border-accented);
   border-radius: var(--radius-sm);
   padding: 10px 12px;
-  background: var(--surface-soft);
-  color: var(--text);
+  background: var(--ui-bg-muted);
+  color: var(--ui-text-highlighted);
   text-align: left;
   cursor: pointer;
   display: grid;
@@ -286,18 +282,18 @@ watch(
 
 .confirm-choice strong {
   font-size: 13.5px;
-  color: var(--text-strong);
+  color: var(--ui-text-highlighted);
 }
 
 .confirm-choice small {
   font-size: 12px;
-  color: var(--text-quiet);
+  color: var(--ui-text-muted);
   line-height: 1.4;
 }
 
 .confirm-choice.is-selected {
-  border-color: var(--accent);
-  background: color-mix(in srgb, var(--accent) 12%, var(--surface-strong));
+  border-color: var(--ui-primary);
+  background: color-mix(in srgb, var(--ui-primary) 12%, var(--ui-bg));
 }
 
 .confirm-choice:active {
@@ -312,7 +308,7 @@ watch(
 .confirm-label {
   font-size: 13px;
   font-weight: 600;
-  color: var(--text-soft);
+  color: var(--ui-text-muted);
 }
 
 .confirm-textarea {
@@ -322,7 +318,7 @@ watch(
 .confirm-error {
   margin: 0;
   font-size: 13px;
-  color: var(--danger);
+  color: var(--ui-error);
 }
 
 .confirm-actions {

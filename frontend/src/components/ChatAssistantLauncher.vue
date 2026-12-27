@@ -1,7 +1,7 @@
 <template>
   <div v-if="config.enabled" class="assistant-root">
     <Transition name="assistant-teaser">
-      <button
+      <UButton variant="ghost" color="neutral"
         v-if="showTeaser && !isOpen"
         type="button"
         class="assistant-teaser"
@@ -10,7 +10,7 @@
         @click="handleTeaserClick"
       >
         <span>{{ teaserText }}</span>
-      </button>
+      </UButton>
     </Transition>
 
     <Transition name="assistant-panel">
@@ -35,7 +35,7 @@
           </div>
 
           <div class="assistant-header-actions">
-            <button
+            <UButton variant="ghost" color="neutral"
               v-if="hasConversationMessages && !loading"
               type="button"
               class="assistant-clear"
@@ -44,15 +44,15 @@
               @click="clearConversation"
             >
               清空
-            </button>
-            <button type="button" class="assistant-close" aria-label="关闭助手" @click="closePanel">
+            </UButton>
+            <UButton variant="ghost" color="neutral" type="button" class="assistant-close" aria-label="关闭助手" @click="closePanel">
               <svg viewBox="0 0 20 20" focusable="false" aria-hidden="true">
                 <path
                   d="M5.3 5.3a1 1 0 011.4 0L10 8.6l3.3-3.3a1 1 0 111.4 1.4L11.4 10l3.3 3.3a1 1 0 01-1.4 1.4L10 11.4l-3.3 3.3a1 1 0 01-1.4-1.4L8.6 10 5.3 6.7a1 1 0 010-1.4z"
                   fill="currentColor"
                 />
               </svg>
-            </button>
+            </UButton>
           </div>
         </header>
 
@@ -108,7 +108,7 @@
         </div>
 
         <div v-if="showSuggestions" class="assistant-suggestions">
-          <button
+          <UButton variant="ghost" color="neutral"
             v-for="question in config.suggested_questions"
             :key="question"
             type="button"
@@ -116,23 +116,22 @@
             @click="sendSuggested(question)"
           >
             {{ question }}
-          </button>
+          </UButton>
         </div>
 
         <form class="assistant-footer" @submit.prevent="submitMessage()">
           <div class="assistant-composer">
-            <textarea
+            <UTextarea variant="none"
               ref="inputRef"
               v-model="draft"
-              class="assistant-input"
-              rows="1"
+              class="field-shell" :ui="{ base: 'assistant-input' }"
+              :rows="1"
               maxlength="1500"
               placeholder="输入你想了解的内容..."
               @input="handleComposerInput"
-              @keydown="handleComposerKeydown"
-            ></textarea>
+              @keydown="handleComposerKeydown" />
 
-            <button
+            <UButton variant="ghost" color="neutral"
               type="submit"
               class="assistant-send"
               :class="{ 'assistant-send--enabled': draft.trim() && !loading }"
@@ -145,13 +144,13 @@
                   fill="currentColor"
                 />
               </svg>
-            </button>
+            </UButton>
           </div>
 
           <p class="assistant-meta">{{ helperText }}</p>
         </form>
 
-        <button
+        <UButton variant="ghost" color="neutral"
           v-if="!isMobile"
           type="button"
           class="assistant-resize-handle"
@@ -161,7 +160,7 @@
           <span></span>
           <span></span>
           <span></span>
-        </button>
+        </UButton>
       </section>
     </Transition>
 
@@ -170,7 +169,7 @@
       :class="{ 'is-dragging': dragState.active }"
       :style="launcherStyle"
     >
-      <button
+      <UButton variant="ghost" color="neutral"
         type="button"
         class="assistant-launcher"
         :aria-expanded="isOpen"
@@ -182,7 +181,7 @@
         <span class="assistant-launcher-icon" aria-hidden="true">
           <img :src="assistantPortraitUrl" alt="" draggable="false" />
         </span>
-      </button>
+      </UButton>
     </div>
   </div>
 </template>
@@ -643,7 +642,7 @@ function clampPanelSize() {
 }
 
 function adjustComposerHeight() {
-  const node = inputRef.value;
+  const node = inputRef.value?.textareaRef;
   if (!node) return;
   node.style.height = "auto";
   node.style.height = `${Math.min(node.scrollHeight, 120)}px`;
@@ -679,7 +678,7 @@ async function scrollToBottom() {
 async function focusInput() {
   await nextTick();
   adjustComposerHeight();
-  inputRef.value?.focus?.();
+  inputRef.value?.textareaRef?.focus?.();
 }
 
 async function openPanel() {
@@ -999,8 +998,8 @@ onBeforeUnmount(() => {
   grid-template-rows: auto auto minmax(0, 1fr) auto auto;
   overflow: hidden;
   border-radius: 1.75rem;
-  border: 1px solid var(--panel-border-strong);
-  background: var(--surface-overlay);
+  border: 1px solid var(--ui-border-accented);
+  background: var(--ui-bg);
   backdrop-filter: blur(24px) saturate(1.2);
   box-shadow: var(--shadow-md);
   pointer-events: auto;
@@ -1016,11 +1015,11 @@ onBeforeUnmount(() => {
 .assistant-teaser {
   position: fixed;
   z-index: 71;
-  border: 1px solid var(--panel-border-strong);
+  border: 1px solid var(--ui-border-accented);
   border-radius: 1.15rem;
   padding: 0.82rem 0.95rem;
-  background: var(--surface-overlay);
-  color: var(--text);
+  background: var(--ui-bg);
+  color: var(--ui-text-highlighted);
   font-size: 0.88rem;
   line-height: 1.45;
   text-align: left;
@@ -1036,7 +1035,7 @@ onBeforeUnmount(() => {
 
 .assistant-teaser:hover {
   transform: translate3d(0, -1px, 0);
-  border-color: var(--accent);
+  border-color: var(--ui-primary);
 }
 
 .assistant-teaser::after {
@@ -1044,9 +1043,9 @@ onBeforeUnmount(() => {
   position: absolute;
   width: 0.9rem;
   height: 0.9rem;
-  background: var(--surface-overlay);
-  border-right: 1px solid var(--panel-border-strong);
-  border-bottom: 1px solid var(--panel-border-strong);
+  background: var(--ui-bg);
+  border-right: 1px solid var(--ui-border-accented);
+  border-bottom: 1px solid var(--ui-border-accented);
   transform: rotate(45deg);
 }
 
@@ -1078,7 +1077,7 @@ onBeforeUnmount(() => {
   justify-content: space-between;
   gap: 0.85rem;
   padding: 1.05rem 1.2rem 0.75rem;
-  border-bottom: 1px solid var(--hairline);
+  border-bottom: 1px solid var(--ui-border);
 }
 
 .assistant-header-actions {
@@ -1088,11 +1087,11 @@ onBeforeUnmount(() => {
 }
 
 .assistant-clear {
-  border: 1px solid var(--hairline);
+  border: 1px solid var(--ui-border);
   border-radius: 999px;
   padding: 5px 10px;
-  background: var(--surface-soft);
-  color: var(--text-soft);
+  background: var(--ui-bg-muted);
+  color: var(--ui-text-muted);
   font-size: 12px;
   font-weight: 600;
   cursor: pointer;
@@ -1103,8 +1102,8 @@ onBeforeUnmount(() => {
 }
 
 .assistant-clear:hover {
-  color: var(--text-strong);
-  background: var(--surface-strong);
+  color: var(--ui-text-highlighted);
+  background: var(--ui-bg);
 }
 
 .assistant-clear:active {
@@ -1126,7 +1125,7 @@ onBeforeUnmount(() => {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  background: var(--surface-soft);
+  background: var(--ui-bg-muted);
   box-shadow: var(--shadow-sm);
   flex: 0 0 auto;
 }
@@ -1139,7 +1138,7 @@ onBeforeUnmount(() => {
 
 .assistant-kicker {
   margin: 0 0 0.1rem;
-  color: var(--text-quiet);
+  color: var(--ui-text-muted);
   font-size: 0.62rem;
   font-weight: 800;
   letter-spacing: 0.12em;
@@ -1148,7 +1147,7 @@ onBeforeUnmount(() => {
 
 .assistant-header h3 {
   margin: 0;
-  color: var(--text-strong);
+  color: var(--ui-text-highlighted);
   font-size: clamp(1.12rem, 1.8vw, 1.34rem);
   line-height: 1.1;
   letter-spacing: -0.025em;
@@ -1157,10 +1156,10 @@ onBeforeUnmount(() => {
 .assistant-close {
   width: 2.15rem;
   height: 2.15rem;
-  border: 1px solid var(--hairline);
+  border: 1px solid var(--ui-border);
   border-radius: 999px;
-  background: var(--surface-soft);
-  color: var(--text-soft);
+  background: var(--ui-bg-muted);
+  color: var(--ui-text-muted);
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -1173,8 +1172,8 @@ onBeforeUnmount(() => {
 }
 
 .assistant-close:hover {
-  background: var(--surface-strong);
-  color: var(--text-strong);
+  background: var(--ui-bg);
+  color: var(--ui-text-highlighted);
 }
 
 .assistant-close:active {
@@ -1191,10 +1190,10 @@ onBeforeUnmount(() => {
   align-items: center;
   gap: 0.45rem;
   padding: 0.62rem 1.2rem;
-  color: var(--text-quiet);
+  color: var(--ui-text-muted);
   font-size: 0.74rem;
-  background: var(--surface-soft);
-  border-bottom: 1px solid var(--hairline);
+  background: var(--ui-bg-muted);
+  border-bottom: 1px solid var(--ui-border);
 }
 
 .assistant-info svg {
@@ -1247,9 +1246,9 @@ onBeforeUnmount(() => {
   min-width: 0;
   padding: 0.8rem 0.95rem;
   border-radius: 1.22rem;
-  background: var(--surface-soft);
-  border: 1px solid var(--hairline);
-  color: var(--text);
+  background: var(--ui-bg-muted);
+  border: 1px solid var(--ui-border);
+  color: var(--ui-text-highlighted);
   box-shadow: var(--shadow-sm);
   display: grid;
   gap: 0.72rem;
@@ -1266,7 +1265,7 @@ onBeforeUnmount(() => {
 .assistant-message--user .assistant-bubble {
   background: var(--accent-gradient);
   border-color: transparent;
-  color: var(--accent-contrast);
+  color: var(--ui-text-inverted);
   border-top-right-radius: 0.52rem;
 }
 
@@ -1363,7 +1362,7 @@ onBeforeUnmount(() => {
   width: 0.5rem;
   height: 0.5rem;
   border-radius: 999px;
-  background: var(--accent);
+  background: var(--ui-primary);
   opacity: 0.32;
   animation: assistant-pulse 1s infinite ease-in-out;
 }
@@ -1385,7 +1384,7 @@ onBeforeUnmount(() => {
   max-width: 100%;
   overflow: hidden;
   padding-top: 0.58rem;
-  border-top: 1px solid var(--hairline);
+  border-top: 1px solid var(--ui-border);
 }
 
 .assistant-sources strong {
@@ -1407,8 +1406,8 @@ onBeforeUnmount(() => {
   border-radius: 999px;
   text-decoration: none;
   color: inherit;
-  background: var(--surface-strong);
-  border: 1px solid var(--hairline);
+  background: var(--ui-bg);
+  border: 1px solid var(--ui-border);
   transition:
     transform var(--dur-fast, 150ms) var(--ease-out, ease),
     background-color var(--dur-fast, 150ms) var(--ease-standard, ease),
@@ -1417,8 +1416,8 @@ onBeforeUnmount(() => {
 
 .assistant-source:hover {
   transform: translate3d(0, -1px, 0);
-  background: var(--surface-overlay);
-  border-color: var(--accent);
+  background: var(--ui-bg);
+  border-color: var(--ui-primary);
 }
 
 .assistant-message--user .assistant-source {
@@ -1457,10 +1456,10 @@ onBeforeUnmount(() => {
 }
 
 .assistant-suggestion {
-  border: 1px solid var(--hairline-strong);
+  border: 1px solid var(--ui-border-accented);
   border-radius: 999px;
-  background: var(--surface-soft);
-  color: var(--text);
+  background: var(--ui-bg-muted);
+  color: var(--ui-text-highlighted);
   padding: 0.46rem 0.8rem;
   font-size: 0.74rem;
   line-height: 1.2;
@@ -1473,9 +1472,9 @@ onBeforeUnmount(() => {
 }
 
 .assistant-suggestion:hover {
-  color: var(--accent);
-  border-color: var(--accent);
-  background: var(--surface-strong);
+  color: var(--ui-primary);
+  border-color: var(--ui-primary);
+  background: var(--ui-bg);
   transform: translate3d(0, -1px, 0);
 }
 
@@ -1485,8 +1484,8 @@ onBeforeUnmount(() => {
 
 .assistant-footer {
   padding: 0.45rem 1.15rem 0.95rem;
-  background: var(--surface-soft);
-  border-top: 1px solid var(--hairline);
+  background: var(--ui-bg-muted);
+  border-top: 1px solid var(--ui-border);
 }
 
 .assistant-resize-handle {
@@ -1518,7 +1517,7 @@ onBeforeUnmount(() => {
 .assistant-resize-handle span {
   width: 0.28rem;
   border-radius: 999px;
-  background: var(--text-quiet);
+  background: var(--ui-text-muted);
   opacity: 0.6;
   transform: rotate(38deg);
 }
@@ -1540,9 +1539,9 @@ onBeforeUnmount(() => {
   align-items: flex-end;
   gap: 0.5rem;
   padding: 0.32rem;
-  border: 1px solid var(--input-border);
+  border: 1px solid var(--ui-border-accented);
   border-radius: 999px;
-  background: var(--input-bg);
+  background: var(--ui-bg);
   box-shadow: var(--shadow-sm);
   transition:
     border-color var(--dur-fast, 150ms) var(--ease-standard, ease),
@@ -1550,8 +1549,8 @@ onBeforeUnmount(() => {
 }
 
 .assistant-composer:focus-within {
-  border-color: var(--accent);
-  box-shadow: 0 0 0 3px var(--input-focus);
+  border-color: var(--ui-primary);
+  box-shadow: 0 0 0 3px var(--focus-ring);
 }
 
 .assistant-input {
@@ -1560,7 +1559,7 @@ onBeforeUnmount(() => {
   max-height: 7.5rem;
   border: 0;
   background: transparent;
-  color: var(--text);
+  color: var(--ui-text-highlighted);
   font-size: 0.88rem;
   line-height: 1.38;
   outline: none;
@@ -1569,7 +1568,7 @@ onBeforeUnmount(() => {
 }
 
 .assistant-input::placeholder {
-  color: var(--text-quiet);
+  color: var(--ui-text-muted);
 }
 
 .assistant-send {
@@ -1581,8 +1580,8 @@ onBeforeUnmount(() => {
   align-items: center;
   justify-content: center;
   flex: 0 0 auto;
-  color: var(--text-quiet);
-  background: var(--surface-chip);
+  color: var(--ui-text-muted);
+  background: var(--ui-bg-elevated);
   transform: scale(0.95);
   transition:
     background-color var(--dur-fast, 150ms) var(--ease-standard, ease),
@@ -1593,7 +1592,7 @@ onBeforeUnmount(() => {
 
 .assistant-send--enabled {
   background: var(--accent-gradient);
-  color: var(--accent-contrast);
+  color: var(--ui-text-inverted);
   transform: scale(1);
   box-shadow: var(--accent-shadow);
 }
@@ -1605,7 +1604,7 @@ onBeforeUnmount(() => {
 
 .assistant-meta {
   margin: 0.65rem 0 0;
-  color: var(--text-quiet);
+  color: var(--ui-text-muted);
   font-size: 0.65rem;
   font-weight: 600;
   letter-spacing: 0.01em;
@@ -1630,12 +1629,12 @@ onBeforeUnmount(() => {
   position: relative;
   width: 3.75rem;
   height: 3.75rem;
-  border: 1px solid var(--panel-border-strong);
+  border: 1px solid var(--ui-border-accented);
   border-radius: 999px;
-  background: var(--surface-overlay);
+  background: var(--ui-bg);
   backdrop-filter: blur(20px) saturate(1.18);
   box-shadow: var(--shadow-md);
-  color: var(--accent);
+  color: var(--ui-primary);
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -1655,7 +1654,7 @@ onBeforeUnmount(() => {
   position: absolute;
   inset: 0.34rem;
   border-radius: 999px;
-  background: radial-gradient(circle at 32% 30%, color-mix(in srgb, var(--accent) 18%, transparent) 0%, transparent 72%);
+  background: radial-gradient(circle at 32% 30%, color-mix(in srgb, var(--ui-primary) 18%, transparent) 0%, transparent 72%);
   z-index: 0;
 }
 
@@ -1667,14 +1666,14 @@ onBeforeUnmount(() => {
   width: 0.42rem;
   height: 0.42rem;
   border-radius: 999px;
-  background: var(--accent);
-  box-shadow: 0 0 0 0.14rem var(--surface-overlay);
+  background: var(--ui-primary);
+  box-shadow: 0 0 0 0.14rem var(--ui-bg);
   z-index: 2;
 }
 
 .assistant-launcher:hover {
   transform: translate3d(0, -2px, 0) scale(1.02);
-  border-color: var(--accent);
+  border-color: var(--ui-primary);
 }
 
 .assistant-launcher:active {
@@ -1697,7 +1696,7 @@ onBeforeUnmount(() => {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  background: var(--surface-soft);
+  background: var(--ui-bg-muted);
   overflow: hidden;
 }
 

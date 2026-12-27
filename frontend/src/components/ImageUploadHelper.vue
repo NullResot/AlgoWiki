@@ -7,9 +7,9 @@
     @dragleave="isDragging = false"
     @drop.prevent="onDropFile"
   >
-    <button class="btn btn-mini" type="button" :disabled="disabled || uploading" @click="pickFile">
+    <UButton variant="outline" color="neutral" size="sm" class="btn btn-mini" type="button" :disabled="disabled || uploading" @click="pickFile">
       {{ uploading ? "上传中..." : isDragging ? "松开上传" : label }}
-    </button>
+    </UButton>
     <input
       ref="inputRef"
       class="upload-input"
@@ -129,7 +129,7 @@ async function onDropFile(event) {
 }
 
 .image-upload-helper.is-dragging .btn {
-  outline: 2px dashed var(--accent);
+  outline: 2px dashed var(--ui-primary);
   outline-offset: 2px;
 }
 

@@ -1,6 +1,6 @@
 <template>
   <Transition name="aw-popover">
-    <button
+    <UButton variant="ghost" color="neutral"
       v-if="visible"
       type="button"
       class="back-to-top"
@@ -18,7 +18,7 @@
           stroke-linejoin="round"
         />
       </svg>
-    </button>
+    </UButton>
   </Transition>
 </template>
 
@@ -63,10 +63,10 @@ onBeforeUnmount(() => {
   z-index: 65;
   width: 42px;
   height: 42px;
-  border: 1px solid var(--panel-border-strong);
+  border: 1px solid var(--ui-border-accented);
   border-radius: 999px;
-  background: var(--surface-overlay);
-  color: var(--text-strong);
+  background: var(--ui-bg);
+  color: var(--ui-text-highlighted);
   box-shadow: var(--shadow-sm);
   display: inline-flex;
   align-items: center;
@@ -88,8 +88,8 @@ onBeforeUnmount(() => {
 @media (hover: hover) {
   .back-to-top:hover {
     transform: translate3d(0, -2px, 0);
-    border-color: var(--accent);
-    color: var(--accent);
+    border-color: var(--ui-primary);
+    color: var(--ui-primary);
     box-shadow: var(--shadow-md);
   }
 }

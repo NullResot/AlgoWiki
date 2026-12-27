@@ -1,8 +1,8 @@
 <template>
   <div class="secondary-captcha">
-    <button type="button" class="secondary-btn" :disabled="verifying" @click="startVerification">
+    <UButton variant="ghost" color="neutral" type="button" class="secondary-btn" :disabled="verifying" @click="startVerification">
       {{ buttonText }}
-    </button>
+    </UButton>
     <p class="secondary-note">
       {{ provider === "geetest" ? "二次验证用于拦截自动化刷接口。" : "当前二次验证码服务未启用。" }}
     </p>
@@ -103,9 +103,9 @@ async function startVerification() {
 .secondary-btn {
   min-height: 42px;
   border: 0;
-  border-radius: 12px;
+  border-radius: var(--radius-lg);
   padding: 0 16px;
-  color: var(--accent-contrast);
+  color: var(--ui-text-inverted);
   background: var(--accent-gradient);
   font-weight: 700;
   cursor: pointer;
@@ -125,7 +125,7 @@ async function startVerification() {
 
 .secondary-note {
   margin: 0;
-  color: var(--text-quiet);
+  color: var(--ui-text-muted);
   font-size: 12px;
   line-height: 1.5;
 }

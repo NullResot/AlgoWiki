@@ -107,18 +107,18 @@ defineExpose({ reset });
 }
 
 .captcha-placeholder {
-  border: 1px dashed color-mix(in srgb, var(--accent) 36%, transparent);
-  border-radius: 12px;
+  border: 1px dashed color-mix(in srgb, var(--ui-primary) 36%, transparent);
+  border-radius: var(--radius-lg);
   padding: 14px;
-  color: var(--text-soft);
-  background: color-mix(in srgb, var(--accent) 8%, var(--surface-soft));
+  color: var(--ui-text-muted);
+  background: color-mix(in srgb, var(--ui-primary) 8%, var(--ui-bg-muted));
   font-size: 13px;
   line-height: 1.6;
 }
 
 .captcha-placeholder--error {
-  border-color: color-mix(in srgb, var(--danger) 42%, transparent);
-  color: var(--danger);
-  background: color-mix(in srgb, var(--danger) 12%, var(--surface-soft));
+  border-color: color-mix(in srgb, var(--ui-error) 42%, transparent);
+  color: var(--ui-error);
+  background: color-mix(in srgb, var(--ui-error) 12%, var(--ui-bg-muted));
 }
 </style>

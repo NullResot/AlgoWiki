@@ -6,12 +6,12 @@
         <p class="meta">管理站内 AI 助手、模型配置、密钥状态和最近调用统计。</p>
       </div>
       <div class="assistant-admin-actions">
-        <button class="btn" type="button" :disabled="loading" @click="loadAll">
+        <UButton variant="outline" color="neutral" class="btn" type="button" :disabled="loading" @click="loadAll">
           {{ loading ? "刷新中..." : "刷新" }}
-        </button>
-        <button v-if="auth.isSuperAdmin" class="btn btn-accent" type="button" @click="startCreate">
+        </UButton>
+        <UButton v-if="auth.isSuperAdmin" class="btn btn-accent" type="button" @click="startCreate">
           新建配置
-        </button>
+        </UButton>
       </div>
     </header>
 
@@ -40,89 +40,83 @@
           <h3>{{ editingId ? "编辑配置" : "新建配置" }}</h3>
           <p class="meta">只有超级管理员可以修改提供商、模型和 API Key。</p>
         </div>
-        <button v-if="editingId" class="btn" type="button" @click="resetForm">取消编辑</button>
+        <UButton variant="outline" color="neutral" v-if="editingId" class="btn" type="button" @click="resetForm">取消编辑</UButton>
       </div>
 
       <div class="assistant-form-grid">
-        <input ref="labelInputEl" v-model.trim="form.label" class="input" placeholder="配置名称，例如：DeepSeek 正式环境" />
-        <input v-model.trim="form.assistant_name" class="input" placeholder="助手名称，例如：AlgoWiki 助手" />
-        <select v-model="form.provider" class="select">
-          <option value="deepseek">DeepSeek</option>
-        </select>
-        <input v-model.trim="form.model_name" class="input" placeholder="模型名称，例如：deepseek-chat" />
-        <input v-model.trim="form.base_url" class="input form-span" placeholder="Base URL，例如：https://api.deepseek.com" />
-        <input
+        <UInput variant="none" ref="labelInputEl" v-model.trim="form.label" class="field-shell" :ui="{ base: 'input' }" placeholder="配置名称，例如：DeepSeek 正式环境" />
+        <UInput variant="none" v-model.trim="form.assistant_name" class="field-shell" :ui="{ base: 'input' }" placeholder="助手名称，例如：AlgoWiki 助手" />
+        <FieldSelect v-model="form.provider" class="select"
+          :items="[{ label: 'DeepSeek', value: 'deepseek' }]" />
+        <UInput variant="none" v-model.trim="form.model_name" class="field-shell" :ui="{ base: 'input' }" placeholder="模型名称，例如：deepseek-chat" />
+        <UInput variant="none" v-model.trim="form.base_url" class="field-shell" :ui="{ base: 'input form-span' }" placeholder="Base URL，例如：https://api.deepseek.com" />
+        <UInput variant="none"
           v-model.trim="form.api_key_input"
-          class="input form-span"
+          class="field-shell" :ui="{ base: 'input form-span' }"
           type="password"
           autocomplete="new-password"
-          placeholder="API Key：仅输入新值时才会覆盖，页面不会回显旧 Key"
-        />
+          placeholder="API Key：仅输入新值时才会覆盖，页面不会回显旧 Key" />
       </div>
 
       <div class="assistant-form-grid assistant-form-grid--compact">
         <label>
           <span>Temperature</span>
-          <input v-model.number="form.temperature" class="input" type="number" min="0" max="2" step="0.1" />
+          <UInput variant="none" v-model.number="form.temperature" class="field-shell" :ui="{ base: 'input' }" type="number" min="0" max="2" step="0.1" />
         </label>
         <label>
           <span>最大输出 tokens</span>
-          <input v-model.number="form.max_output_tokens" class="input" type="number" min="128" step="64" />
+          <UInput variant="none" v-model.number="form.max_output_tokens" class="field-shell" :ui="{ base: 'input' }" type="number" min="128" step="64" />
         </label>
         <label>
           <span>超时秒数</span>
-          <input v-model.number="form.request_timeout_seconds" class="input" type="number" min="5" max="120" />
+          <UInput variant="none" v-model.number="form.request_timeout_seconds" class="field-shell" :ui="{ base: 'input' }" type="number" min="5" max="120" />
         </label>
         <label>
           <span>每日请求上限</span>
-          <input v-model.number="form.daily_request_limit" class="input" type="number" min="1" />
+          <UInput variant="none" v-model.number="form.daily_request_limit" class="field-shell" :ui="{ base: 'input' }" type="number" min="1" />
         </label>
         <label>
           <span>每日 token 上限</span>
-          <input v-model.number="form.daily_token_limit" class="input" type="number" min="1" />
+          <UInput variant="none" v-model.number="form.daily_token_limit" class="field-shell" :ui="{ base: 'input' }" type="number" min="1" />
         </label>
       </div>
 
       <div class="assistant-switch-row">
         <label class="switch-line">
-          <input v-model="form.is_enabled" type="checkbox" />
+          <UCheckbox v-model="form.is_enabled" />
           <span>启用该配置</span>
         </label>
         <label class="switch-line">
-          <input v-model="form.is_default" type="checkbox" />
+          <UCheckbox v-model="form.is_default" />
           <span>设为默认配置</span>
         </label>
         <label class="switch-line">
-          <input v-model="form.show_launcher" type="checkbox" />
+          <UCheckbox v-model="form.show_launcher" />
           <span>显示右下角入口</span>
         </label>
       </div>
 
-      <textarea
+      <UTextarea variant="none"
         v-model="form.welcome_message"
-        class="textarea"
-        placeholder="欢迎语，留空将使用默认值"
-      ></textarea>
-      <textarea
+        class="field-shell" :ui="{ base: 'textarea' }"
+        placeholder="欢迎语，留空将使用默认值" />
+      <UTextarea variant="none"
         v-model="form.teaser_message"
-        class="textarea assistant-textarea assistant-textarea--compact"
-        placeholder="入口气泡提示语，留空将使用默认值"
-      ></textarea>
-      <textarea
+        class="field-shell" :ui="{ base: 'textarea assistant-textarea assistant-textarea--compact' }"
+        placeholder="入口气泡提示语，留空将使用默认值" />
+      <UTextarea variant="none"
         v-model="suggestedQuestionsText"
-        class="textarea assistant-textarea assistant-textarea--compact"
-        placeholder="推荐问题，每行一个"
-      ></textarea>
-      <textarea
+        class="field-shell" :ui="{ base: 'textarea assistant-textarea assistant-textarea--compact' }"
+        placeholder="推荐问题，每行一个" />
+      <UTextarea variant="none"
         v-model="form.system_prompt"
-        class="textarea assistant-textarea"
-        placeholder="系统提示词（留空使用内置默认提示）"
-      ></textarea>
+        class="field-shell" :ui="{ base: 'textarea assistant-textarea' }"
+        placeholder="系统提示词（留空使用内置默认提示）" />
 
       <div class="assistant-editor-actions">
-        <button class="btn btn-accent" type="button" :disabled="saving" @click="saveConfig">
+        <UButton class="btn btn-accent" type="button" :disabled="saving" @click="saveConfig">
           {{ saving ? "保存中..." : editingId ? "保存配置" : "创建配置" }}
-        </button>
+        </UButton>
       </div>
     </section>
 
@@ -138,31 +132,31 @@
             <p class="meta">{{ item.assistant_name }} · {{ item.provider_label }} · {{ item.model_name }}</p>
           </div>
           <div class="assistant-config-actions" v-if="auth.isSuperAdmin">
-            <button class="btn btn-mini" type="button" @click="startEdit(item)">编辑</button>
-            <button
+            <UButton variant="outline" color="neutral" size="sm" class="btn btn-mini" type="button" @click="startEdit(item)">编辑</UButton>
+            <UButton variant="outline" color="neutral" size="sm"
               class="btn btn-mini"
               type="button"
               :disabled="item.is_default || settingDefaultId === item.id || deletingId === item.id"
               @click="setDefault(item)"
             >
               {{ settingDefaultId === item.id ? "切换中..." : "设为默认" }}
-            </button>
-            <button
+            </UButton>
+            <UButton variant="outline" color="neutral" size="sm"
               class="btn btn-mini"
               type="button"
               :disabled="testingId === item.id || deletingId === item.id"
               @click="testConnection(item)"
             >
               {{ testingId === item.id ? "测试中..." : "测试连接" }}
-            </button>
-            <button
+            </UButton>
+            <UButton color="error" size="sm"
               class="btn btn-mini btn-danger"
               type="button"
               :disabled="deletingId === item.id || testingId === item.id"
               @click="removeConfig(item)"
             >
               {{ deletingId === item.id ? "删除中..." : "删除" }}
-            </button>
+            </UButton>
           </div>
         </div>
 
@@ -296,7 +290,7 @@ function resetForm() {
 function startCreate() {
   resetForm();
   editorSectionEl.value?.scrollIntoView({ behavior: "smooth", block: "start" });
-  labelInputEl.value?.focus();
+  labelInputEl.value?.inputRef?.focus();
 }
 
 function startEdit(item) {
@@ -321,7 +315,7 @@ function startEdit(item) {
   form.daily_token_limit = Number(item.daily_token_limit ?? 200000);
   suggestedQuestionsText.value = form.suggested_questions.join("\n");
   editorSectionEl.value?.scrollIntoView({ behavior: "smooth", block: "start" });
-  labelInputEl.value?.focus();
+  labelInputEl.value?.inputRef?.focus();
 }
 
 function buildPayload() {
@@ -561,7 +555,7 @@ onMounted(() => {
 
 .assistant-form-grid label span,
 .assistant-config-label {
-  color: var(--text-quiet);
+  color: var(--ui-text-muted);
   font-size: 12px;
 }
 
@@ -600,11 +594,11 @@ onMounted(() => {
 
 .assistant-config-note,
 .assistant-usage-row {
-  color: var(--text-soft);
+  color: var(--ui-text-muted);
 }
 
 .pill--muted {
-  background: color-mix(in srgb, var(--text-soft) 16%, transparent);
+  background: color-mix(in srgb, var(--ui-text-muted) 16%, transparent);
 }
 
 @media (max-width: 980px) {

@@ -5,31 +5,24 @@
         <h2>操作日志</h2>
         <p class="meta">检索站内操作事件，支持按类型、用户、目标和时间范围筛选。</p>
       </div>
-      <button class="btn" type="button" :disabled="loading" @click="loadEvents(1, false)">
+      <UButton variant="outline" color="neutral" class="btn" type="button" :disabled="loading" @click="loadEvents(1, false)">
         {{ loading ? "刷新中..." : "刷新日志" }}
-      </button>
+      </UButton>
     </header>
 
     <div class="toolbar">
-      <select v-model="filters.event_type" class="select" @change="loadEvents(1, false)">
-        <option value="">全部类型</option>
-        <option value="star">收藏 (star)</option>
-        <option value="comment">评论 (comment)</option>
-        <option value="issue">工单 (issue)</option>
-        <option value="revision">修订 (revision)</option>
-        <option value="announcement">公告 (announcement)</option>
-        <option value="admin">管理操作 (admin)</option>
-      </select>
-      <input v-model="filters.user" class="input" placeholder="用户 ID / 用户名" @keyup.enter="loadEvents(1, false)" />
-      <input v-model="filters.target_type" class="input" placeholder="目标类型，如 Article" @keyup.enter="loadEvents(1, false)" />
-      <input v-model="filters.search" class="input grow" placeholder="检索 payload 关键词" @keyup.enter="loadEvents(1, false)" />
-      <input v-model="filters.start_at" class="input" type="datetime-local" />
-      <input v-model="filters.end_at" class="input" type="datetime-local" />
-      <button class="btn" type="button" :disabled="loading" @click="loadEvents(1, false)">筛选</button>
-      <button class="btn" type="button" :disabled="exporting" @click="exportEvents">
+      <FieldSelect v-model="filters.event_type" class="select" @change="loadEvents(1, false)"
+        :items="[{ label: '全部类型', value: '' }, { label: '收藏 (star)', value: 'star' }, { label: '评论 (comment)', value: 'comment' }, { label: '工单 (issue)', value: 'issue' }, { label: '修订 (revision)', value: 'revision' }, { label: '公告 (announcement)', value: 'announcement' }, { label: '管理操作 (admin)', value: 'admin' }]" />
+      <UInput variant="none" v-model="filters.user" class="field-shell" :ui="{ base: 'input' }" placeholder="用户 ID / 用户名" @keyup.enter="loadEvents(1, false)" />
+      <UInput variant="none" v-model="filters.target_type" class="field-shell" :ui="{ base: 'input' }" placeholder="目标类型，如 Article" @keyup.enter="loadEvents(1, false)" />
+      <UInput variant="none" v-model="filters.search" class="field-shell" :ui="{ base: 'input grow' }" placeholder="检索 payload 关键词" @keyup.enter="loadEvents(1, false)" />
+      <UInput variant="none" v-model="filters.start_at" class="field-shell" :ui="{ base: 'input' }" type="datetime-local" />
+      <UInput variant="none" v-model="filters.end_at" class="field-shell" :ui="{ base: 'input' }" type="datetime-local" />
+      <UButton variant="outline" color="neutral" class="btn" type="button" :disabled="loading" @click="loadEvents(1, false)">筛选</UButton>
+      <UButton variant="outline" color="neutral" class="btn" type="button" :disabled="exporting" @click="exportEvents">
         {{ exporting ? "导出中..." : "导出 CSV" }}
-      </button>
-      <button class="btn" type="button" :disabled="loading" @click="resetFilters">重置</button>
+      </UButton>
+      <UButton variant="outline" color="neutral" class="btn" type="button" :disabled="loading" @click="resetFilters">重置</UButton>
     </div>
 
     <p class="meta">共 {{ meta.count }} 条日志</p>
@@ -46,9 +39,9 @@
         </div>
       </article>
 
-      <button v-if="meta.hasMore" class="btn" type="button" :disabled="loading" @click="loadMoreEvents">
+      <UButton variant="outline" color="neutral" v-if="meta.hasMore" class="btn" type="button" :disabled="loading" @click="loadMoreEvents">
         {{ loading ? "加载中..." : "加载更多日志" }}
-      </button>
+      </UButton>
       <p v-if="!events.length" class="meta">当前没有匹配的日志。</p>
     </template>
   </section>
@@ -241,9 +234,9 @@ onMounted(() => {
 
 .admin-row {
   padding: 12px;
-  border-radius: 14px;
-  background: var(--surface-soft);
-  border: 1px solid var(--hairline);
+  border-radius: var(--radius-xl);
+  background: var(--ui-bg-muted);
+  border: 1px solid var(--ui-border);
 }
 
 .row-main {
@@ -256,12 +249,12 @@ onMounted(() => {
 }
 
 .meta {
-  color: var(--text-quiet);
+  color: var(--ui-text-muted);
 }
 
 .payload {
   margin-top: 6px;
-  color: var(--text-soft);
+  color: var(--ui-text-muted);
   white-space: pre-wrap;
   word-break: break-word;
 }

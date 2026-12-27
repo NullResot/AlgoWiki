@@ -6,10 +6,10 @@
         <p class="meta">发布、定时、撤回和归档站内公告，控制首页、公告页、弹窗和顶部横幅的展示。</p>
       </div>
       <div class="head-actions">
-        <button class="btn" type="button" :disabled="loading" @click="loadAll">
+        <UButton variant="outline" color="neutral" class="btn" type="button" :disabled="loading" @click="loadAll">
           {{ loading ? "刷新中..." : "刷新" }}
-        </button>
-        <button class="btn btn-accent" type="button" @click="openCreateModal">新建公告</button>
+        </UButton>
+        <UButton class="btn btn-accent" type="button" @click="openCreateModal">新建公告</UButton>
       </div>
     </header>
 
@@ -21,26 +21,15 @@
     </section>
 
     <div class="toolbar">
-      <input v-model="filters.search" class="input grow" placeholder="搜索标题、摘要或正文" @keyup.enter="applyAnnouncementFilterReload" />
-      <select v-model="filters.status" class="select">
-        <option value="">全部状态</option>
-        <option value="published">发布中</option>
-        <option value="scheduled">定时</option>
-        <option value="draft">草稿</option>
-        <option value="withdrawn">已撤回</option>
-        <option value="expired">已过期</option>
-        <option value="archived">已归档</option>
-      </select>
-      <select v-model="filters.level" class="select">
-        <option value="">全部等级</option>
-        <option v-for="item in levelOptions" :key="item.value" :value="item.value">{{ item.label }}</option>
-      </select>
-      <select v-model="filters.audience" class="select">
-        <option value="">全部受众</option>
-        <option v-for="item in audienceOptions" :key="item.value" :value="item.value">{{ item.label }}</option>
-      </select>
-      <button class="btn" type="button" :disabled="loading" @click="applyAnnouncementFilterReload">筛选</button>
-      <button class="btn" type="button" :disabled="loading" @click="resetFilters">重置</button>
+      <UInput variant="none" v-model="filters.search" class="field-shell" :ui="{ base: 'input grow' }" placeholder="搜索标题、摘要或正文" @keyup.enter="applyAnnouncementFilterReload" />
+      <FieldSelect v-model="filters.status" class="select"
+        :items="[{ label: '全部状态', value: '' }, { label: '发布中', value: 'published' }, { label: '定时', value: 'scheduled' }, { label: '草稿', value: 'draft' }, { label: '已撤回', value: 'withdrawn' }, { label: '已过期', value: 'expired' }, { label: '已归档', value: 'archived' }]" />
+      <FieldSelect v-model="filters.level" class="select"
+        :items="[{ label: '全部等级', value: '' }, ...(levelOptions).map(item => ({ label: (item.label), value: item.value }))]" />
+      <FieldSelect v-model="filters.audience" class="select"
+        :items="[{ label: '全部受众', value: '' }, ...(audienceOptions).map(item => ({ label: (item.label), value: item.value }))]" />
+      <UButton variant="outline" color="neutral" class="btn" type="button" :disabled="loading" @click="applyAnnouncementFilterReload">筛选</UButton>
+      <UButton variant="outline" color="neutral" class="btn" type="button" :disabled="loading" @click="resetFilters">重置</UButton>
     </div>
 
     <section class="notice-help">
@@ -75,9 +64,9 @@
         </div>
 
         <div class="row-actions">
-          <button class="btn btn-mini" type="button" @click="openPreview(item)">预览</button>
-          <button class="btn btn-mini" type="button" @click="openEditModal(item)">编辑</button>
-          <button
+          <UButton variant="outline" color="neutral" size="sm" class="btn btn-mini" type="button" @click="openPreview(item)">预览</UButton>
+          <UButton variant="outline" color="neutral" size="sm" class="btn btn-mini" type="button" @click="openEditModal(item)">编辑</UButton>
+          <UButton variant="outline" color="neutral" size="sm"
             v-if="item.status === 'archived'"
             class="btn btn-mini"
             type="button"
@@ -85,8 +74,8 @@
             @click="runAnnouncementAction(item, 'restore-archive', '恢复归档公告')"
           >
             恢复
-          </button>
-          <button
+          </UButton>
+          <UButton variant="outline" color="neutral" size="sm"
             v-else-if="item.is_published"
             class="btn btn-mini"
             type="button"
@@ -94,8 +83,8 @@
             @click="runAnnouncementAction(item, 'withdraw', '撤回公告')"
           >
             撤回
-          </button>
-          <button
+          </UButton>
+          <UButton variant="outline" color="neutral" size="sm"
             v-else
             class="btn btn-mini"
             type="button"
@@ -103,8 +92,8 @@
             @click="runAnnouncementAction(item, 'publish', '发布公告')"
           >
             发布
-          </button>
-          <button
+          </UButton>
+          <UButton variant="outline" color="neutral" size="sm"
             v-if="item.status !== 'archived'"
             class="btn btn-mini"
             type="button"
@@ -112,10 +101,10 @@
             @click="runAnnouncementAction(item, 'archive', '归档公告')"
           >
             归档
-          </button>
-          <button class="btn btn-mini btn-danger" type="button" :disabled="actingId === item.id" @click="deleteAnnouncement(item)">
+          </UButton>
+          <UButton color="error" size="sm" class="btn btn-mini btn-danger" type="button" :disabled="actingId === item.id" @click="deleteAnnouncement(item)">
             删除
-          </button>
+          </UButton>
         </div>
       </article>
     </section>
@@ -142,65 +131,61 @@
             <p class="eyebrow">{{ editorMode === 'create' ? 'CREATE' : `ANNOUNCEMENT #${form.id}` }}</p>
             <h3>{{ editorMode === "create" ? "新建公告" : "编辑公告" }}</h3>
           </div>
-          <button class="btn btn-mini" type="button" @click="closeEditor">关闭</button>
+          <UButton variant="outline" color="neutral" size="sm" class="btn btn-mini" type="button" @click="closeEditor">关闭</UButton>
         </header>
 
         <div class="editor-tabs">
-          <button type="button" :class="{ active: editorTab === 'edit' }" @click="editorTab = 'edit'">编辑</button>
-          <button type="button" :class="{ active: editorTab === 'preview' }" @click="editorTab = 'preview'">预览</button>
+          <UButton variant="ghost" color="neutral" type="button" :class="{ active: editorTab === 'edit' }" @click="editorTab = 'edit'">编辑</UButton>
+          <UButton variant="ghost" color="neutral" type="button" :class="{ active: editorTab === 'preview' }" @click="editorTab = 'preview'">预览</UButton>
         </div>
 
         <section v-if="editorTab === 'edit'" class="editor-body">
           <label class="field span-2">
             <span>标题</span>
-            <input v-model.trim="form.title" class="input" maxlength="220" placeholder="公告标题" />
+            <UInput variant="none" v-model.trim="form.title" class="field-shell" :ui="{ base: 'input' }" maxlength="220" placeholder="公告标题" />
           </label>
           <label class="field span-2">
             <span>摘要</span>
-            <input v-model.trim="form.summary" class="input" maxlength="300" placeholder="显示在首页和列表中的简短说明，可留空" />
+            <UInput variant="none" v-model.trim="form.summary" class="field-shell" :ui="{ base: 'input' }" maxlength="300" placeholder="显示在首页和列表中的简短说明，可留空" />
           </label>
           <label class="field span-2">
             <span>正文 Markdown</span>
-            <textarea v-model="form.content_md" class="textarea content-editor" placeholder="支持 Markdown、链接、代码块和公式"></textarea>
+            <UTextarea variant="none" v-model="form.content_md" class="field-shell" :ui="{ base: 'textarea content-editor' }" placeholder="支持 Markdown、链接、代码块和公式" />
           </label>
 
           <label class="field">
             <span>等级</span>
-            <select v-model="form.level" class="select">
-              <option v-for="item in levelOptions" :key="item.value" :value="item.value">{{ item.label }}</option>
-            </select>
+            <FieldSelect v-model="form.level" class="select"
+              :items="[...(levelOptions).map(item => ({ label: (item.label), value: item.value }))]" />
           </label>
           <label class="field">
             <span>受众</span>
-            <select v-model="form.target_audience" class="select">
-              <option v-for="item in audienceOptions" :key="item.value" :value="item.value">{{ item.label }}</option>
-            </select>
+            <FieldSelect v-model="form.target_audience" class="select"
+              :items="[...(audienceOptions).map(item => ({ label: (item.label), value: item.value }))]" />
           </label>
           <label class="field">
             <span>优先级</span>
-            <input v-model.number="form.priority" class="input" type="number" min="0" step="1" />
+            <UInput variant="none" v-model.number="form.priority" class="field-shell" :ui="{ base: 'input' }" type="number" min="0" step="1" />
           </label>
           <label class="field">
             <span>发布状态</span>
-            <select v-model="form.is_published" class="select">
-              <option :value="true">发布</option>
-              <option :value="false">草稿</option>
-            </select>
+            <FieldSelect v-model="form.is_published" class="select"
+              :items="[{ label: '发布', value: true }, { label: '草稿', value: false }]" />
           </label>
           <label class="field">
             <span>开始时间</span>
-            <input v-model="form.start_at" class="input" type="datetime-local" />
+            <UInput variant="none" v-model="form.start_at" class="field-shell" :ui="{ base: 'input' }" type="datetime-local" />
           </label>
           <label class="field">
             <span>结束时间</span>
-            <input v-model="form.end_at" class="input" type="datetime-local" />
+            <UInput variant="none" v-model="form.end_at" class="field-shell" :ui="{ base: 'input' }" type="datetime-local" />
           </label>
 
           <section class="switch-panel span-2">
             <h4>展示位置</h4>
             <div class="switch-grid">
               <label v-for="item in surfaceOptions" :key="item.key" class="switch-line">
-                <input v-model="form[item.key]" type="checkbox" />
+                <UCheckbox v-model="form[item.key]" />
                 <span>{{ item.label }}</span>
               </label>
             </div>
@@ -210,11 +195,11 @@
             <h4>触达与确认</h4>
             <div class="switch-grid">
               <label class="switch-line">
-                <input v-model="form.send_notification" type="checkbox" />
+                <UCheckbox v-model="form.send_notification" />
                 <span>发布时发送站内通知</span>
               </label>
               <label class="switch-line">
-                <input v-model="form.requires_ack" type="checkbox" />
+                <UCheckbox v-model="form.requires_ack" />
                 <span>弹窗按钮显示“我已知晓”</span>
               </label>
             </div>
@@ -233,10 +218,10 @@
         </section>
 
         <footer class="editor-actions">
-          <button class="btn" type="button" :disabled="saving" @click="closeEditor">取消</button>
-          <button class="btn btn-accent" type="button" :disabled="saving" @click="saveAnnouncement">
+          <UButton variant="outline" color="neutral" class="btn" type="button" :disabled="saving" @click="closeEditor">取消</UButton>
+          <UButton class="btn btn-accent" type="button" :disabled="saving" @click="saveAnnouncement">
             {{ saving ? "保存中..." : "保存公告" }}
-          </button>
+          </UButton>
         </footer>
           </section>
         </div>
@@ -250,7 +235,7 @@
                 <p class="eyebrow">PREVIEW</p>
                 <h3>{{ previewItem.title }}</h3>
               </div>
-              <button class="btn btn-mini" type="button" @click="previewItem = null">关闭</button>
+              <UButton variant="outline" color="neutral" size="sm" class="btn btn-mini" type="button" @click="previewItem = null">关闭</UButton>
             </header>
             <div class="preview-meta">
               <span>{{ statusLabel(previewItem.status) }}</span>
@@ -721,9 +706,9 @@ onMounted(() => {
 .announcement-row,
 .announcement-editor,
 .preview-modal {
-  border: 1px solid var(--hairline);
-  border-radius: 18px;
-  background: var(--surface-strong);
+  border: 1px solid var(--ui-border);
+  border-radius: var(--radius-2xl);
+  background: var(--ui-bg);
   box-shadow: var(--shadow-sm);
 }
 
@@ -734,7 +719,7 @@ onMounted(() => {
 }
 
 .stat-card strong {
-  color: var(--text-strong);
+  color: var(--ui-text-highlighted);
   font-size: 28px;
   line-height: 1;
 }
@@ -744,7 +729,7 @@ onMounted(() => {
 .summary,
 .meta-list,
 .surface-list {
-  color: var(--muted);
+  color: var(--ui-text-muted);
   font-size: 13px;
 }
 
@@ -782,7 +767,7 @@ onMounted(() => {
 }
 
 .row-title strong {
-  color: var(--text-strong);
+  color: var(--ui-text-highlighted);
   font-size: 17px;
 }
 
@@ -803,9 +788,9 @@ onMounted(() => {
   min-height: 24px;
   padding: 0 9px;
   border-radius: 999px;
-  border: 1px solid var(--hairline);
-  background: var(--surface-soft);
-  color: var(--text);
+  border: 1px solid var(--ui-border);
+  background: var(--ui-bg-muted);
+  color: var(--ui-text-highlighted);
   font-size: 12px;
   font-weight: 700;
 }
@@ -816,13 +801,13 @@ onMounted(() => {
 
 .status-pill--published,
 .level-pill--normal {
-  color: var(--success);
-  background: color-mix(in srgb, var(--success) 13%, transparent);
+  color: var(--ui-success);
+  background: color-mix(in srgb, var(--ui-success) 13%, transparent);
 }
 
 .status-pill--scheduled,
 .level-pill--important {
-  color: color-mix(in srgb, #f59e0b 82%, var(--text-strong));
+  color: color-mix(in srgb, #f59e0b 82%, var(--ui-text-highlighted));
   background: color-mix(in srgb, #f59e0b 14%, transparent);
 }
 
@@ -831,12 +816,12 @@ onMounted(() => {
 .status-pill--draft,
 .status-pill--expired,
 .level-pill--low {
-  color: var(--text-soft);
+  color: var(--ui-text-muted);
 }
 
 .level-pill--emergency {
-  color: var(--danger);
-  background: color-mix(in srgb, var(--danger) 14%, transparent);
+  color: var(--ui-error);
+  background: color-mix(in srgb, var(--ui-error) 14%, transparent);
 }
 
 .loading-box {
@@ -853,9 +838,9 @@ onMounted(() => {
   max-height: min(86dvh, 880px);
   overflow: auto;
   padding: 18px;
-  border-radius: 18px;
-  border: 1px solid var(--hairline);
-  background: var(--surface-strong);
+  border-radius: var(--radius-2xl);
+  border: 1px solid var(--ui-border);
+  background: var(--ui-bg);
   box-shadow: var(--shadow-md);
 }
 
@@ -874,7 +859,7 @@ onMounted(() => {
 
 .eyebrow {
   margin: 0 0 4px;
-  color: var(--muted);
+  color: var(--ui-text-muted);
   font-size: 11px;
   font-weight: 800;
   letter-spacing: 0.08em;
@@ -885,9 +870,9 @@ onMounted(() => {
   gap: 4px;
   padding: 4px;
   margin-bottom: 14px;
-  border: 1px solid var(--hairline);
-  border-radius: 12px;
-  background: var(--surface-soft);
+  border: 1px solid var(--ui-border);
+  border-radius: var(--radius-lg);
+  background: var(--ui-bg-muted);
 }
 
 .editor-tabs button {
@@ -896,15 +881,15 @@ onMounted(() => {
   border: 0;
   border-radius: 9px;
   background: transparent;
-  color: var(--text-soft);
+  color: var(--ui-text-muted);
   font: inherit;
   font-weight: 700;
   cursor: pointer;
 }
 
 .editor-tabs button.active {
-  background: var(--surface-strong);
-  color: var(--accent);
+  background: var(--ui-bg);
+  color: var(--ui-primary);
   box-shadow: var(--shadow-sm);
 }
 
@@ -917,7 +902,7 @@ onMounted(() => {
 .field {
   display: grid;
   gap: 6px;
-  color: var(--text-soft);
+  color: var(--ui-text-muted);
   font-size: 13px;
   font-weight: 700;
 }
@@ -934,9 +919,9 @@ onMounted(() => {
   display: grid;
   gap: 10px;
   padding: 12px;
-  border: 1px solid var(--hairline);
-  border-radius: 14px;
-  background: var(--surface-soft);
+  border: 1px solid var(--ui-border);
+  border-radius: var(--radius-xl);
+  background: var(--ui-bg-muted);
 }
 
 .switch-panel h4 {
@@ -954,7 +939,7 @@ onMounted(() => {
   display: flex;
   gap: 8px;
   align-items: center;
-  color: var(--text);
+  color: var(--ui-text-highlighted);
   font-size: 14px;
   font-weight: 600;
 }
@@ -963,7 +948,7 @@ onMounted(() => {
   justify-content: flex-end;
   margin-top: 16px;
   padding-top: 12px;
-  border-top: 1px solid var(--hairline);
+  border-top: 1px solid var(--ui-border);
 }
 
 .preview-body {
@@ -978,7 +963,7 @@ onMounted(() => {
 
 .preview-markdown {
   padding-top: 10px;
-  border-top: 1px solid var(--hairline);
+  border-top: 1px solid var(--ui-border);
 }
 
 @media (max-width: 760px) {

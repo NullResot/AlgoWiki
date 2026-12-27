@@ -256,24 +256,56 @@ const routes = [
   { path: "/auth", name: "auth", component: AuthPage },
 ];
 
+// A skeleton may be shorter than the previous reading position.
+let cancelRestore;
+function restorePosition(saved) {
+  const target = { ...saved, behavior: "instant" };
+  const fits = () => document.documentElement.scrollHeight >= saved.top + window.innerHeight;
+  if (!saved.top || fits() || typeof ResizeObserver === "undefined") return target;
+
+  return new Promise((resolve) => {
+    const inputs = ["wheel", "touchstart", "pointerdown", "keydown"];
+    const observer = new ResizeObserver(() => {
+      if (fits()) finish(target);
+    });
+    const cancel = () => finish(false);
+    const timer = window.setTimeout(() => finish(target), 1800);
+    function finish(position) {
+      observer.disconnect();
+      window.clearTimeout(timer);
+      for (const event of inputs) window.removeEventListener(event, cancel, true);
+      cancelRestore = undefined;
+      resolve(position);
+    }
+    cancelRestore = cancel;
+    for (const event of inputs) {
+      window.addEventListener(event, cancel, { capture: true, passive: true });
+    }
+    observer.observe(document.body);
+  });
+}
+
 const router = createRouter({
   history: createWebHistory(),
   routes,
   scrollBehavior(to, from, savedPosition) {
     if (savedPosition) {
-      return savedPosition;
+      return restorePosition(savedPosition);
+    }
+    if (to.name === "competitions" && to.query.trick !== from.query.trick && !to.hash) {
+      return { top: 0, behavior: "instant" };
     }
     if (to.hash) {
       return {
         el: to.hash,
         top: 88,
-        behavior: safeScrollBehavior("smooth"),
+        behavior: to.path === from.path ? safeScrollBehavior("smooth") : "instant",
       };
     }
     if (to.path === from.path && to.name === from.name) {
       return false;
     }
-    return { top: 0 };
+    return { top: 0, behavior: "instant" };
   },
 });
 
@@ -293,6 +325,7 @@ router.onError((error) => {
 });
 
 router.beforeEach(async (to) => {
+  cancelRestore?.();
   const auth = useAuthStore();
 
   if (

@@ -7,12 +7,15 @@
     "dev": "vite",
     "build": "vite build",
     "preview": "vite preview",
-    "test:pulse-demo": "node --test tests/pulse-demo-state.test.mjs tests/theme-store.test.mjs",
-    "test:pulse": "node --test tests/pulse-state.test.mjs tests/pulse-layout.test.mjs tests/pulse-ranking-pagination.test.mjs tests/admin-navigation.test.mjs tests/header-nav-fallback.test.mjs tests/deployment-readiness.test.mjs tests/announcement-modal.test.mjs tests/trick-mastery.test.mjs tests/theme-store.test.mjs tests/security-boundaries.test.mjs tests/frontend-security.test.mjs",
+    "test:pulse-demo": "node --test tests/pulse-demo-state.test.mjs tests/single-theme.test.mjs",
+    "test:pulse": "node --test tests/pulse-state.test.mjs tests/pulse-layout.test.mjs tests/pulse-ranking-pagination.test.mjs tests/admin-navigation.test.mjs tests/header-nav-fallback.test.mjs tests/deployment-readiness.test.mjs tests/announcement-modal.test.mjs tests/trick-mastery.test.mjs tests/single-theme.test.mjs tests/security-boundaries.test.mjs tests/frontend-security.test.mjs",
     "test:pulse-discussions": "node --test tests/pulse-discussions.test.mjs",
     "test:security": "node --test tests/security-boundaries.test.mjs tests/frontend-security.test.mjs"
   },
   "dependencies": {
+    "@iconify-json/lucide": "^1.2.169",
+    "@lucide/vue": "^1.96.0",
+    "@nuxt/ui": "^4.13.3",
     "axios": "^1.21.1",
     "dompurify": "^3.5.0",
     "highlight.js": "^11.11.0",
@@ -23,6 +26,7 @@
     "qrcode": "1.5.4",
     "react": "19.3.1",
     "react-dom": "19.3.1",
+    "tailwindcss": "^4.3.5",
     "vue": "^3.5.46",
     "vue-router": "^4.5.0"
   },
@@ -31,6 +35,7 @@
     "@vitejs/plugin-vue": "^5.2.4",
     "jsdom": "^27.4.0",
     "terser": "^5.46.1",
+    "typescript": "^5.9.3",
     "vite": "^6.4.6"
   }
 }

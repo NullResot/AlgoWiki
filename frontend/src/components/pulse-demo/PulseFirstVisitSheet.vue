@@ -1,7 +1,7 @@
 <template>
   <section class="pulse-sheet" aria-labelledby="pulse-sheet-title">
     <div class="pulse-sheet__glow" aria-hidden="true"></div>
-    <button class="pulse-sheet__close" type="button" aria-label="今天不再自动展开" @click="$emit('close')">×</button>
+    <UButton variant="ghost" color="neutral" class="pulse-sheet__close" type="button" aria-label="今天不再自动展开" @click="$emit('close')">×</UButton>
     <div class="pulse-sheet__signal">
       <span class="pulse-sheet__date">{{ displayDate }}</span>
       <span class="pulse-sheet__line"></span>
@@ -71,13 +71,12 @@ const displayDate = computed(() =>
   gap: clamp(20px, 3vw, 44px);
   margin: 8px 0 18px;
   padding: clamp(24px, 3vw, 38px);
-  border: 1px solid color-mix(in srgb, #d7ad62 30%, var(--hairline));
-  border-radius: 24px;
-  color: #f4f1e8;
+  border: 1px solid color-mix(in srgb, var(--ui-border) 30%, var(--ui-border));
+  border-radius: var(--radius-2xl);
+  color: var(--ui-text-highlighted);
   background:
-    linear-gradient(120deg, rgba(17, 21, 34, 0.98), rgba(22, 27, 43, 0.96)),
-    var(--surface-strong);
-  box-shadow: 0 22px 60px rgba(15, 20, 31, 0.16);
+    var(--ui-bg);
+  box-shadow: none;
   animation: sheet-arrive 0.55s cubic-bezier(0.2, 0.8, 0.2, 1) both;
 }
 
@@ -100,28 +99,28 @@ const displayDate = computed(() =>
   height: 30px;
   border: 0;
   border-radius: 50%;
-  color: #9ba5b6;
-  background: rgba(255, 255, 255, 0.06);
+  color: var(--ui-text-highlighted);
+  background: var(--ui-bg);
   font-size: 20px;
   cursor: pointer;
   transition: background-color var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out), transform var(--dur-fast) var(--ease-out);
 }
 
 .pulse-sheet__close:hover {
-  color: #f4f1e8;
-  background: rgba(255, 255, 255, 0.14);
+  color: var(--ui-primary);
+  background: var(--ui-bg-accented);
 }
 
 .pulse-sheet__close:active {
   transform: scale(0.94);
 }
 
-.pulse-sheet__signal { align-self: stretch; display: grid; align-content: center; gap: 10px; color: #9ca8bb; font-size: 11px; letter-spacing: 0.16em; text-transform: uppercase; }
-.pulse-sheet__date { color: #eac172; font: 700 22px/1 Georgia, "Times New Roman", serif; letter-spacing: 0.04em; font-variant-numeric: tabular-nums; }
-.pulse-sheet__line { width: 80px; height: 1px; background: linear-gradient(90deg, #dda84a, transparent); }
-.pulse-sheet__eyebrow { color: #dda84a; font-size: 10px; font-weight: 750; letter-spacing: 0.2em; }
-.pulse-sheet__copy h2 { max-width: 620px; margin: 8px 0 9px; color: #f4f1e8; font: 600 clamp(24px, 2.7vw, 38px)/1.12 Georgia, "Times New Roman", "Songti SC", serif; letter-spacing: -0.025em; }
-.pulse-sheet__copy p { max-width: 660px; margin: 0; color: #aab3c1; font-size: 13px; line-height: 1.75; }
+.pulse-sheet__signal { align-self: stretch; display: grid; align-content: center; gap: 10px; color: var(--ui-text-highlighted); font-size: 11px; letter-spacing: 0.16em; text-transform: uppercase; }
+.pulse-sheet__date { color: var(--ui-text-highlighted); font: 700 22px/1 Georgia, "Times New Roman", serif; letter-spacing: 0.04em; font-variant-numeric: tabular-nums; }
+.pulse-sheet__line { width: 80px; height: 1px; background: var(--ui-bg); }
+.pulse-sheet__eyebrow { color: var(--ui-text-highlighted); font-size: 10px; font-weight: 750; letter-spacing: 0.2em; }
+.pulse-sheet__copy h2 { max-width: 620px; margin: 8px 0 9px; color: var(--ui-text-highlighted); font: 600 clamp(24px, 2.7vw, 38px)/1.12 Georgia, "Times New Roman", "Songti SC", serif; letter-spacing: -0.025em; }
+.pulse-sheet__copy p { max-width: 660px; margin: 0; color: var(--ui-text-muted); font-size: 13px; line-height: 1.75; }
 
 .pulse-sheet__events {
   grid-column: 1 / 3;
@@ -133,22 +132,22 @@ const displayDate = computed(() =>
   list-style: none;
 }
 
-.pulse-sheet__events li { display: grid; grid-template-columns: auto 1fr; column-gap: 10px; padding: 12px 14px; border: 1px solid rgba(255, 255, 255, 0.08); border-radius: 13px; background: rgba(255, 255, 255, 0.025); }
-.pulse-sheet__events li > span { grid-row: 1 / 3; color: #566075; font: 700 10px/1.4 Georgia, serif; }
-.pulse-sheet__events strong { color: #f4f1e8; font-size: 12px; }
-.pulse-sheet__events small { color: #8c98ad; font-size: 11px; margin-top: 2px; }
-.pulse-sheet__events li.done { border-color: rgba(76, 200, 154, 0.3); background: rgba(76, 200, 154, 0.06); }
-.pulse-sheet__events li.done > span { color: #66d4a7; }
+.pulse-sheet__events li { display: grid; grid-template-columns: auto 1fr; column-gap: 10px; padding: 12px 14px; border: 1px solid var(--ui-border); border-radius: 13px; background: var(--ui-bg); }
+.pulse-sheet__events li > span { grid-row: 1 / 3; color: var(--ui-text-highlighted); font: 700 10px/1.4 Georgia, serif; }
+.pulse-sheet__events strong { color: var(--ui-text-highlighted); font-size: 12px; }
+.pulse-sheet__events small { color: var(--ui-text-muted); font-size: 11px; margin-top: 2px; }
+.pulse-sheet__events li.done { border-color: var(--ui-primary); background: var(--ui-bg-accented); }
+.pulse-sheet__events li.done > span { color: var(--ui-primary); }
 
 .pulse-sheet__action { grid-row: 1 / 3; grid-column: 3; display: grid; justify-items: end; gap: 18px; min-width: 210px; }
 .pulse-sheet__progress { text-align: right; }
-.pulse-sheet__progress strong { display: block; color: #f2c56e; font: 600 32px/1 Georgia, serif; font-variant-numeric: tabular-nums; }
-.pulse-sheet__progress span { color: #8c98ad; font-size: 11px; }
-.pulse-sheet__button { display: inline-flex; align-items: center; gap: 18px; padding: 13px 17px; border-radius: 12px; color: #181d2a; background: #e6b95e; text-decoration: none; font-size: 12px; font-weight: 800; box-shadow: 0 10px 26px rgba(216, 163, 70, 0.18); transition: background-color var(--dur-fast) var(--ease-out), transform var(--dur-fast) var(--ease-out); }
-.pulse-sheet__button:hover { background: #f0c873; transform: translate3d(0, -1px, 0); }
+.pulse-sheet__progress strong { display: block; color: var(--ui-text-highlighted); font: 600 32px/1 Georgia, serif; font-variant-numeric: tabular-nums; }
+.pulse-sheet__progress span { color: var(--ui-text-highlighted); font-size: 11px; }
+.pulse-sheet__button { display: inline-flex; align-items: center; gap: 18px; padding: 13px 17px; border-radius: var(--radius-lg); color: var(--ui-text-highlighted); background: var(--ui-bg-muted); text-decoration: none; font-size: 12px; font-weight: 800; box-shadow: none; transition: background-color var(--dur-fast) var(--ease-out), transform var(--dur-fast) var(--ease-out); }
+.pulse-sheet__button:hover { background: var(--ui-bg-accented); transform: translate3d(0, -1px, 0); }
 .pulse-sheet__button:active { transform: scale(0.97); }
 .pulse-sheet__button:focus-visible,
-.pulse-sheet__close:focus-visible { outline: 2px solid #f2c56e; outline-offset: 2px; }
+.pulse-sheet__close:focus-visible { outline: 2px solid var(--ui-primary); outline-offset: 2px; }
 
 @keyframes sheet-arrive { from { opacity: 0; transform: translate3d(0, -14px, 0); } }
 
@@ -162,7 +161,7 @@ const displayDate = computed(() =>
 }
 
 @media (max-width: 620px) {
-  .pulse-sheet { margin-top: 4px; padding: 24px 18px 18px; border-radius: 18px; gap: 18px; }
+  .pulse-sheet { margin-top: 4px; padding: 24px 18px 18px; border-radius: var(--radius-2xl); gap: 18px; }
   .pulse-sheet__events { grid-template-columns: 1fr; }
   .pulse-sheet__action { grid-template-columns: 1fr; }
   .pulse-sheet__button { width: 100%; justify-content: space-between; }

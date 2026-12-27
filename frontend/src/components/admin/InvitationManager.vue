@@ -5,22 +5,17 @@
         <h2>邀请管理</h2>
         <p class="meta">查看邀请码来源、被邀请用户状态和贡献奖励。大量同校注册不拦截，异常账号由管理员手动回滚。</p>
       </div>
-      <button class="btn" type="button" :disabled="loading" @click="loadRecords">
+      <UButton variant="outline" color="neutral" class="btn" type="button" :disabled="loading" @click="loadRecords">
         {{ loading ? "刷新中..." : "刷新" }}
-      </button>
+      </UButton>
     </header>
 
     <div class="toolbar">
-      <input v-model.trim="filters.search" class="input grow" placeholder="搜索邀请人、被邀请人、学校或邀请码" @keyup.enter="loadRecords" />
-      <select v-model="filters.status" class="select">
-        <option value="">全部状态</option>
-        <option value="pending">待生效</option>
-        <option value="effective">已生效</option>
-        <option value="rolled_back">已回滚</option>
-        <option value="rejected">已拒绝</option>
-      </select>
-      <button class="btn" type="button" @click="loadRecords">筛选</button>
-      <button class="btn" type="button" @click="resetFilters">重置</button>
+      <UInput variant="none" v-model.trim="filters.search" class="field-shell" :ui="{ base: 'input grow' }" placeholder="搜索邀请人、被邀请人、学校或邀请码" @keyup.enter="loadRecords" />
+      <FieldSelect v-model="filters.status" class="select"
+        :items="[{ label: '全部状态', value: '' }, { label: '待生效', value: 'pending' }, { label: '已生效', value: 'effective' }, { label: '已回滚', value: 'rolled_back' }, { label: '已拒绝', value: 'rejected' }]" />
+      <UButton variant="outline" color="neutral" class="btn" type="button" @click="loadRecords">筛选</UButton>
+      <UButton variant="outline" color="neutral" class="btn" type="button" @click="resetFilters">重置</UButton>
     </div>
 
     <section class="invite-admin-grid">
@@ -56,22 +51,22 @@
           <p v-if="item.review_note" class="meta">备注：{{ item.review_note }}</p>
         </div>
         <div class="invite-actions">
-          <button class="btn btn-mini" type="button" :disabled="actingId === item.id || item.status !== 'pending'" @click="runAction(item, 'activate')">
+          <UButton variant="outline" color="neutral" size="sm" class="btn btn-mini" type="button" :disabled="actingId === item.id || item.status !== 'pending'" @click="runAction(item, 'activate')">
             {{ actingId === item.id ? "处理中..." : "手动生效" }}
-          </button>
-          <button class="btn btn-mini" type="button" :disabled="actingId === item.id || item.status === 'rolled_back'" @click="runAction(item, 'rollback')">
+          </UButton>
+          <UButton variant="outline" color="neutral" size="sm" class="btn btn-mini" type="button" :disabled="actingId === item.id || item.status === 'rolled_back'" @click="runAction(item, 'rollback')">
             回滚
-          </button>
-          <button class="btn btn-mini btn-danger" type="button" :disabled="actingId === item.id || item.status === 'rejected'" @click="runAction(item, 'reject')">
+          </UButton>
+          <UButton color="error" size="sm" class="btn btn-mini btn-danger" type="button" :disabled="actingId === item.id || item.status === 'rejected'" @click="runAction(item, 'reject')">
             拒绝
-          </button>
+          </UButton>
         </div>
       </article>
     </section>
 
-    <button v-if="meta.next" class="btn" type="button" :disabled="loadingMore" @click="loadMore">
+    <UButton variant="outline" color="neutral" v-if="meta.next" class="btn" type="button" :disabled="loadingMore" @click="loadMore">
       {{ loadingMore ? "加载中..." : "加载更多" }}
-    </button>
+    </UButton>
     <p v-if="!records.length && !loading" class="meta">当前没有匹配的邀请记录。</p>
   </section>
 </template>
@@ -285,7 +280,7 @@ onMounted(loadRecords);
 }
 
 .meta {
-  color: var(--text-quiet);
+  color: var(--ui-text-muted);
   font-size: 13px;
 }
 
@@ -310,9 +305,9 @@ onMounted(loadRecords);
   gap: 14px;
   align-items: center;
   padding: 12px 14px;
-  border: 1px solid var(--hairline);
-  border-radius: 14px;
-  background: var(--surface-soft);
+  border: 1px solid var(--ui-border);
+  border-radius: var(--radius-xl);
+  background: var(--ui-bg-muted);
 }
 
 .invite-admin-main {
@@ -336,7 +331,7 @@ onMounted(loadRecords);
 }
 
 .pair-arrow {
-  color: var(--text-soft);
+  color: var(--ui-text-muted);
   font-weight: 800;
 }
 
@@ -346,9 +341,9 @@ onMounted(loadRecords);
   align-items: center;
   gap: 10px;
   padding: 8px 10px;
-  border: 1px solid var(--hairline);
-  border-radius: 12px;
-  background: var(--surface);
+  border: 1px solid var(--ui-border);
+  border-radius: var(--radius-lg);
+  background: var(--ui-bg);
 }
 
 .user-mini-avatar {
@@ -368,7 +363,7 @@ onMounted(loadRecords);
 
 .user-mini-copy span,
 .user-mini-copy small {
-  color: var(--text-soft);
+  color: var(--ui-text-muted);
   font-size: 12px;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -397,31 +392,31 @@ onMounted(loadRecords);
 
 .btn.danger {
   color: #b91c1c;
-  border-color: color-mix(in srgb, #dc2626 30%, var(--hairline));
+  border-color: color-mix(in srgb, #dc2626 30%, var(--ui-border));
 }
 
 .status-pill {
   width: fit-content;
-  border: 1px solid var(--hairline);
+  border: 1px solid var(--ui-border);
   border-radius: 999px;
   padding: 3px 9px;
-  color: var(--text-soft);
+  color: var(--ui-text-muted);
   font-size: 12px;
   font-weight: 800;
   line-height: 1.3;
 }
 
 .status-pill--effective {
-  border-color: color-mix(in srgb, var(--success) 38%, var(--hairline));
-  color: var(--success);
-  background: color-mix(in srgb, var(--success) 10%, transparent);
+  border-color: color-mix(in srgb, var(--ui-success) 38%, var(--ui-border));
+  color: var(--ui-success);
+  background: color-mix(in srgb, var(--ui-success) 10%, transparent);
 }
 
 .status-pill--rolled_back,
 .status-pill--rejected {
-  border-color: color-mix(in srgb, var(--danger) 38%, var(--hairline));
-  color: var(--danger);
-  background: color-mix(in srgb, var(--danger) 10%, transparent);
+  border-color: color-mix(in srgb, var(--ui-error) 38%, var(--ui-border));
+  color: var(--ui-error);
+  background: color-mix(in srgb, var(--ui-error) 10%, transparent);
 }
 
 @media (max-width: 760px) {

@@ -8,7 +8,7 @@
     <section v-if="auth.isManager" ref="publishCardRef" class="card publish-card">
       <div class="publish-head">
         <h2>{{ editingId ? "修改友链" : "友链管理" }}</h2>
-        <button
+        <UButton variant="outline" color="neutral"
           type="button"
           class="btn btn-sm"
           :class="{ 'btn-accent': !showPublish && !editingId }"
@@ -16,34 +16,34 @@
           @click="togglePublishPanel"
         >
           {{ showPublish || editingId ? "收起表单" : "＋ 发布友链" }}
-        </button>
+        </UButton>
       </div>
 
       <Transition name="aw-collapse">
         <form v-if="showPublish || editingId" class="publish-form" @submit.prevent="submitLink">
           <div class="publish-grid">
-            <input class="input" v-model.trim="form.name" placeholder="友链名称" />
-            <input class="input" v-model.trim="form.url" placeholder="跳转链接（https://...）" />
+            <UInput variant="none" class="field-shell" :ui="{ base: 'input' }" v-model.trim="form.name" placeholder="友链名称" />
+            <UInput variant="none" class="field-shell" :ui="{ base: 'input' }" v-model.trim="form.url" placeholder="跳转链接（https://...）" />
           </div>
-          <textarea class="textarea" v-model.trim="form.description" placeholder="主要作用（支持 Markdown）"></textarea>
+          <UTextarea variant="none" class="field-shell" :ui="{ base: 'textarea' }" v-model.trim="form.description" placeholder="主要作用（支持 Markdown）" />
           <div v-if="form.description" class="markdown-preview">
             <p class="meta">预览</p>
             <section class="markdown" v-html="previewHtml"></section>
           </div>
           <div class="publish-grid">
-            <input class="input" v-model.number="form.order" type="number" min="0" placeholder="排序（越小越靠前）" />
+            <UInput variant="none" class="field-shell" :ui="{ base: 'input' }" v-model.number="form.order" type="number" min="0" placeholder="排序（越小越靠前）" />
             <label class="switch-line">
-              <input type="checkbox" v-model="form.is_enabled" />
+              <UCheckbox v-model="form.is_enabled" />
               <span>启用显示</span>
             </label>
           </div>
           <div class="publish-actions">
-            <button class="btn btn-accent" type="submit" :disabled="saving">
+            <UButton class="btn btn-accent" type="submit" :disabled="saving">
               {{ saving ? "提交中..." : editingId ? "保存修改" : "发布友链" }}
-            </button>
-            <button v-if="editingId" class="btn" type="button" :disabled="saving" @click="cancelEdit">
+            </UButton>
+            <UButton variant="outline" color="neutral" v-if="editingId" class="btn" type="button" :disabled="saving" @click="cancelEdit">
               取消修改
-            </button>
+            </UButton>
           </div>
         </form>
       </Transition>
@@ -106,15 +106,15 @@
             <section class="desc-markdown markdown" v-html="item._renderedDescription"></section>
             <div v-if="auth.isManager" class="manager-tools">
               <span class="meta">{{ item.is_enabled ? "已启用" : "已禁用" }}</span>
-              <button type="button" class="btn btn-mini" :disabled="busyId === item.id" @click="startEdit(item)">
+              <UButton variant="outline" color="neutral" size="sm" type="button" class="btn btn-mini" :disabled="busyId === item.id" @click="startEdit(item)">
                 编辑
-              </button>
-              <button type="button" class="btn btn-mini" :disabled="busyId === item.id" @click="toggleEnabled(item)">
+              </UButton>
+              <UButton variant="outline" color="neutral" size="sm" type="button" class="btn btn-mini" :disabled="busyId === item.id" @click="toggleEnabled(item)">
                 {{ busyId === item.id ? "处理中..." : item.is_enabled ? "禁用" : "启用" }}
-              </button>
-              <button type="button" class="btn btn-mini btn-danger" :disabled="busyId === item.id" @click="removeLink(item)">
+              </UButton>
+              <UButton color="error" size="sm" type="button" class="btn btn-mini btn-danger" :disabled="busyId === item.id" @click="removeLink(item)">
                 删除
-              </button>
+              </UButton>
             </div>
           </div>
         </article>
@@ -395,7 +395,7 @@ onMounted(async () => {
 
 .friendly-head p {
   margin: 6px 0 0;
-  color: var(--muted);
+  color: var(--ui-text-muted);
 }
 
 .publish-card {
@@ -443,9 +443,9 @@ onMounted(async () => {
 }
 
 .markdown-preview {
-  border-radius: 12px;
-  border: 1px solid var(--hairline);
-  background: var(--surface-soft);
+  border-radius: var(--radius-lg);
+  border: 1px solid var(--ui-border);
+  background: var(--ui-bg-muted);
   padding: 10px 12px;
 }
 
@@ -462,8 +462,8 @@ onMounted(async () => {
 .links-head {
   font-size: 20px;
   font-weight: 700;
-  border-bottom: 1px solid var(--hairline);
-  background: var(--surface-strong);
+  border-bottom: 1px solid var(--ui-border);
+  background: var(--ui-bg);
 }
 
 .links-head > div {
@@ -471,7 +471,7 @@ onMounted(async () => {
 }
 
 .links-head > div:first-child {
-  border-right: 1px solid var(--hairline);
+  border-right: 1px solid var(--ui-border);
 }
 
 .board-state {
@@ -488,7 +488,7 @@ onMounted(async () => {
 }
 
 .link-item {
-  border-bottom: 1px solid var(--hairline);
+  border-bottom: 1px solid var(--ui-border);
   transition: background-color var(--dur-fast, 150ms) var(--ease-standard, ease);
 }
 
@@ -502,7 +502,7 @@ onMounted(async () => {
 
 @media (hover: hover) {
   .link-item:hover {
-    background: color-mix(in srgb, var(--accent) 6%, var(--surface-strong));
+    background: color-mix(in srgb, var(--ui-primary) 6%, var(--ui-bg));
   }
 }
 
@@ -512,19 +512,19 @@ onMounted(async () => {
 }
 
 .name-col {
-  border-right: 1px solid var(--hairline);
+  border-right: 1px solid var(--ui-border);
 }
 
 .friendly-anchor {
   display: grid;
   gap: 6px;
-  color: var(--link);
+  color: var(--ui-primary);
   text-decoration: underline;
   text-underline-offset: 2px;
 }
 
 .friendly-anchor:visited {
-  color: var(--link-visited);
+  color: var(--ui-primary);
 }
 
 .friendly-anchor h3 {
@@ -541,7 +541,7 @@ onMounted(async () => {
 .desc-markdown {
   margin: 0;
   line-height: 1.68;
-  color: var(--text);
+  color: var(--ui-text-highlighted);
 }
 
 .desc-markdown :deep(p:first-child) {
@@ -581,7 +581,7 @@ onMounted(async () => {
 
   .name-col {
     border-right: 0;
-    border-bottom: 1px solid var(--hairline);
+    border-bottom: 1px solid var(--ui-border);
     padding-bottom: 8px;
   }
 
@@ -600,21 +600,21 @@ onMounted(async () => {
 
 .publish-card {
   padding: 18px 0;
-  border-top: 1px solid color-mix(in srgb, var(--hairline) 84%, transparent);
+  border-top: 1px solid color-mix(in srgb, var(--ui-border) 84%, transparent);
 }
 
 .links-board {
   padding: 12px 0 0;
-  border-top: 1px solid color-mix(in srgb, var(--hairline) 84%, transparent);
+  border-top: 1px solid color-mix(in srgb, var(--ui-border) 84%, transparent);
 }
 
 .links-head {
   padding: 0 0 12px;
-  border-bottom: 1px solid color-mix(in srgb, var(--hairline) 84%, transparent);
+  border-bottom: 1px solid color-mix(in srgb, var(--ui-border) 84%, transparent);
 }
 
 .links-row {
   padding: 14px 0;
-  border-bottom: 1px solid color-mix(in srgb, var(--hairline) 84%, transparent);
+  border-bottom: 1px solid color-mix(in srgb, var(--ui-border) 84%, transparent);
 }
 </style>

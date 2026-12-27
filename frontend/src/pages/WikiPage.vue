@@ -1,85 +1,27 @@
 ﻿<template>
   <section class="wiki-layout">
-    <aside class="wiki-toc" :class="{ 'is-mobile-open': mobileTocOpen }">
-      <section class="wiki-toc-block">
-        <div class="wiki-toc-section-head wiki-toc-section-head--primary">
-          <button
-            class="wiki-toc-mobile-toggle"
-            type="button"
-            :aria-expanded="mobileTocOpen"
-            aria-controls="wiki-chapter-toc-body"
-            @click="mobileTocOpen = !mobileTocOpen"
-          >
-            <span class="wiki-toc-title-wrap">
-              <span class="wiki-toc-title-icon" aria-hidden="true"></span>
-              <span>当前章节目录</span>
-            </span>
-            <span class="wiki-toc-mobile-right">
-              <span class="toc-count tabular-nums">{{ chapterTocVisibleItems.length }}</span>
-              <span class="aw-chevron wiki-toc-mobile-chevron" :class="{ 'is-open': mobileTocOpen }" aria-hidden="true">›</span>
-            </span>
-          </button>
-          <span class="wiki-toc-title-wrap wiki-toc-desktop-title">
-            <span class="wiki-toc-title-icon" aria-hidden="true"></span>
-            <span>当前章节目录</span>
-          </span>
-          <span class="toc-count tabular-nums wiki-toc-desktop-count">{{ chapterTocVisibleItems.length }}</span>
-        </div>
-        <div id="wiki-chapter-toc-body" class="wiki-toc-body" :class="{ 'is-mobile-open': mobileTocOpen }">
-          <div
-            v-if="chapterTocVisibleItems.length"
-            ref="chapterTocListRef"
-            class="toc-chapter-list"
-          >
-            <div
-              v-for="node in chapterTocVisibleItems"
-              :key="node.id"
-              class="toc-sub-row toc-sub-row--chapter"
-              :class="[
-                tocLevelClass(node),
-                {
-                  'toc-sub-row--active': node.anchorId === activeChapterAnchorId,
-                  'toc-sub-row--selected-root':
-                    node.depth === 0 && isSelectedChapterNode(node),
-                  'toc-sub-row--branch': node.hasChildren,
-                  'toc-sub-row--root': node.depth === 0,
-                },
-              ]"
-              :style="{ '--toc-indent': `${node.depth * 16}px` }"
-              :data-anchor-id="node.anchorId"
-            >
-              <button
-                v-if="node.hasChildren"
-                class="toc-toggle"
-                type="button"
-                :aria-expanded="node.isExpanded"
-                :aria-label="node.isExpanded ? '收起章节目录' : '展开章节目录'"
-                @click.stop="toggleTocExpand(node.id)"
-              >
-                <span class="aw-chevron" :class="{ 'is-open': node.isExpanded }" aria-hidden="true">›</span>
-              </button>
-              <span v-else class="toc-toggle toc-toggle--placeholder"></span>
-              <button
-                class="toc-sub-link"
-                type="button"
-                @click="handleTocNodeClick(node)"
-              >
-                {{ node.text }}
-              </button>
-            </div>
-          </div>
-          <p v-else-if="!loadingArticles" class="meta">当前章节暂无子目录。</p>
-        </div>
-      </section>
+    <aside class="wiki-toc">
+      <ChapterNavigation
+        ref="chapterNavigation"
+        v-model:open="mobileTocOpen"
+        :items="chapterTocVisibleItems"
+        :active-id="activeNavigationId"
+        :loading="loadingArticles"
+        @toggle="toggleTocExpand"
+        @select="handleTocNodeClick"
+      />
     </aside>
 
     <div class="wiki-main">
       <header class="wiki-head">
-        <p class="head-line">{{ summaryLine }}</p>
+        <div class="wiki-trail">
+          <IconBookOpen :size="16" /> 竞赛 Wiki
+          <IconChevronRight :size="16" /> {{ currentCategoryName }}
+        </div>
       </header>
 
       <section v-if="auth.isSchoolOrHigher" class="publish-zone">
-        <button
+        <UButton variant="ghost" color="neutral"
           class="collapse-btn"
           type="button"
           :aria-expanded="showPublish"
@@ -87,39 +29,28 @@
         >
           <span>{{ showPublish ? "收起发布面板" : "展开快速发布" }}</span>
           <span class="aw-chevron" :class="{ 'is-open': showPublish }" aria-hidden="true">›</span>
-        </button>
+        </UButton>
         <Transition name="aw-collapse">
           <div v-if="showPublish" class="publish-panel">
             <div class="publish-row">
-              <input
-                class="input"
+              <UInput variant="none"
+                class="field-shell" :ui="{ base: 'input' }"
                 v-model="createForm.title"
-                placeholder="文章标题"
-              />
-              <select class="select" v-model="createForm.category">
-                <option value="">选择分类</option>
-                <option
-                  v-for="item in eligibleCategories"
-                  :key="item.id"
-                  :value="item.id"
-                >
-                  {{ formatCategoryLabel(item.name) }}
-                </option>
-              </select>
+                placeholder="文章标题" />
+              <FieldSelect class="select" v-model="createForm.category"
+                :items="[{ label: '选择分类', value: '' }, ...(eligibleCategories).map(item => ({ label: (formatCategoryLabel(item.name)), value: item.id }))]" />
             </div>
-            <textarea
-              class="textarea"
+            <UTextarea variant="none"
+              class="field-shell" :ui="{ base: 'textarea' }"
               v-model="createForm.summary"
-              placeholder="摘要（选填）"
-            ></textarea>
-            <textarea
-              class="textarea"
+              placeholder="摘要（选填）" />
+            <UTextarea variant="none"
+              class="field-shell" :ui="{ base: 'textarea' }"
               v-model="createForm.content_md"
-              placeholder="Markdown 正文"
-            ></textarea>
-            <button class="btn btn-accent" type="button" :disabled="publishingArticle" @click="createArticle">
+              placeholder="Markdown 正文" />
+            <UButton class="btn btn-accent" type="button" :disabled="publishingArticle" @click="createArticle">
               {{ publishingArticle ? "发布中..." : "发布" }}
-            </button>
+            </UButton>
           </div>
         </Transition>
       </section>
@@ -155,7 +86,7 @@
             />
           </div>
           <p v-if="usingDemoArticles" class="chapter-demo-tip">
-            当前展示的是开发环境演示正文，用于验收主题、表格和代码块样式。
+            当前展示的是开发环境演示正文，用于验收目录、表格和代码块样式。
           </p>
           <EmptyErrorState
             v-if="!chapterArticles.length"
@@ -169,6 +100,8 @@
 </template>
 
 <script setup>
+import ChapterNavigation from "../components/ChapterNavigation.vue";
+import { BookOpen as IconBookOpen, ChevronRight as IconChevronRight } from "@lucide/vue";
 import {
   computed,
   nextTick,
@@ -185,7 +118,8 @@ import SkeletonBlock from "../components/SkeletonBlock.vue";
 import { useRequestControllers } from "../composables/useRequestControllers";
 import api from "../services/api";
 import { isRequestCanceled } from "../services/api";
-import { safeScrollBehavior, safeScrollTo } from "../utils/motion";
+import { ARTICLE_HEADING_ID_PREFIX } from "../services/markdown";
+import { headingScrollBehavior, safeScrollTo } from "../utils/motion";
 import {
   DEMO_WIKI_CATEGORY,
   buildDemoWikiArticle,
@@ -241,20 +175,7 @@ function formatCategoryLabel(value) {
     .trim();
 }
 
-const summaryLine = computed(() => {
-  if (filters.category) {
-    const activeCategory = currentCategory.value;
-    if (activeCategory) {
-      const articleTitle = selectedChapterArticle.value?.title
-        ? ` · ${selectedChapterArticle.value.title}`
-        : "";
-      return `当前展示“${formatCategoryLabel(activeCategory.name)}${articleTitle}”章节内容`;
-    }
-  }
-  return "选择左侧章节后，右侧直接展示全文与互动功能";
-});
-
-const currentThemeName = computed(() => {
+const currentCategoryName = computed(() => {
   if (currentCategory.value)
     return formatCategoryLabel(currentCategory.value.name);
   return "全部条目";
@@ -320,16 +241,18 @@ const chapterTocTree = computed(() =>
 );
 const chapterTocExpandedIds = ref(new Set());
 const activeChapterAnchorId = ref("");
-const chapterTocListRef = ref(null);
+const chapterNavigation = ref(null);
+const activeNavigationId = computed(() => {
+  const selected = chapterTocVisibleItems.value.filter(isSelectedChapterNode);
+  const active = selected.find(node => node.anchorId === activeChapterAnchorId.value);
+  return (active ?? selected.find(node => node.depth === 0))?.id;
+});
 const PAGE_SCROLL_TOP_OFFSET = 92;
 const PAGE_SCROLL_REVEAL_PADDING = 20;
 const PAGE_SCROLL_BOTTOM_PADDING = 20;
-const TOC_SCROLL_EDGE_GAP = 16;
 let chapterScrollRafId = 0;
 let chapterActiveLockUntil = 0;
 let chapterLastScrollY = 0;
-let chapterLastTocScrollTs = 0;
-let chapterRapidScrollUntil = 0;
 let chapterHeadingOffsetList = [];
 let chapterHeadingOffsetMap = new Map();
 let anchorRevealTimerId = 0;
@@ -338,7 +261,6 @@ const chapterTocVisibleItems = computed(() =>
   flattenVisibleChapterToc(
     chapterTocTree.value,
     chapterTocExpandedIds.value,
-    String(selectedChapterArticle.value?.id || ""),
   ),
 );
 const categoryDirectoryExpandedIds = ref(new Set());
@@ -541,7 +463,7 @@ function normalizeHeadingAnchorId(text, articleId, counts) {
   const nextCount = count + 1;
   counts.set(base, nextCount);
   const normalizedId = nextCount === 1 ? base : `${base}-${nextCount}`;
-  return `article-${articleId}-${normalizedId}`;
+  return ARTICLE_HEADING_ID_PREFIX + `article-${articleId}-${normalizedId}`;
 }
 
 function isSelectedChapterNode(node) {
@@ -582,6 +504,10 @@ function buildHeadingTree(articleItem) {
   const items = parseArticleHeadingLines(articleItem?.content_md);
 
   for (const item of items) {
+    if (item === items[0] && String(item.text || "").trim() === root.text) {
+      normalizeHeadingAnchorId(item.text, articleId, headingIdCounts);
+      continue;
+    }
     const node = {
       id: `a-${articleId}-h-${item.index}`,
       articleId,
@@ -629,15 +555,12 @@ function collectDescendantIds(node, bucket = new Set()) {
 function flattenVisibleChapterToc(
   nodes,
   expandedIds,
-  selectedArticleId = "",
   depth = 0,
   output = [],
 ) {
   for (const node of nodes) {
     const hasChildren = node.children.length > 0;
     const isExpanded = expandedIds.has(node.id);
-    const isSelectedArticle =
-      !selectedArticleId || String(node.articleId || "") === selectedArticleId;
     output.push({
       id: node.id,
       articleId: node.articleId,
@@ -648,11 +571,10 @@ function flattenVisibleChapterToc(
       isExpanded,
       anchorId: node.anchorId,
     });
-    if (hasChildren && isExpanded && isSelectedArticle) {
+    if (hasChildren && isExpanded) {
       flattenVisibleChapterToc(
         node.children,
         expandedIds,
-        selectedArticleId,
         depth + 1,
         output,
       );
@@ -803,6 +725,7 @@ async function handleTocNodeClick(node) {
   if (!node) return;
   if (isCompactViewport() || window.innerWidth <= 1200) {
     mobileTocOpen.value = false;
+    await nextTick();
   }
   const nextArticleId = String(node.articleId || "");
   const articleChanged =
@@ -815,13 +738,10 @@ async function handleTocNodeClick(node) {
     await nextTick();
   }
   if (node.hasChildren && !isTocExpanded(node.id)) {
-    const next = new Set(chapterTocExpandedIds.value);
-    next.add(node.id);
-    chapterTocExpandedIds.value = next;
+    toggleTocExpand(node.id);
     await nextTick();
   }
   chapterActiveLockUntil = Date.now() + 1100;
-  chapterLastTocScrollTs = 0;
   chapterLastScrollY = typeof window !== "undefined" ? window.scrollY : 0;
   activeChapterAnchorId.value = node.anchorId;
   scrollToAnchor(node.anchorId);
@@ -872,7 +792,7 @@ function scrollToAnchor(anchorId) {
   );
   safeScrollTo({
     top: targetTop,
-    behavior: "smooth",
+    behavior: headingScrollBehavior(targetTop - window.scrollY, window.innerHeight),
   });
 
   anchorRevealTimerId = window.setTimeout(() => {
@@ -886,12 +806,6 @@ function isCompactViewport() {
   if (typeof window === "undefined" || typeof window.matchMedia !== "function")
     return false;
   return window.matchMedia("(max-width: 900px)").matches;
-}
-
-function escapeAttributeSelector(value) {
-  return String(value || "")
-    .replace(/\\/g, "\\\\")
-    .replace(/"/g, '\\"');
 }
 
 function rebuildChapterHeadingOffsets() {
@@ -945,10 +859,6 @@ function pickActiveAnchorFromViewport() {
     PAGE_SCROLL_TOP_OFFSET +
     Math.min(220, Math.max(120, window.innerHeight * 0.28));
   const scrollingDown = currentScrollY >= chapterLastScrollY;
-  const scrollDelta = Math.abs(currentScrollY - chapterLastScrollY);
-  if (scrollDelta > Math.max(window.innerHeight * 0.22, 170)) {
-    chapterRapidScrollUntil = Date.now() + 220;
-  }
   chapterLastScrollY = currentScrollY;
 
   const candidateIndex = findHeadingIndexByTop(activationTop);
@@ -1003,38 +913,6 @@ function handleWindowScroll() {
   scheduleActiveAnchorSync();
 }
 
-function ensureActiveTocItemInView(anchorId) {
-  if (!anchorId || isCompactViewport()) return;
-  const container = chapterTocListRef.value;
-  if (!container) return;
-  const row = container.querySelector(
-    `[data-anchor-id="${escapeAttributeSelector(anchorId)}"]`,
-  );
-  if (!row) return;
-
-  const viewTop = container.scrollTop;
-  const viewBottom = viewTop + container.clientHeight;
-  const rowTop = row.offsetTop;
-  const rowBottom = rowTop + row.offsetHeight;
-  const above = rowTop < viewTop + TOC_SCROLL_EDGE_GAP;
-  const below = rowBottom > viewBottom - TOC_SCROLL_EDGE_GAP;
-  if (!above && !below) return;
-
-  const now = Date.now();
-  const rapidScrolling = now < chapterRapidScrollUntil;
-  if (!rapidScrolling && now - chapterLastTocScrollTs < 60) return;
-  chapterLastTocScrollTs = now;
-
-  const centeredTop = rowTop - (container.clientHeight - row.offsetHeight) / 2;
-  const nextTop =
-    above || below ? Math.max(0, centeredTop) : container.scrollTop;
-
-  container.scrollTo({
-    top: nextTop,
-    behavior: safeScrollBehavior(rapidScrolling ? "auto" : "smooth"),
-  });
-}
-
 function stopChapterScrollSync() {
   if (typeof window !== "undefined") {
     window.removeEventListener("scroll", handleWindowScroll);
@@ -1058,8 +936,6 @@ function handleChapterViewportResize() {
 function startChapterScrollSync() {
   stopChapterScrollSync();
   chapterLastScrollY = typeof window !== "undefined" ? window.scrollY : 0;
-  chapterLastTocScrollTs = 0;
-  chapterRapidScrollUntil = 0;
   rebuildChapterHeadingOffsets();
   if (!chapterHeadingOffsetList.length) return;
 
@@ -1073,12 +949,6 @@ function startChapterScrollSync() {
   }
 
   scheduleActiveAnchorSync();
-}
-
-function tocLevelClass(node) {
-  const depth = Number(node?.depth || 0);
-  const level = Math.min(6, Math.max(1, depth + 1));
-  return `toc-level-${level}`;
 }
 
 function isCategoryActive(item) {
@@ -1273,8 +1143,9 @@ watch(
 watch(
   () => activeChapterAnchorId.value,
   (anchorId) => {
-    ensureActiveTocItemInView(anchorId);
+    if (anchorId && !isCompactViewport()) chapterNavigation.value?.reveal(anchorId);
   },
+  { flush: "post" },
 );
 
 watch(
@@ -1329,101 +1200,17 @@ watch(
 }
 
 .wiki-toc {
+  min-width: 0;
   align-self: start;
   position: sticky;
   top: 94px;
-  border: 1px solid var(--hairline);
-  border-radius: var(--radius-lg);
-  background: linear-gradient(
-    180deg,
-    color-mix(in srgb, var(--surface-strong) 82%, white 18%),
-    var(--surface) 30%
-  );
-  padding: 18px 16px;
-  box-shadow: var(--shadow-sm);
-  display: grid;
-  gap: 14px;
-}
-
-.wiki-toc-head {
-  display: grid;
-  gap: 6px;
-}
-
-.wiki-toc h3 {
-  margin: 0;
-  font-size: 22px;
-}
-
-.wiki-toc-kicker {
-  color: var(--accent);
-  font-size: 12px;
-  font-weight: 700;
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
-}
-
-.wiki-toc-desc {
-  margin: 0;
-  line-height: 1.6;
-}
-
-.wiki-toc-meta {
-  display: grid;
-  gap: 8px;
-}
-
-.wiki-toc-meta-item {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  border: 1px solid color-mix(in srgb, var(--hairline) 86%, transparent);
-  border-radius: 12px;
-  background: color-mix(in srgb, var(--surface-strong) 92%, transparent);
-  padding: 9px 12px;
-  font-size: 13px;
-  color: var(--text-quiet);
-}
-
-.wiki-toc-meta-item strong {
-  color: var(--text-strong);
-  font-size: 14px;
-  font-weight: 700;
-}
-
-.topic-name {
-  color: var(--accent);
-  font-weight: 600;
-}
-
-.wiki-toc-section-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  color: var(--text-quiet);
-  font-size: 12px;
-  font-weight: 700;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
-}
-
-.toc-count {
-  display: inline-flex;
-  min-width: 28px;
-  height: 28px;
-  align-items: center;
-  justify-content: center;
-  border-radius: 999px;
-  background: color-mix(in srgb, var(--accent) 12%, var(--surface-strong));
-  color: var(--accent);
-  font-size: 12px;
+  padding-right: 18px;
+  border-right: 1px solid var(--ui-border);
 }
 
 .wiki-head .head-line {
   margin: 8px 0 16px;
-  color: var(--muted);
+  color: var(--ui-text-muted);
   font-size: 17px;
 }
 
@@ -1437,7 +1224,7 @@ watch(
   gap: 6px;
   border: 0;
   background: transparent;
-  color: var(--accent);
+  color: var(--ui-primary);
   padding: 4px 2px;
   font-size: 15px;
   font-weight: 600;
@@ -1451,10 +1238,10 @@ watch(
 
 .publish-panel {
   margin-top: 8px;
-  border: 1px solid var(--hairline);
+  border: 1px solid var(--ui-border);
   border-radius: var(--radius-md);
   padding: 12px;
-  background: var(--surface);
+  background: var(--ui-bg);
   box-shadow: var(--shadow-sm);
 }
 
@@ -1487,257 +1274,19 @@ watch(
 
 .chapter-demo-tip {
   margin-top: 10px;
-  border: 1px dashed color-mix(in srgb, var(--accent) 36%, transparent);
+  border: 1px dashed color-mix(in srgb, var(--ui-primary) 36%, transparent);
   border-radius: calc(var(--radius-sm) + 2px);
-  background: color-mix(in srgb, var(--accent) 7%, var(--surface-soft));
-  color: var(--text-soft);
+  background: color-mix(in srgb, var(--ui-primary) 7%, var(--ui-bg-muted));
+  color: var(--ui-text-muted);
   padding: 10px 12px;
 }
 
 .chapter-view :deep(.article-main) {
-  border: 1px solid var(--hairline);
+  border: 1px solid var(--ui-border);
   border-radius: var(--radius-md);
   padding: 12px 14px;
-  background: var(--surface);
+  background: var(--ui-bg);
   box-shadow: var(--shadow-sm);
-}
-
-.toc-chapter-list {
-  display: grid;
-  gap: 8px;
-  max-height: calc(100vh - 360px);
-  overflow: auto;
-  padding-right: 4px;
-}
-
-.toc-chapter-entry {
-  border: 1px solid transparent;
-  border-radius: 14px;
-  background: color-mix(in srgb, var(--surface-strong) 90%, transparent);
-  padding: 8px;
-}
-
-.toc-chapter-entry--active {
-  border-color: color-mix(in srgb, var(--accent) 24%, transparent);
-  background: color-mix(in srgb, var(--accent) 7%, var(--surface-strong));
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 10%, transparent);
-}
-
-.toc-chapter-row {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
-
-.toc-link {
-  display: inline-flex;
-  align-items: center;
-  width: 100%;
-  color: var(--text-strong);
-  font-size: 14px;
-  font-weight: 700;
-  line-height: 1.4;
-  padding: 8px 10px;
-  border-radius: 10px;
-  transition:
-    background-color 0.18s ease,
-    color 0.18s ease,
-    transform 0.18s ease;
-}
-
-.toc-link:hover {
-  background: color-mix(in srgb, var(--accent) 10%, transparent);
-  color: var(--accent);
-  transform: translateX(2px);
-}
-
-.toc-link--active {
-  background: color-mix(in srgb, var(--accent) 11%, var(--surface-strong));
-  color: var(--accent);
-}
-
-.toc-link--static {
-  cursor: default;
-  pointer-events: none;
-}
-
-.toc-children {
-  margin-top: 6px;
-  padding-top: 4px;
-  border-top: 1px dashed color-mix(in srgb, var(--hairline) 88%, transparent);
-}
-
-.toc-children--current {
-  margin-top: 8px;
-}
-
-.toc-sub-row {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  margin: 2px 0;
-  padding-left: var(--toc-indent, 0);
-}
-
-.toc-sub-link {
-  border: 0;
-  background: transparent;
-  color: var(--text-soft);
-  font-size: 13px;
-  text-align: left;
-  width: 100%;
-  padding: 6px 10px;
-  cursor: pointer;
-  line-height: 1.45;
-  border-radius: 10px;
-  transition:
-    background-color 0.18s ease,
-    color 0.18s ease,
-    transform 0.18s ease;
-}
-
-.toc-sub-link:hover {
-  background: color-mix(in srgb, var(--accent) 10%, transparent);
-  color: var(--accent);
-  transform: translateX(2px);
-}
-
-.wiki-directory {
-  display: grid;
-  gap: 8px;
-  padding-top: 14px;
-  border-top: 1px solid color-mix(in srgb, var(--hairline) 84%, transparent);
-}
-
-.wiki-directory-list {
-  display: grid;
-  gap: 2px;
-}
-
-.wiki-directory-row--active .wiki-directory-link {
-  background: color-mix(in srgb, var(--accent) 11%, var(--surface-strong));
-  color: var(--accent);
-  font-weight: 700;
-}
-
-.wiki-directory-link {
-  font-size: 14px;
-}
-
-.toc-toggle {
-  width: 22px;
-  height: 22px;
-  border: 1px solid transparent;
-  border-radius: 7px;
-  background: color-mix(in srgb, var(--surface-soft) 92%, transparent);
-  color: var(--text-quiet);
-  font-size: 13px;
-  line-height: 1;
-  padding: 0;
-  cursor: pointer;
-}
-
-.toc-toggle:hover {
-  border-color: color-mix(in srgb, var(--accent) 18%, transparent);
-  background: color-mix(in srgb, var(--accent) 10%, var(--surface-strong));
-}
-
-.toc-toggle--placeholder {
-  cursor: default;
-  border-color: transparent;
-  background: transparent;
-}
-
-.toc-level-1 .toc-sub-link {
-  color: var(--text-strong);
-  font-weight: 600;
-}
-
-.toc-level-2 .toc-sub-link {
-  color: color-mix(in srgb, var(--accent) 82%, var(--text) 18%);
-}
-
-.toc-level-3 .toc-sub-link {
-  color: color-mix(in srgb, var(--accent) 66%, var(--text) 34%);
-}
-
-.toc-level-4 .toc-sub-link {
-  color: color-mix(in srgb, var(--accent) 52%, var(--text) 48%);
-}
-
-.toc-level-5 .toc-sub-link {
-  color: color-mix(in srgb, var(--accent) 38%, var(--text) 62%);
-}
-
-.toc-level-6 .toc-sub-link {
-  color: color-mix(in srgb, var(--accent) 24%, var(--text) 76%);
-}
-
-:global(html[data-theme="academic"]) .wiki-toc {
-  background: var(--surface-strong);
-  box-shadow: var(--card-shadow);
-}
-
-:global(html[data-theme="academic"]) .wiki-toc-meta-item,
-:global(html[data-theme="academic"]) .toc-chapter-entry {
-  background: color-mix(in srgb, var(--surface-strong) 95%, transparent);
-}
-
-:global(html[data-theme="academic"]) .toc-link,
-:global(html[data-theme="academic"]) .toc-sub-link {
-  font-family: var(--font-reading);
-}
-
-:global(html[data-theme="geek"]) .wiki-toc {
-  border-width: 2px;
-}
-
-:global(html[data-theme="geek"]) .wiki-toc-meta-item,
-:global(html[data-theme="geek"]) .toc-chapter-entry,
-:global(html[data-theme="geek"]) .toc-toggle {
-  border-width: 2px;
-}
-
-:global(html[data-theme="geek"]) .chapter-demo-tip {
-  border-width: 2px;
-}
-
-:global(html[data-theme="geek"]) .wiki-toc h3,
-:global(html[data-theme="geek"]) .wiki-toc-kicker,
-:global(html[data-theme="geek"]) .toc-link {
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
-}
-
-@media (max-width: 1200px) {
-  .wiki-layout {
-    grid-template-columns: 1fr;
-  }
-
-  .wiki-toc {
-    position: static;
-    order: 0;
-    gap: 12px;
-  }
-
-  .wiki-toc-mobile-toggle {
-    display: flex;
-  }
-
-  .wiki-toc-desktop-title,
-  .wiki-toc-desktop-count {
-    display: none;
-  }
-
-  .wiki-toc-body {
-    display: none;
-  }
-
-  .wiki-toc-body.is-mobile-open {
-    display: block;
-    padding-top: 10px;
-    border-top: 1px solid color-mix(in srgb, var(--hairline) 76%, transparent);
-  }
 }
 
 @media (max-width: 900px) {
@@ -1749,9 +1298,6 @@ watch(
     padding: 14px;
   }
 
-  .toc-chapter-list {
-    max-height: none;
-  }
 
   .publish-row {
     grid-template-columns: 1fr;
@@ -1767,10 +1313,10 @@ watch(
   }
 
   .chapter-view :deep(.article-layout.embedded-mode) {
-    border: 1px solid var(--hairline);
+    border: 1px solid var(--ui-border);
     border-radius: var(--radius-md);
     padding: 12px;
-    background: var(--surface);
+    background: var(--ui-bg);
     box-shadow: var(--shadow-sm);
   }
 
@@ -1783,7 +1329,7 @@ watch(
   }
 
   .chapter-view :deep(.article-layout.embedded-mode .side-panel--right) {
-    border-top: 1px solid var(--hairline);
+    border-top: 1px solid var(--ui-border);
     padding-top: 12px;
   }
 }
@@ -1812,130 +1358,20 @@ watch(
   min-width: 0;
 }
 
-.wiki-toc,
-:global(html[data-theme="academic"]) .wiki-toc,
-:global(html[data-theme="geek"]) .wiki-toc {
-  border: 0;
-  border-right: 1px solid color-mix(in srgb, var(--hairline) 82%, transparent);
-  border-radius: 0;
-  background: transparent;
-  box-shadow: none;
-  padding: 8px 18px 0 0;
-}
-
-.wiki-toc-head {
-  gap: 4px;
-}
-
-.wiki-toc-meta {
-  gap: 6px;
-  padding-bottom: 14px;
-  border-bottom: 1px solid color-mix(in srgb, var(--hairline) 84%, transparent);
-}
-
-.wiki-toc-meta-item,
-.toc-chapter-entry,
-.toc-chapter-entry--active,
-:global(html[data-theme="academic"]) .wiki-toc-meta-item,
-:global(html[data-theme="academic"]) .toc-chapter-entry,
-:global(html[data-theme="geek"]) .wiki-toc-meta-item,
-:global(html[data-theme="geek"]) .toc-chapter-entry {
-  border: 0;
-  border-radius: 0;
-  background: transparent;
-  box-shadow: none;
-  padding: 0;
-}
-
-.wiki-toc-meta-item {
-  justify-content: flex-start;
-  gap: 10px;
-}
-
-.wiki-toc-meta-item strong {
-  font-size: 13px;
-}
-
-.toc-chapter-list {
-  gap: 2px;
-  padding-right: 8px;
-}
-
-.toc-link {
-  border-radius: 0 10px 10px 0;
-  padding: 6px 8px;
-}
-
-.toc-link--active {
-  background: color-mix(in srgb, var(--accent) 9%, transparent);
-}
-
-.toc-children {
-  border-top: 0;
-  margin-top: 4px;
-  padding-top: 0;
-}
-
-.toc-sub-row {
-  margin: 0;
-}
-
-.toc-sub-link {
-  border-radius: 0 10px 10px 0;
-  padding: 5px 8px;
-}
-
 .publish-zone {
   margin-bottom: 22px;
   padding-bottom: 18px;
-  border-bottom: 1px solid color-mix(in srgb, var(--hairline) 84%, transparent);
+  border-bottom: 1px solid color-mix(in srgb, var(--ui-border) 84%, transparent);
 }
 
 .publish-panel {
   margin-top: 12px;
   border: 0;
-  border-top: 1px solid color-mix(in srgb, var(--hairline) 84%, transparent);
+  border-top: 1px solid color-mix(in srgb, var(--ui-border) 84%, transparent);
   border-radius: 0;
   padding: 16px 0 0;
   background: transparent;
   box-shadow: none;
-}
-
-.wiki-toc-mobile-toggle {
-  display: none;
-  width: 100%;
-  border: 0;
-  background: transparent;
-  padding: 0;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  font: inherit;
-  color: inherit;
-  cursor: pointer;
-}
-
-.wiki-toc-mobile-right {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.wiki-toc-mobile-chevron {
-  font-size: 18px;
-  color: var(--text-quiet);
-}
-
-.wiki-toc-desktop-title {
-  display: inline-flex;
-}
-
-.wiki-toc-desktop-count {
-  display: inline-flex;
-}
-
-.wiki-toc-body {
-  display: block;
 }
 
 .chapter-view {
@@ -1951,7 +1387,7 @@ watch(
 .chapter-article-block {
   margin-bottom: 0;
   padding: 28px 0;
-  border-top: 1px solid color-mix(in srgb, var(--hairline) 84%, transparent);
+  border-top: 1px solid color-mix(in srgb, var(--ui-border) 84%, transparent);
 }
 
 .chapter-article-block:first-child {
@@ -1972,237 +1408,8 @@ watch(
 }
 
 .chapter-view :deep(.article-layout.embedded-mode .side-panel--right) {
-  border-left: 1px solid color-mix(in srgb, var(--hairline) 82%, transparent);
+  border-left: 1px solid color-mix(in srgb, var(--ui-border) 82%, transparent);
   padding-left: 18px;
-}
-
-.wiki-toc {
-  gap: 18px;
-}
-
-.wiki-toc-block {
-  display: grid;
-  gap: 12px;
-}
-
-.wiki-toc-section-head,
-.wiki-toc-section-head--primary {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  color: var(--text-soft);
-  font-size: 14px;
-  font-weight: 700;
-  letter-spacing: 0;
-  text-transform: none;
-}
-
-.wiki-toc-title-wrap {
-  display: inline-flex;
-  align-items: center;
-  gap: 12px;
-  color: var(--text-strong);
-}
-
-.wiki-toc-title-icon {
-  position: relative;
-  width: 16px;
-  height: 12px;
-  color: var(--text-quiet);
-  flex: 0 0 auto;
-}
-
-.wiki-toc-title-icon::before {
-  content: "";
-  position: absolute;
-  left: 0;
-  top: 1px;
-  width: 100%;
-  height: 2px;
-  border-radius: 999px;
-  background: currentColor;
-  box-shadow:
-    0 5px 0 currentColor,
-    0 10px 0 currentColor;
-}
-
-.toc-count {
-  min-width: 34px;
-  height: 34px;
-  padding: 0 10px;
-  background: color-mix(in srgb, var(--surface-strong) 96%, white 4%);
-  color: var(--text-quiet);
-  font-size: 14px;
-  font-weight: 700;
-}
-
-.toc-chapter-list {
-  display: grid;
-  gap: 4px;
-  max-height: calc(100vh - 240px);
-  overflow: auto;
-  padding-right: 2px;
-}
-
-.toc-sub-row--chapter {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  margin: 0;
-  padding-left: var(--toc-indent, 0);
-}
-
-.toc-sub-row--chapter .toc-toggle {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 22px;
-  height: 22px;
-  flex: 0 0 22px;
-  border: 0;
-  border-radius: 999px;
-  background: transparent;
-  color: var(--text-quiet);
-  font-size: 16px;
-  line-height: 1;
-  cursor: pointer;
-}
-
-.toc-sub-row--chapter .toc-toggle .aw-chevron {
-  display: inline-flex;
-  line-height: 1;
-}
-
-.toc-sub-row--chapter .toc-toggle:hover {
-  background: color-mix(in srgb, var(--accent) 8%, transparent);
-  color: var(--text-strong);
-}
-
-.toc-sub-row--chapter .toc-toggle--placeholder {
-  opacity: 0;
-}
-
-.toc-sub-row--chapter .toc-sub-link {
-  width: 100%;
-  padding: 9px 14px;
-  border-radius: 14px;
-  background: transparent;
-  color: var(--text-soft);
-  font-size: 14px;
-  font-weight: 500;
-  line-height: 1.45;
-  transition:
-    background-color 0.18s ease,
-    color 0.18s ease;
-}
-
-.toc-sub-row--chapter .toc-sub-link:hover {
-  background: color-mix(in srgb, var(--surface-strong) 88%, white 12%);
-  color: var(--text-strong);
-  transform: none;
-}
-
-.toc-sub-row--chapter.toc-sub-row--root .toc-sub-link {
-  padding-top: 12px;
-  padding-bottom: 12px;
-  background: color-mix(in srgb, var(--surface-strong) 94%, white 6%);
-  color: var(--text-strong);
-  font-size: 15px;
-  font-weight: 800;
-}
-
-.toc-sub-row--active .toc-sub-link,
-.toc-sub-row--active.toc-sub-row--root .toc-sub-link,
-.toc-sub-row--selected-root.toc-sub-row--root .toc-sub-link,
-.wiki-directory-row--active .wiki-directory-link {
-  background: color-mix(in srgb, var(--accent) 14%, var(--surface-strong));
-  color: var(--accent);
-  font-weight: 700;
-}
-
-.toc-level-1 .toc-sub-link,
-.toc-level-2 .toc-sub-link,
-.toc-level-3 .toc-sub-link,
-.toc-level-4 .toc-sub-link,
-.toc-level-5 .toc-sub-link,
-.toc-level-6 .toc-sub-link {
-  color: var(--text-soft);
-}
-
-.toc-sub-row--root.toc-level-1 .toc-sub-link {
-  color: var(--text-strong);
-}
-
-.wiki-directory {
-  gap: 10px;
-  padding-top: 18px;
-  border-top: 1px solid color-mix(in srgb, var(--hairline) 84%, transparent);
-}
-
-.wiki-directory-list {
-  display: grid;
-  gap: 3px;
-}
-
-.wiki-directory-row {
-  padding-left: var(--toc-indent, 0);
-}
-
-.wiki-directory-link {
-  padding: 8px 12px;
-  border-radius: 12px;
-  font-size: 14px;
-}
-
-:global(html[data-theme="midnight"] .wiki-toc-title-icon),
-:global(html[data-theme="midnight"] .toc-sub-row--chapter .toc-toggle) {
-  color: rgba(147, 179, 176, 0.74);
-}
-
-:global(html[data-theme="midnight"] .toc-count),
-:global(html[data-theme="midnight"] .toc-sub-row--chapter.toc-sub-row--root .toc-sub-link) {
-  border: 1px solid rgba(92, 174, 156, 0.16);
-  background: linear-gradient(135deg, rgba(11, 29, 30, 0.94), rgba(22, 18, 34, 0.92));
-  color: #e7e4db;
-  box-shadow: inset 0 1px 0 rgba(238, 236, 229, 0.035);
-}
-
-:global(html[data-theme="midnight"] .toc-sub-row--chapter .toc-sub-link) {
-  border: 1px solid transparent;
-}
-
-:global(html[data-theme="midnight"] .toc-sub-row--chapter .toc-toggle:hover) {
-  background: rgba(92, 174, 156, 0.08);
-  color: #eeece5;
-}
-
-:global(html[data-theme="midnight"] .toc-sub-row--chapter .toc-sub-link:hover) {
-  border-color: rgba(92, 174, 156, 0.14);
-  background: linear-gradient(135deg, rgba(15, 38, 39, 0.96), rgba(29, 23, 42, 0.94));
-  color: #eeece5;
-}
-
-:global(html[data-theme="midnight"] .toc-sub-row--active .toc-sub-link),
-:global(html[data-theme="midnight"] .toc-sub-row--active.toc-sub-row--root .toc-sub-link),
-:global(html[data-theme="midnight"] .toc-sub-row--selected-root.toc-sub-row--root .toc-sub-link),
-:global(html[data-theme="midnight"] .wiki-directory-row--active .wiki-directory-link) {
-  border-color: rgba(200, 167, 92, 0.34);
-  background: linear-gradient(
-    120deg,
-    rgba(92, 174, 156, 0.16),
-    rgba(200, 167, 92, 0.09) 54%,
-    rgba(137, 102, 181, 0.13)
-  );
-  color: #d8c78f;
-  box-shadow: inset 0 1px 0 rgba(238, 236, 229, 0.05);
-}
-
-@media (max-width: 1200px) {
-  .wiki-toc {
-    border-right: 0;
-    padding: 12px 14px;
-  }
 }
 
 @media (max-width: 900px) {
@@ -2225,10 +1432,27 @@ watch(
   }
 
   .chapter-view :deep(.article-layout.embedded-mode .side-panel--right) {
-    border-top: 1px solid color-mix(in srgb, var(--hairline) 84%, transparent);
+    border-top: 1px solid color-mix(in srgb, var(--ui-border) 84%, transparent);
     border-left: 0;
     padding-left: 0;
     padding-top: 14px;
   }
+}
+
+.wiki-layout { max-width: 1512px; margin-inline: auto; }
+.wiki-trail { display: flex; align-items: center; gap: 9px; font-size: 14px; color: var(--ui-text-muted); }
+.wiki-trail > :first-child { color: var(--ui-primary); }
+.wiki-layout .wiki-head { padding: 0; margin: 0 0 18px; border: none; }
+@media (min-width: 1201px) {
+  .wiki-layout { grid-template-columns: clamp(212px, 17vw, 256px) minmax(0, 1fr); padding-top: 14px; }
+}
+@media (max-width:1200px) {
+  .wiki-layout { grid-template-columns:minmax(0,1fr); }
+  .wiki-toc { position:static; }
+}
+.wiki-layout {max-width:var(--container-width);}
+@media(max-width:1200px){
+ .wiki-layout {gap:16px;}
+ .wiki-layout .wiki-toc {padding:8px 0 14px;border-bottom:1px solid var(--ui-border);border-right:0;}
 }
 </style>
