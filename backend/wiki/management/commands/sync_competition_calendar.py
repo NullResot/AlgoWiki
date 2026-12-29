@@ -26,16 +26,16 @@ class Command(BaseCommand):
         )
 
     def handle(self, *args, **options):
-        requested_sites = [
-            item.strip()
-            for item in str(options.get("sites", "") or "").split(",")
-            if item.strip()
-        ]
-        sites = normalize_source_sites(requested_sites)
+        raw_sites = str(options.get("sites", "") or "").strip()
+        requested_sites = raw_sites.split(",") if raw_sites else []
+        try:
+            sites = normalize_source_sites(requested_sites)
+        except ValueError as exc:
+            raise CommandError(str(exc)) from exc
         summary = sync_competition_calendar(
             source_sites=sites,
-            past_days=int(options.get("past_days") or 180),
-            future_days=int(options.get("future_days") or 365),
+            past_days=int(options.get("past_days", 180)),
+            future_days=int(options.get("future_days", 365)),
         )
 
         for site in sites:
