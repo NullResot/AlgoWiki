@@ -11,6 +11,7 @@ from urllib.parse import unquote, urljoin
 from urllib.request import HTTPCookieProcessor, Request, build_opener
 from zoneinfo import ZoneInfo
 
+from django.db import transaction
 from django.utils import timezone
 
 from .models import CompetitionCalendarEvent
@@ -313,11 +314,20 @@ def normalize_source_sites(source_sites: list[str] | tuple[str, ...] | None = No
         return valid_sites
 
     selected = []
+    invalid = []
     for item in source_sites:
         normalized = str(item or "").strip().lower()
-        if normalized in valid_sites and normalized not in selected:
+        if not normalized:
+            continue
+        if normalized not in valid_sites:
+            invalid.append(normalized)
+        elif normalized not in selected:
             selected.append(normalized)
-    return selected or valid_sites
+    if invalid:
+        raise ValueError(f"Unknown competition calendar sites: {', '.join(invalid)}")
+    if not selected:
+        raise ValueError("No valid competition calendar sites specified.")
+    return selected
 
 
 def sync_competition_calendar(
@@ -353,51 +363,57 @@ def sync_competition_calendar(
         try:
             rows = fetcher()
             site_summary["fetched"] = len(rows)
-            fetched_source_ids = set()
-            for row in rows:
-                fetched_source_ids.add(str(row.source_id))
-                if row.end_time < earliest_end_time or row.start_time > latest_start_time:
-                    site_summary["skipped"] += 1
-                    summary["skipped"] += 1
-                    continue
+            # Fetch before opening a transaction, then apply one complete site
+            # snapshot atomically. A failed write must not leave a partial calendar.
+            with transaction.atomic():
+                fetched_source_ids = set()
+                for row in rows:
+                    fetched_source_ids.add(str(row.source_id))
+                    if row.end_time < earliest_end_time or row.start_time > latest_start_time:
+                        site_summary["skipped"] += 1
+                        continue
 
-                _, created = CompetitionCalendarEvent.objects.update_or_create(
-                    source_site=row.source_site,
-                    source_id=row.source_id,
-                    defaults={
-                        "title": row.title,
-                        "organizer": row.organizer,
-                        "url": row.url,
-                        "start_time": row.start_time,
-                        "end_time": row.end_time,
-                        "duration_seconds": row.duration_seconds,
-                        "last_synced_at": now,
-                        "extra": row.extra,
-                    },
-                )
-                if created:
-                    site_summary["created"] += 1
-                    summary["created"] += 1
-                else:
-                    site_summary["updated"] += 1
-                    summary["updated"] += 1
-
-            if fetched_source_ids:
-                stale_queryset = (
-                    CompetitionCalendarEvent.objects.filter(
-                        source_site=site,
-                        end_time__gte=now,
-                        start_time__lte=latest_start_time,
+                    _, created = CompetitionCalendarEvent.objects.update_or_create(
+                        source_site=row.source_site,
+                        source_id=row.source_id,
+                        defaults={
+                            "title": row.title,
+                            "organizer": row.organizer,
+                            "url": row.url,
+                            "start_time": row.start_time,
+                            "end_time": row.end_time,
+                            "duration_seconds": row.duration_seconds,
+                            "last_synced_at": now,
+                            "extra": row.extra,
+                        },
                     )
-                    .exclude(source_id__in=fetched_source_ids)
-                )
-                deleted_count, _detail = stale_queryset.delete()
-                site_summary["deleted"] += deleted_count
-                summary["deleted"] += deleted_count
+                    if created:
+                        site_summary["created"] += 1
+                    else:
+                        site_summary["updated"] += 1
+
+                if fetched_source_ids:
+                    stale_queryset = (
+                        CompetitionCalendarEvent.objects.filter(
+                            source_site=site,
+                            end_time__gte=now,
+                            start_time__lte=latest_start_time,
+                        )
+                        .exclude(source_id__in=fetched_source_ids)
+                    )
+                    deleted_count, _detail = stale_queryset.delete()
+                    site_summary["deleted"] += deleted_count
         except Exception as exc:
+            # Atomic rollback means none of this site's tentative mutations
+            # should contribute to the committed summary.
+            for count_key in ("created", "updated", "deleted", "skipped"):
+                site_summary[count_key] = 0
             site_summary["error"] = str(exc)
             summary["failed_sites"].append(site)
             LOGGER.warning("Competition calendar sync failed for %s: %s", site, exc)
+        else:
+            for count_key in ("created", "updated", "deleted", "skipped"):
+                summary[count_key] += site_summary[count_key]
 
         summary["sites"][site] = site_summary
 
