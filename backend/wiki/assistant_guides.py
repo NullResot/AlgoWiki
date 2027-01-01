@@ -13,7 +13,7 @@ from django.utils import timezone
 
 from .models import Article, CompetitionPracticeLink, CompetitionZoneSection
 from .practice_display import present_practice
-from .practice_search import practice_query, public_station_names
+from .practice_search import STAGE_WORDS, practice_query, public_station_names, split_season
 
 
 @dataclass(frozen=True, slots=True)
@@ -42,7 +42,7 @@ def _section(view, title, answer, **filters):
     return Guide(title, "/competitions?" + urlencode({"tab": tab, **filters}), answer)
 
 
-def _practice_guide(text):
+def _practice_guide(text, question):
     if mentions(
         text, "补签", "给代码", "代码报错", "题解", "证明", "思路", "怎么解", "怎么做这题", "提示", "求助"
     ):
@@ -91,48 +91,44 @@ def _practice_guide(text):
             "先查赛站。已有场次可以在详情提交修改，新场次请点「提交新场次」。审核后才会更新公开资料。",
         )
 
-    years = set(re.findall(r"(?<!\d)20\d{2}(?!\d)", text))
+    season, remainder = split_season(question)
+    years = set(re.findall(r"(?<!\d)20\d{2}(?!\d)", remainder))
     series = {key for key in ("icpc", "ccpc") if key in text}
-    # Match a station already in the public catalog. Never put the raw question in a link.
-    names = CompetitionPracticeLink.objects.order_by().values_list("short_name", flat=True).distinct()
-    aliases = {
-        re.sub(r"(?:邀请赛|预选赛|区域赛|站)$", "", re.sub(r"^20\d\d", "", name)).strip() for name in names
-    }
-    stations = public_station_names(text)
-    places = sorted(
-        {x for x in aliases if len(x) >= 2 and x.casefold() in text and not (x.isascii() and stations)}
-        | stations,
-        key=lambda x: (-len(x), x),
-    )
-    location = places[0] if places and all(place in places[0] for place in places) else ""
-    if not location and "题库" in text and "补" not in text and not (years or series):
+    # Preserve word boundaries for English stations. Links only use names from
+    # the public dictionary or catalog, not arbitrary text from the question.
+    stations = public_station_names(remainder)
+    if len(stations) == 1:
+        location = next(iter(stations))
+    else:
+        names = CompetitionPracticeLink.objects.order_by().values_list("short_name", flat=True).distinct()
+        aliases = {
+            re.sub(r"(?:邀请赛|预选赛|区域赛|站)$", "", re.sub(r"^20\d\d", "", name)).strip() for name in names
+        }
+        places = sorted(
+            {x for x in aliases if len(x) >= 2 and x.casefold() in text} | stations,
+            key=lambda x: (-len(x), x),
+        )
+        location = places[0] if places and all(place in places[0] for place in places) else ""
+    if not location and "题库" in text and "补" not in text and not (years or series or season):
         return None
 
     filters = {}
-    matches = CompetitionPracticeLink.objects.all()
-    if location:
-        filters["search"] = location
-        matches = matches.filter(practice_query(location))
+    search = location
     if len(series) == 1:
         filters["series"] = next(iter(series))
-        matches = matches.filter(series=filters["series"])
     if len(years) == 1:
         filters["year"] = next(iter(years))
-        matches = matches.filter(year=filters["year"])
-    for phrase, value in (
-        ("邀请赛", "invitational"),
-        ("区域赛", "regional"),
-        ("省赛", "provincial"),
-        ("网络赛", "network"),
-    ):
+    for phrase, value in STAGE_WORDS.items():
         if phrase in text:
-            if location and phrase == "省赛" and location in stations:
-                filters["search"] = location + phrase
-                matches = matches.filter(practice_query(filters["search"]))
+            if phrase == "省赛" and location in stations:
+                search += phrase
             else:
                 filters["stage"] = value
-                matches = matches.filter(stage=value)
             break
+    matches = CompetitionPracticeLink.objects.filter(**filters)
+    if season or search:
+        filters["search"] = " ".join(part for part in (season, search) if part)
+        matches = matches.filter(practice_query(filters["search"]))
 
     if not filters:
         if "找不到" in text:
@@ -210,7 +206,8 @@ def _glossary_entry(question):
 
 
 def student_guide(question):
-    text = re.sub(r"[\s，。！？、,.?!]+", "", unicodedata.normalize("NFKC", question).casefold())
+    question = unicodedata.normalize("NFKC", question).casefold()
+    text = re.sub(r"[\s，。！？、,.?!]+", "", question)
     if not text or len(text) > 100 or "\x60" in text:
         return None
 
@@ -219,7 +216,7 @@ def student_guide(question):
     profile_guide = _account_guide(text)
     if profile_guide:
         return profile_guide
-    return _learning_guide(text) or _glossary_entry(question.casefold())
+    return _learning_guide(text, question) or _glossary_entry(question)
 
 
 def _account_guide(text):
@@ -334,7 +331,7 @@ def _account_guide(text):
     return None
 
 
-def _learning_guide(text):
+def _learning_guide(text, question):
     if mentions(text, "加到日历", "导入日历", "保存赛程", "加入日历", "导出日历"):
         return _section(
             "calendar",
@@ -354,7 +351,7 @@ def _learning_guide(text):
             "AlgoWiki 帮你找入门题单、比赛时间和往届真题。先按基础选择一个任务，或直接进入历年补题，记录复盘进度。",
         )
 
-    practice = _practice_guide(text)
+    practice = _practice_guide(text, question)
     if practice:
         return practice
     if (

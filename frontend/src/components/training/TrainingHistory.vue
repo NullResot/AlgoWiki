@@ -21,7 +21,7 @@
       </div>
       <ul>
         <li v-for="item in items.slice(0, 5)" :key="item.id">
-          <RouterLink :to="target({ practice: item.id })">{{ item.year }} {{ item.short_name }}</RouterLink>
+          <RouterLink :to="target({ practice: item.id })">{{ item.year }} {{ item.display_name || item.short_name }}</RouterLink>
           <span>{{ progressLabels[item.status] }}</span>
         </li>
       </ul>

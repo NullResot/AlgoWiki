@@ -122,7 +122,8 @@ def with_practice_links(queryset):
         .prefetch_related(None)
         .only(
             "pk", "source_key", "year", "series", "stage", "short_name", "official_name",
-            "event_date", "practice_links", "practice_links_note",
+            "event_date", "event_date_text", "organizer", "official_url",
+            "practice_links", "practice_links_note",
         )
         .order_by()
     )

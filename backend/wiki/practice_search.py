@@ -23,19 +23,30 @@ _PLACES = {
     "辽宁": "Liaoning", "吉林": "Jilin", "广西": "Guangxi", "安徽": "Anhui",
     "云南": "Yunnan", "天津": "Tianjin", "西宁": "Xining", "银川": "Yinchuan",
     "徐州": "Xuzhou", "焦作": "Jiaozuo", "宁夏": "Ningxia", "湘潭": "Xiangtan",
+    "绵阳": "Mianyang", "新疆": "Xinjiang", "内蒙古": "Inner Mongolia", "东北": "Northeast",
+    "台北": "Taipei", "新竹": "Hsinchu", "花莲": "Hualien",
 }
-_STAGES = {
-    "省赛": "provincial", "邀请赛": "invitational", "区域赛": "regional",
+STAGE_WORDS = {
+    "邀请赛": "invitational", "区域赛": "regional", "省赛": "provincial",
     "网络预选赛": "network", "网络赛": "network",
 }
 _ENGLISH = {name.casefold(): place for place, name in _PLACES.items()}
 _ENGLISH.update({"xian": "西安", "hongkong": "香港"})
 _PLACE_WORD = re.compile(
-    r"(?<![a-z])(?:" + "|".join(map(re.escape, _ENGLISH)) + r")(?![a-z])", re.I
+    r"(?<![a-z])(?:" + "|".join(map(re.escape, _ENGLISH)) + r")(?![a-z])", re.I | re.ASCII
 )
 _FILTER = re.compile(r"((?<!\d)20[0-9]{2}(?!\d)年?|(?<![a-z])(?:icpc|ccpc)(?![a-z]))")
 _SEPARATOR = re.compile(r"""[\s,.;:!?()\[\]{}<>"，。；：！？、/\\|+\-]+""")
 _PRACTICE_WORDS = ("补题", "题库", "真题")
+_SEASON = re.compile(r"(?<!\d)(20[0-9]{2})\s*[-–—~]\s*(20[0-9]{2})\s*赛季")
+
+
+def split_season(text):
+    """Keep a named season together, including when followed by a station."""
+    match = _SEASON.search(text)
+    if not match:
+        return "", text
+    return f"{match[1]}-{match[2]} 赛季", text[:match.start()] + " " + text[match.end():]
 
 
 def _english_places(text):
@@ -77,20 +88,22 @@ def _provincial_titles(name):
 
 def _station_query(term):
     term = re.sub(r"^(?:补题|题库|真题)|(?:补题|题库|真题)$", "", term)
-    for suffix in (*_STAGES, "站", ""):
+    for suffix in (*STAGE_WORDS, "站", ""):
         if suffix and not term.endswith(suffix):
             continue
         candidate = term.removesuffix(suffix)
         name = _ENGLISH.get(candidate, candidate)
         if name not in _PLACES:
+            if suffix == "站" and re.fullmatch(r"[\u4e00-\u9fff]{2,8}", candidate):
+                return Q(short_name__icontains=candidate) | Q(official_name__icontains=candidate)
             continue
         match = Q(short_name__icontains=name) | Q(official_name__icontains=name)
         # Match contest titles, never invitation URLs or free-form notes.
         match |= Q(official_name__icontains=_PLACES[name]) | Q(short_name__icontains=_PLACES[name])
         if name == "西安":
             match |= Q(official_name__icontains="Xi’an")
-        if suffix in _STAGES:
-            match &= Q(stage=_STAGES[suffix])
+        if suffix in STAGE_WORDS:
+            match &= Q(stage=STAGE_WORDS[suffix])
             # An invitational may also serve as the provincial contest. Preserve
             # both public names without changing the explicit stage filter.
             if suffix == "省赛":
@@ -107,8 +120,8 @@ def _term_query(term):
         return Q(year=int(term[:4]))
     if term in ("icpc", "ccpc"):
         return Q(series=term)
-    if term in _STAGES:
-        return Q(stage=_STAGES[term])
+    if term in STAGE_WORDS:
+        return Q(stage=STAGE_WORDS[term])
     station = _station_query(term)
     if station is not None:
         return station
@@ -127,19 +140,22 @@ def _term_query(term):
 def practice_query(value, *, max_terms=6):
     text = unicodedata.normalize("NFKC", (value or "")[:120]).casefold().replace("’", "'")
     text = text.replace("hong kong", "hongkong")
-    season = re.fullmatch(r"(20[0-9]{2})-(20[0-9]{2})\s*赛季", text.strip())
+    season, text = split_season(text)
+    text = re.sub(r"(?<!\d)(20[0-9]{2})\s+年", r"\1年", text)
+    query = Q()
     if season:
-        return Q(source_section__icontains=season[1]) & Q(source_section__icontains=season[2])
+        query &= Q(source_section__icontains=season[:4]) & Q(source_section__icontains=season[5:9])
     terms = []
     for word in _SEPARATOR.split(text):
         for term in _FILTER.split(word):
-            if term and term not in terms:
+            if term == "省赛" and terms and (terms[-1] in _PLACES or terms[-1] in _ENGLISH):
+                terms[-1] += term
+            elif term and term not in terms:
                 terms.append(term)
-    if not terms and text.strip():
+    if not terms and text.strip() and not season:
         return Q(pk__in=[])
     if any(_station_query(term) is not None for term in terms[:max_terms]):
         terms = [term for term in terms if term not in _PRACTICE_WORDS]
-    query = Q()
     for term in terms[:max_terms]:
         query &= _term_query(term)
     return query

@@ -236,7 +236,7 @@ from .visibility import (
     public_competition_schedules,
 )
 from .practice_display import with_practice_links
-from .practice_search import practice_query, practice_title
+from .practice_search import practice_query, practice_title, split_season
 from .assistant import (
     AssistantProviderError,
     build_training_digest,
@@ -2236,7 +2236,8 @@ def split_global_search_terms(value):
     text = str(value or "").strip()
     if not text:
         return []
-    return [
+    season, text = split_season(text)
+    return ([season] if season else []) + [
         term
         for term in re.split(r"[\s\u3000,.;:!?()\[\]{}<>\"'，。；：！？（）【】、/\\|+-]+", text)
         if term

@@ -6,8 +6,9 @@ from rest_framework.test import APITestCase
 
 from .assistant import build_training_digest
 from .mcp.tools import McpContext, tool_list_practice_links, tool_search_algowiki
-from .models import CompetitionPracticeLink as Contest
+from .models import CompetitionPracticeLink as Contest, User
 from .practice_display import present_practice, with_practice_links
+from .practice_search import public_station_names
 from .practice_sources import JUDGE_ENTRIES
 
 
@@ -37,6 +38,7 @@ class StationSearchTests(APITestCase):
             ("icpc2025成都", "cd"), ("成都区域赛", "cd"), ("2026 秦皇岛", "qhd"),
             ("CCPC 秦皇岛邀请赛", "qhd"), ("2026 河北", "qhd"), ("2026 陕西", "xian"),
             ("2026 河北省赛", "qhd"), ("2025沈阳站补题", "sy25"), ("补题 2025 沈阳站", "sy25"),
+            ("2026 河北 省赛", "qhd"), ("2025 年 ICPC 沈阳", "sy25"),
             ("2026 山西", "sx"), ("2024 Shenyang", "sy24"), ("西北大学", "ex"),
             ("2024 Xi'an", "ex"), ("2025 CCPC 沈阳", None), ("2024 秦皇岛", None),
             ("错误地区站", None), ("2025 西安", None), ("！！", None),
@@ -63,6 +65,7 @@ class StationSearchTests(APITestCase):
             ("2026 年 CCPC 秦皇岛邀请赛去哪补？", "qhd"),
             ("河北省赛的题库在哪儿？", "qhd"),
             ("Chengdu 2025 ICPC 怎么补题？", "cd"),
+            ("2025 ICPC Chengdu 怎么补题？", "cd"),
             ("２０２６ Shaanxi 怎么补题？", "xian"),
         ]:
             with self.subTest(request=request):
@@ -80,14 +83,36 @@ class StationSearchTests(APITestCase):
         data = self.client.get(ENDPOINT, {"search": "河北省赛", "stage": "provincial"}).data
         self.assertEqual(data["count"], 0)
         self.assertEqual(self.client.get(ENDPOINT, {"search": "2024-2025 赛季"}).data["count"], 2)
+        self.assertEqual(public_station_names("Xıan"), set())
+
+    def test_season_plus_station_across_list_assistant_and_global_search(self):
+        expected = Contest.objects.get(source_key="sy24")
+        term = "2024-2025 赛季 沈阳"
+        records = self.client.get(ENDPOINT, {"search": term}).data["results"]
+        self.assertEqual([row["id"] for row in records], [expected.pk])
+        groups = self.client.get("/api/search/", {"q": term}).data["groups"]
+        hits = [item["id"] for group in groups for item in group["results"] if item["type"] == "practice_link"]
+        self.assertEqual(hits, [expected.pk])
+        digest = build_training_digest(term + "去哪补题？")
+        self.assertEqual(parse_qs(urlsplit(digest["sources"][0]["url"]).query)["practice"], [str(expected.pk)])
+
+    def test_progress_retains_original_and_display_names(self):
+        current = Contest.objects.get(source_key="sy25")
+        self.client.force_authenticate(User.objects.create_user(username="catalog_student"))
+        path = "/api/training/progress/"
+        response = self.client.post(f"{path}{current.pk}/", {"status": "planned", "source_key": current.source_key})
+        self.assertEqual(response.status_code, 200)
+        for record in (response.data, self.client.get(path).data[0]):
+            self.assertEqual(record["short_name"], current.short_name)
+            self.assertEqual(record["display_name"], "沈阳区域赛")
 
 
 class PublishedSupplementTests(APITestCase):
     @classmethod
     def setUpTestData(cls):
         path = Path(__file__).resolve().parents[1] / "data" / "competition_practice_links_snapshot.json"
-        source = json.loads(path.read_text(encoding="utf-8"))
-        cls.snapshot = [row for row in source if row["source_key"] in {
+        cls.source = json.loads(path.read_text(encoding="utf-8"))
+        cls.snapshot = [row for row in cls.source if row["source_key"] in {
             "icpc-f4d39ad1c652abe9", "icpc-43e7e2c516c00050", "ccpc-e718a1042ceabe52",
             "provincial_invitational-fe96b1afab8ee112", "provincial_invitational-498bd9d977cf259c",
         }]
@@ -123,6 +148,8 @@ class PublishedSupplementTests(APITestCase):
             ("practice_links_note", "目前不能访问"), ("short_name", "重庆"), ("year", 2025),
             ("event_date", "2024-10-11"), ("stage", "network"), ("series", "ccpc"),
             ("official_name", "另一场比赛"), ("practice_links", supplied),
+            ("event_date_text", "2024-11-17"), ("organizer", "题库已关闭"),
+            ("official_url", "https://example.org/announcements/"),
         ]:
             with self.subTest(field=field):
                 original = getattr(current, field)
@@ -134,10 +161,8 @@ class PublishedSupplementTests(APITestCase):
                 Contest.objects.filter(pk=current.pk).update(**{field: original})
 
     def test_full_imported_catalog_and_filter_stay_consistent_in_two_queries(self):
-        path = Path(__file__).resolve().parents[1] / "data" / "competition_practice_links_snapshot.json"
-        source = json.loads(path.read_text(encoding="utf-8"))
         Contest.objects.bulk_create([
-            Contest(**item) for item in source if item not in self.snapshot
+            Contest(**item) for item in self.source if item not in self.snapshot
         ])
         expected = set()
         supplements = set()
@@ -152,10 +177,14 @@ class PublishedSupplementTests(APITestCase):
         self.assertEqual(supplements, set(JUDGE_ENTRIES))
         with self.assertNumQueries(2):
             self.assertEqual(set(with_practice_links(Contest.objects.all()).values_list("pk", flat=True)), expected)
+        for term in ("2024 台湾台中站", "2024 新疆站", "2023-2024 赛季 南京"):
+            with self.subTest(term=term):
+                self.assertGreater(self.client.get(ENDPOINT, {"search": term}).data["count"], 0)
 
     def test_chongqing_notes_and_original_source_are_preserved(self):
         current = Contest.objects.get(short_name="重庆")
         current.official_name = "第十届中国大学生程序设计竞赛 重庆站（CCPC 2024 Chongqing Site）"
+        current.official_url = "https://qoj.ac/contest/1840"
         current.practice_links_note = "清华大学 出题"
         current.save()
         result = self.client.get(ENDPOINT, {"search": "2024 重庆站", "has_links": "1"}).data["results"][0]

@@ -47,15 +47,16 @@ class TrainingOverview(APIView):
 class ProgressSerializer(serializers.ModelSerializer):
     id = serializers.IntegerField(source="entry_id", read_only=True)
     year = serializers.IntegerField(source="entry.year", read_only=True)
-    short_name = serializers.SerializerMethodField()
+    short_name = serializers.CharField(source="entry.short_name", read_only=True)
+    display_name = serializers.SerializerMethodField()
     source_key = serializers.CharField(source="entry.source_key", read_only=True)
 
-    def get_short_name(self, obj):
+    def get_display_name(self, obj):
         return practice_title(obj.entry)
 
     class Meta:
         model = PracticeProgress
-        fields = ("id", "source_key", "year", "short_name", "status", "updated_at")
+        fields = ("id", "source_key", "year", "short_name", "display_name", "status", "updated_at")
         read_only_fields = ("updated_at",)
 
 

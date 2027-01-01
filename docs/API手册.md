@@ -300,7 +300,7 @@ GET /api/competition-practice-links/
 | `display_order` | integer | 展示顺序 |
 | `contributors` | array | 贡献者 |
 
-列表可组合 `search`、`year`、`series`、`stage`、`has_links=1`、`page` 和 `page_size`。筛选发生在分页前，`count` 按资料记录计数。用 `practice` 可只读指定 ID。客户端折叠同场资料不改变原始记录及其进度。返回的 `practice_display` 为空时使用原字段。不要将补充数据写回编辑表单。见[赛站、年份及入口核对说明](research/practice-sources.md)。
+列表可组合 `search`、`year`、`series`、`stage`、`has_links=1`、`page` 和 `page_size`。筛选发生在分页前，`count` 按资料记录计数。用 `practice` 可只读指定 ID。客户端折叠同场资料不改变原始记录及其进度。登录后的 `GET /api/training/progress/` 保留原简称 `short_name`，另提供 `display_name` 供首页续练与个人学习记录使用。返回的 `practice_display` 为空时使用原字段。不要将补充数据写回编辑表单。见[赛站、年份及入口核对说明](research/practice-sources.md)。
 
 ### 2.8 补题链接详情
 
