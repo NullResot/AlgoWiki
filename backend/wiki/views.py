@@ -235,6 +235,7 @@ from .visibility import (
     public_competition_notices,
     public_competition_schedules,
 )
+from .practice_display import with_practice_links
 from .assistant import (
     AssistantProviderError,
     build_training_digest,
@@ -14135,6 +14136,7 @@ class CompetitionScheduleEntryViewSet(ReviewNoteActionMixin, viewsets.ModelViewS
 
 class CompetitionPracticeLinkViewSet(viewsets.ReadOnlyModelViewSet):
     serializer_class = CompetitionPracticeLinkSerializer
+    pagination_class = CatalogPagination
     queryset = CompetitionPracticeLink.objects.select_related(
         "created_by", "updated_by"
     ).all()
@@ -14159,9 +14161,6 @@ class CompetitionPracticeLinkViewSet(viewsets.ReadOnlyModelViewSet):
             if len(ids) > 100 or not all(re.fullmatch(r"[0-9]{1,18}", key) for key in ids):
                 return queryset.none()
             queryset = queryset.filter(pk__in=[int(key) for key in ids])
-
-        if self.request.query_params.get("has_links") == "1":
-            queryset = queryset.filter(practice_links__0__url__isnull=False)
 
         progress = self.request.query_params.get("progress")
         if progress:
@@ -14202,6 +14201,9 @@ class CompetitionPracticeLinkViewSet(viewsets.ReadOnlyModelViewSet):
                 if len(token) == 4:
                     query |= Q(year=int(token))
             queryset = queryset.filter(query)
+
+        if self.request.query_params.get("has_links") == "1":
+            queryset = with_practice_links(queryset)
 
         order = self.request.query_params.get("order")
         if order == "year_asc":

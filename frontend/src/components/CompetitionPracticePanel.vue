@@ -162,7 +162,7 @@
               :aria-label="row.short_name + '，前往 ' + link.label + '（新标签页）'"
             >{{ link.label }} <span aria-hidden="true">↗</span></a>
             <span v-if="!row.safeLinks.length" class="no-links">暂无题目链接</span>
-            <small v-if="row.practice_links_note && row.practice_links_note !== '待补充'">{{ row.practice_links_note }}</small>
+            <small v-if="row.displayNote && row.displayNote !== '待补充'">{{ row.displayNote }}</small>
           </div>
           <div class="progress-cell">
             <button
@@ -427,7 +427,8 @@ async function loadRows() {
         : results;
     rows.value = matching.map((row) => ({
       ...row,
-      safeLinks: (Array.isArray(row.practice_links) ? row.practice_links : [])
+      displayNote: row.practice_display?.note ?? row.practice_links_note,
+      safeLinks: (row.practice_display?.links ?? (Array.isArray(row.practice_links) ? row.practice_links : []))
         .map((link) => ({ label: link?.label || "打开题库", url: safeExternalHref(link?.url) }))
         .filter((link) => link.url),
     }));
