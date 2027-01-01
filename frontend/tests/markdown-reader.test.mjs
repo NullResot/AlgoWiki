@@ -7,7 +7,16 @@ globalThis.window = dom.window;
 globalThis.document = dom.window.document;
 globalThis.DOMParser = dom.window.DOMParser;
 const { markdownFeatures, readerFor } = await import("../src/services/markdownReader.js");
-const { renderMarkdown, renderInlineMarkdown } = await import("../src/services/markdown.js");
+const { renderMarkdown, renderInlineMarkdown, sanitizeArticleHtml } = await import("../src/services/markdown.js");
+
+test("style values keep valid table alignment and formula dimensions without markup", () => {
+  const table = sanitizeArticleHtml('<table><tr><td style="text-align:center">公式</td></tr></table>');
+  assert.match(table, /text-align:\s*center/);
+  const span = sanitizeArticleHtml('<span class="katex" style="height:1.5em;color:blue&gt;">x</span>');
+  assert.match(span, /height:\s*1.5em/);
+  assert.doesNotMatch(span, /color:/);
+  assert.match(renderMarkdown("$a+b$"), /class="katex"/);
+});
 
 test("only request features for the configured fences and math delimiters", () => {
   assert.deepEqual(markdownFeatures("普通公告 **强调** [链接](/wiki/1)"), { math: false, code: false });

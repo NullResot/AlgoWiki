@@ -134,7 +134,7 @@ export function createMarkdownRenderer(hljs, enableMath) {
 }
 
 const DANGEROUS_CSS_VALUE_PATTERN =
-  /url\s*\(|expression\s*\(|@import|javascript:|vbscript:|behavior\s*:|-moz-binding|<!--|-->|\\|var\s*\(|attr\s*\(/i;
+  /url\s*\(|expression\s*\(|@import|javascript:|vbscript:|behavior\s*:|-moz-binding|[<>]|\\|var\s*\(|attr\s*\(/i;
 const SAFE_LENGTH_TOKEN_PATTERN = /^(?:0|[+-]?(?:\d+\.?\d*|\.\d+)(?:em|ex|px|pt|rem|%|ch))$/i;
 const SAFE_COLOR_VALUE_PATTERN =
   /^(?:transparent|currentcolor|[a-z]{3,20}|#[0-9a-f]{3}|#[0-9a-f]{4}|#[0-9a-f]{6}|#[0-9a-f]{8}|rgba?\(\s*\d{1,3}%?\s*(?:,\s*\d{1,3}%?\s*){2}(?:,\s*(?:0|1|0?\.\d+|\d{1,3}%)\s*)?\))$/i;

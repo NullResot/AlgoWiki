@@ -1,4 +1,5 @@
 import gzip
+import os
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
@@ -55,3 +56,38 @@ class FrontendAssetTests(SimpleTestCase):
         self.assertIsNone(response.get("Content-Encoding"))
         self.assertIn("no-cache", response["Cache-Control"])
         self.assertEqual(b"".join(response.streaming_content), b"index")
+
+    def test_only_original_build_files_have_public_names(self):
+        (self.assets / "orphan.js.gz").write_bytes(self.gzip)
+        for name in ("site.js.gz", "site.js.br", "orphan.js", "orphan.js.gz", "missing.js"):
+            with self.subTest(name=name):
+                response = self.client.get(f"/assets/{name}", HTTP_ACCEPT_ENCODING="br, gzip")
+                self.assertEqual(response.status_code, 404)
+
+    def test_fonts_stay_unencoded_and_rebuilds_refresh_the_index(self):
+        (self.assets / "body.woff2").write_bytes(b"font")
+        (self.assets / "body.woff2.br").write_bytes(b"unused")
+        response = self.client.get("/assets/body.woff2", HTTP_ACCEPT_ENCODING="br")
+        self.assertEqual(response.status_code, 200)
+        self.assertIsNone(response.get("Content-Encoding"))
+        self.assertEqual(b"".join(response.streaming_content), b"font")
+        timestamp = self.assets.stat().st_mtime_ns + 2_000_000_000
+        (self.assets / "next.js").write_bytes(self.raw)
+        os.utime(self.assets, ns=(timestamp, timestamp))
+        response = self.client.get("/assets/next.js", HTTP_ACCEPT_ENCODING="br, gzip")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(b"".join(response.streaming_content), self.raw)
+
+    def test_build_index_ignores_linked_files_and_variants(self):
+        (self.assets / "theme.css").write_bytes(b"body {}")
+        try:
+            (self.assets / "linked.js").symlink_to(self.assets / "site.js")
+            (self.assets / "theme.css.br").symlink_to(self.assets / "site.js.br")
+        except OSError as exc:
+            if getattr(exc, "winerror", None) == 1314:
+                self.skipTest("Windows symlink privilege unavailable")
+            raise
+        self.assertEqual(self.client.get("/assets/linked.js").status_code, 404)
+        response = self.client.get("/assets/theme.css", HTTP_ACCEPT_ENCODING="br")
+        self.assertIsNone(response.get("Content-Encoding"))
+        self.assertEqual(b"".join(response.streaming_content), b"body {}")
