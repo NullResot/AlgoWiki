@@ -15,6 +15,7 @@ from django.db import transaction
 from django.db.models import Q
 from django.utils import timezone
 
+from .assistant_guides import calendar_sites, contest_window, student_guide
 from .models import (
     Announcement,
     Answer,
@@ -23,7 +24,6 @@ from .models import (
     AssistantInteractionLog,
     AssistantProviderConfig,
     CompetitionCalendarEvent,
-    CompetitionNotice,
     CompetitionPracticeLink,
     CompetitionScheduleEntry,
     CompetitionZoneSection,
@@ -76,8 +76,6 @@ RECENT_COMPETITION_TRIGGER_PHRASES = (
     "近期赛事",
     "有哪些比赛",
     "有什么比赛",
-    "线上比赛",
-    "线下比赛",
 )
 ONLINE_COMPETITION_KEYWORDS = (
     "线上",
@@ -87,16 +85,13 @@ ONLINE_COMPETITION_KEYWORDS = (
     "比赛日历表",
     "日历",
     "calendar",
-    "codeforces",
-    "atcoder",
-    "牛客",
-    "洛谷",
-    "cf",
 )
 OFFLINE_COMPETITION_KEYWORDS = (
     "线下",
     "现场",
     "onsite",
+    "offline",
+    "schedule",
     "锦标赛",
     "赛事时刻表",
     "时刻表",
@@ -289,43 +284,13 @@ def _section_keys():
 
 def build_training_digest(query: str):
     """Resolve navigation questions locally, without asking a model to guess a URL."""
-    question = collapse_text(query).rstrip("？?。").lower()
-    target = None
-    if question in {"algowiki 是做什么的", "algowiki 是什么", "algowiki是什么"}:
-        target = ("训练首页", "/")
-        answer = "AlgoWiki 帮你找入门题单、比赛时间和往届真题。先在首页选择当前基础，或直接进入历年补题，按赛站记录复盘进度。"
-    elif question in {"刚入门，第一道题怎么选", "新手怎么入门", "零基础怎么开始", "怎么开始学算法竞赛", "如何开始入门算法竞赛"}:
-        target = ("入门题单", "/training/start")
-        answer = "从入门题单的 A+B 开始。用纸笔算出样例，再去洛谷提交代码。通过后，试试输入中有负数的情况。"
-    elif question in {"会写循环，接下来练什么", "会写循环接下来练什么", "有语法基础怎么练", "基础题单在哪"}:
-        target = ("基础题单", "/training/basics")
-        answer = "先练计数。写循环前，想清楚遇到恰好相等的情况算不算。再练整数运算和按时间顺序模拟。"
-    elif question in {"代码提交后显示 wa 怎么办", "代码提交后显示wa怎么办", "wa 怎么办", "wa怎么办"}:
-        target = ("基础题单", "/training/basics")
-        answer = "WA 表示答案错误。先比对样例的行数和空格，删掉额外输出。然后自己造最小输入和刚好等于边界的输入，手算预期结果，找出程序第一次和预期不同的地方。"
-    elif question in {"怎么开始赛后补题", "补题链接在哪里看", "怎么补题", "找不到补题链接怎么办", "补题入口在哪"}:
-        tab = _section_keys().get("practice", "practice")
-        target = ("历年补题", f"/competitions?tab={tab}")
-        if "找不到" in question:
-            answer = "先清空年份和赛事筛选，试试用城市名搜索。标有「暂无题目链接」的场次仍在等人补充，可以打开赛事详情查看官网。"
-        else:
-            answer = "打开「历年补题」，输入赛站或年份。把想练的比赛标为「待补」，点题库链接去做题。重写并总结卡点后，再改为「已复盘」。"
-    elif question in {"比赛时间怎么加到日历", "怎么保存赛程", "比赛怎么加到日历"}:
-        target = ("线上赛历", "/competitions?tab=" + _section_keys().get("calendar", "calendar"))
-        answer = "在即将开始的比赛旁点「加到日历」，打开下载的 .ics 文件，在系统日历中确认时间并保存。"
-    elif question in {"如何开始每日挑战", "怎么绑定 codeforces", "怎么绑定codeforces"}:
-        target = ("绑定 Codeforces", "/profile/codeforces")
-        answer = "登录后，在个人中心的 Codeforces 页面绑定公开用户名。按页面提示验证通过后，去「今日脉冲」选择挑战题。无需提供 Codeforces 密码。"
-    elif question in {"赛事公告和赛程有什么区别", "赛事公告和赛事时刻表有什么区别"}:
-        target = ("赛事公告", "/competitions?tab=" + _section_keys().get("notice", "notice"))
-        answer = "查报名要求、资格和通知，选「赛事公告」。查线下赛站、时间和地点，选「线下赛程」。线上平台的比赛在「线上赛历」。"
-    else:
+    guide = student_guide(collapse_text(query))
+    if not guide:
         return None
-
     return {
-        "answer": answer,
+        "answer": guide.answer,
         "sources": [build_source_reference(
-            source_type="navigation", source_id=0, title=target[0], url=target[1], excerpt=answer,
+            source_type="navigation", source_id=0, title=guide.title, url=guide.url, excerpt=guide.answer,
         )],
         "model": "builtin-training-guide",
         "usage": {"prompt_tokens": 0, "completion_tokens": 0, "total_tokens": 0},
@@ -535,32 +500,36 @@ def clear_public_corpus_cache():
     cache.delete(PUBLIC_CORPUS_CACHE_KEY)
 
 
+# Common question fragments are not evidence for an article. Split around
+# them before generating bounded Chinese n-grams so the last topic survives
+# a long conversational introduction.
+_QUERY_FILLER = re.compile(
+    r"请问|请教一下|我想知道|想问一下|想问问|我想问|请帮我|能不能|可不可以|能否|"
+    r"在哪里|怎么样|怎么|如何|有没有|不知道|应该|这个|那个|哪些|哪里|什么|为啥|"
+    r"是谁|是不是|说一下|解释一下|想了解|一下|能帮我|可以|请教|一篇|一个"
+)
+
+
 def extract_query_tokens(query: str):
-    normalized = collapse_text(query).lower()
+    normalized = collapse_text(query).casefold()
     if not normalized:
         return []
-
-    seen = set()
-    tokens = []
-
-    def push(value):
-        token = collapse_text(value).lower()
-        if len(token) < 2 or token in seen:
-            return
-        seen.add(token)
-        tokens.append(token)
-
-    push(normalized)
-    for item in re.findall(r"[a-z0-9]+|[\u4e00-\u9fff]+", normalized):
-        if re.fullmatch(r"[a-z0-9]+", item) and len(item) < 2:
-            continue
-        push(item)
-        if re.fullmatch(r"[\u4e00-\u9fff]+", item) and len(item) > 4:
-            for size in (4, 3, 2):
-                for index in range(0, len(item) - size + 1):
-                    push(item[index : index + size])
-
-    return tokens[:24]
+    chunks = re.findall(r"[a-z0-9]{2,}|[\u4e00-\u9fff]{2,}", _QUERY_FILLER.sub(" ", normalized))
+    if not chunks:
+        return []
+    tokens = dict.fromkeys([normalized, *chunks])
+    for size in (2, 3, 4):
+        for part in chunks:
+            if len(part) <= size or part.isascii():
+                continue
+            for index in range(len(part) - size + 1):
+                if len(tokens) >= 24:
+                    return list(tokens)[:24]
+                token = part[index:index + size]
+                if token.startswith("的") or token.endswith("的"):
+                    continue
+                tokens[token] = None
+    return list(tokens)[:24]
 
 
 def build_excerpt(text: str, tokens):
@@ -768,117 +737,24 @@ def contains_any_keyword(text: str, keywords):
 
 
 def is_recent_competition_query(query: str):
-    normalized = collapse_text(query).lower()
-    if not normalized:
+    text = collapse_text(query).casefold()
+    if not text or len(text) > 120 or contains_any_keyword(
+        text, ("补题", "题解", "赛制", "代码", "绑定", "换题", "怎么做", "为什么", "编译", "第几题", "赛后")
+    ):
         return False
-    trigger_phrases = (
-        "\u6700\u8fd1\u6709\u54ea\u4e9b\u6bd4\u8d5b",
-        "\u8fd1\u671f\u6709\u54ea\u4e9b\u6bd4\u8d5b",
-        "\u6700\u8fd1\u6bd4\u8d5b",
-        "\u8fd1\u671f\u6bd4\u8d5b",
-        "\u6700\u8fd1\u8d5b\u4e8b",
-        "\u8fd1\u671f\u8d5b\u4e8b",
-        "\u6709\u54ea\u4e9b\u6bd4\u8d5b",
-        "\u6700\u8fd1\u6709\u4ec0\u4e48\u6bd4\u8d5b",
-        "\u8fd1\u671f\u6709\u4ec0\u4e48\u6bd4\u8d5b",
-        "\u6700\u8fd1\u6709\u54ea\u4e9b\u7ebf\u4e0a\u6bd4\u8d5b",
-        "\u6700\u8fd1\u6709\u54ea\u4e9b\u7ebf\u4e0b\u6bd4\u8d5b",
-        "recent contests",
-        "upcoming contests",
-        "recent competitions",
-        "upcoming competitions",
-    )
-    if contains_any_keyword(normalized, trigger_phrases):
+    if contains_any_keyword(text, RECENT_COMPETITION_TRIGGER_PHRASES):
         return True
-    return contains_any_keyword(
-        normalized,
-        ("\u6bd4\u8d5b", "\u8d5b\u4e8b", "contest", "competition"),
-    ) and contains_any_keyword(
-        normalized,
-        (
-            "\u6700\u8fd1",
-            "\u8fd1\u671f",
-            "\u672c\u5468",
-            "\u672c\u6708",
-            "\u63a5\u4e0b\u6765",
-            "\u5373\u5c06",
-            "recent",
-            "upcoming",
-            "next",
-        ),
-    )
-
-
-def wants_online_competitions(query: str):
-    normalized = collapse_text(query).lower()
-    online_keywords = (
-        "\u7ebf\u4e0a",
-        "\u6bd4\u8d5b\u65e5\u5386",
-        "\u6bd4\u8d5b\u65e5\u5386\u8868",
-        "\u65e5\u5386",
-        "calendar",
-        "online",
-        "codeforces",
-        "atcoder",
-        "\u725b\u5ba2",
-        "\u6d1b\u8c37",
-        "cf",
-    )
-    offline_keywords = (
-        "\u7ebf\u4e0b",
-        "\u73b0\u573a",
-        "\u8d5b\u4e8b\u65f6\u523b\u8868",
-        "\u65f6\u523b\u8868",
-        "\u9080\u8bf7\u8d5b",
-        "\u533a\u57df\u8d5b",
-        "\u7701\u8d5b",
-        "offline",
-        "onsite",
-        "schedule",
-    )
-    has_online = contains_any_keyword(normalized, online_keywords)
-    has_offline = contains_any_keyword(normalized, offline_keywords)
-    if has_online and not has_offline:
+    if contains_any_keyword(text, ("recent contests", "upcoming contests", "recent competitions", "upcoming competitions")):
         return True
-    if has_offline and not has_online:
-        return False
-    return True
-
-
-def wants_offline_competitions(query: str):
-    normalized = collapse_text(query).lower()
-    online_keywords = (
-        "\u7ebf\u4e0a",
-        "\u6bd4\u8d5b\u65e5\u5386",
-        "\u6bd4\u8d5b\u65e5\u5386\u8868",
-        "\u65e5\u5386",
-        "calendar",
-        "online",
-        "codeforces",
-        "atcoder",
-        "\u725b\u5ba2",
-        "\u6d1b\u8c37",
-        "cf",
+    time_words = (
+        "最近", "近期", "今天", "今晚", "明天", "明晚", "后天", "这周", "本周", "周末",
+        "下周", "这星期", "下星期", "本月", "接下来", "即将", "recent", "upcoming", "next",
     )
-    offline_keywords = (
-        "\u7ebf\u4e0b",
-        "\u73b0\u573a",
-        "\u8d5b\u4e8b\u65f6\u523b\u8868",
-        "\u65f6\u523b\u8868",
-        "\u9080\u8bf7\u8d5b",
-        "\u533a\u57df\u8d5b",
-        "\u7701\u8d5b",
-        "offline",
-        "onsite",
-        "schedule",
+    has_topic = bool(calendar_sites(text)) or contains_any_keyword(
+        text, ("比赛", "赛事", "线上赛", "线下赛", "赛历", "打啥", "打哪", "打什么", "有赛",
+               "赛程", "区域赛", "邀请赛", "省赛", "周赛", "contest", "competition"),
     )
-    has_online = contains_any_keyword(normalized, online_keywords)
-    has_offline = contains_any_keyword(normalized, offline_keywords)
-    if has_offline and not has_online:
-        return True
-    if has_online and not has_offline:
-        return False
-    return True
+    return has_topic and contains_any_keyword(text, time_words + ("有哪些", "有什么", "有啥"))
 
 
 def format_recent_online_event(event: CompetitionCalendarEvent):
@@ -910,81 +786,63 @@ def build_recent_competition_digest(query: str):
     if not is_recent_competition_query(query):
         return None
 
-    now = timezone.now()
-    today = timezone.localdate()
-    include_online = wants_online_competitions(query)
-    include_offline = wants_offline_competitions(query)
-
-    online_events = []
-    offline_events = []
-
-    if include_online:
-        online_events = list(
-            CompetitionCalendarEvent.objects.filter(end_time__gte=now)
-            .order_by("start_time", "source_site", "source_id")[:2]
-        )
-
-    if include_offline:
-        offline_events = list(
-            public_competition_schedules().filter(
-                Q(end_date__gte=today)
-                | Q(end_date__isnull=True, event_date__gte=today)
-            )
-            .order_by("event_date", "id")[:2]
-        )
-
-    if not online_events and not offline_events:
-        if include_online and not include_offline:
-            answer = "站内暂时没有近期线上比赛。可以稍后刷新线上赛历。"
-        elif include_offline and not include_online:
-            answer = "站内暂时没有近期线下比赛。可以稍后查看赛事公告。"
-        else:
-            answer = "站内暂时没有近期比赛。可以先从往届比赛中选一场补题。"
-        return {
-            "answer": answer,
-            "sources": [],
-            "model": "builtin-competition-brief",
-            "usage": {"prompt_tokens": 0, "completion_tokens": 0, "total_tokens": 0},
-        }
-
+    text = collapse_text(query).casefold()
+    window = contest_window(text, timezone.now())
+    sites = calendar_sites(text)
+    online = bool(sites) or contains_any_keyword(text, ONLINE_COMPETITION_KEYWORDS)
+    offline = contains_any_keyword(text, OFFLINE_COMPETITION_KEYWORDS)
+    include_online = online or not offline
+    include_offline = offline or not online
     tabs = _section_keys()
-    answer_lines = ["近期赛程（北京时间）"]
+    title = window.label + "赛程（北京时间）"
+    if window.label.endswith("晚"):
+        title = window.label + "赛程（北京时间 18:00 起）"
+    lines = [title]
     sources = []
 
     if include_online:
-        answer_lines.append("\u7ebf\u4e0a")
-        if online_events:
-            answer_lines.extend(format_recent_online_event(event) for event in online_events)
-            sources.append(
-                build_source_reference(
-                    source_type="calendar_overview",
-                    source_id=0,
-                    title="\u6bd4\u8d5b\u65e5\u5386\u8868",
-                    url=f"/competitions?tab={tabs.get('calendar', 'calendar')}",
-                    excerpt="\u67e5\u770b\u8fd1\u671f\u7ebf\u4e0a\u6bd4\u8d5b\u65e5\u7a0b",
-                )
-            )
-        else:
-            answer_lines.append("- \u6682\u65e0\u8fd1\u671f\u6570\u636e")
+        events = CompetitionCalendarEvent.objects.filter(end_time__gt=window.start)
+        if window.until:
+            events = events.filter(start_time__lt=window.until)
+        if sites:
+            events = events.filter(source_site__in=sites)
+        for alias, name in (
+            ("abc", "AtCoder Beginner Contest"),
+            ("arc", "AtCoder Regular Contest"),
+            ("agc", "AtCoder Grand Contest"),
+        ):
+            if sites == ["atcoder"] and re.search(rf"(?<![a-z]){alias}(?![a-z])", text):
+                events = events.filter(Q(title__icontains=name) | Q(title__istartswith=alias))
+                break
+        choices = list(events.order_by("start_time", "source_site", "source_id")[:3])
+        lines.append("线上")
+        lines.extend(format_recent_online_event(event) for event in choices)
+        if not choices:
+            lines.append("- 暂未收录符合条件且尚未结束的线上赛。")
+        sources.append(build_source_reference(
+            source_type="calendar_overview", source_id=0, title="线上赛历",
+            url=f"/competitions?tab={tabs.get('calendar', 'calendar')}", excerpt="核对起止时间和比赛链接",
+        ))
 
     if include_offline:
-        answer_lines.append("\u7ebf\u4e0b")
-        if offline_events:
-            answer_lines.extend(format_recent_offline_event(entry) for entry in offline_events)
-            sources.append(
-                build_source_reference(
-                    source_type="schedule_overview",
-                    source_id=0,
-                    title="\u8d5b\u4e8b\u65f6\u523b\u8868",
-                    url=f"/competitions?tab={tabs.get('schedule', 'schedule')}",
-                    excerpt="\u67e5\u770b\u8fd1\u671f\u7ebf\u4e0b\u6bd4\u8d5b\u65e5\u7a0b",
-                )
-            )
-        else:
-            answer_lines.append("- \u6682\u65e0\u8fd1\u671f\u6570\u636e")
+        first_day = timezone.localdate(window.start)
+        events = public_competition_schedules().filter(
+            Q(end_date__gte=first_day) | Q(end_date__isnull=True, event_date__gte=first_day)
+        )
+        if window.until:
+            events = events.filter(event_date__lt=timezone.localdate(window.until))
+        choices = list(events.order_by("event_date", "id")[:3])
+        lines.append("线下（按日期）")
+        lines.extend(format_recent_offline_event(event) for event in choices)
+        if not choices:
+            lines.append("- 暂未收录该时段的线下赛站。")
+        sources.append(build_source_reference(
+            source_type="schedule_overview", source_id=0, title="线下赛程",
+            url=f"/competitions?tab={tabs.get('schedule', 'schedule')}", excerpt="核对比赛日期、地点和关联公告",
+        ))
 
     return {
-        "answer": "\n".join(answer_lines),
+        "answer": "\n".join(lines),
         "sources": sources,
         "model": "builtin-competition-brief",
         "usage": {"prompt_tokens": 0, "completion_tokens": 0, "total_tokens": 0},
@@ -1261,15 +1119,27 @@ def build_original_problem_site_digest(query: str, *, current_path: str = "", cu
     return None
 
 
+_STUDY_TOPICS = (
+    ("二分", "binary search"), ("单调栈",), ("单调队列",), ("并查集", "disjoint set"),
+    ("树状数组", "fenwick"), ("线段树", "segment tree"), ("前缀和", "prefix sum"),
+    ("最短路", "dijkstra", "shortest path"), ("拓扑排序",), ("背包", "knapsack"),
+    ("动态规划", "dynamic programming"), ("最小生成树", "kruskal"), ("贪心", "greedy"),
+)
+
+
 def search_public_corpus(query: str, *, limit: int = 6, current_path: str = "", current_title: str = ""):
-    corpus = build_public_corpus()
     tokens = expand_search_tokens(query, extract_query_tokens(query))
     if not tokens:
         return []
 
+    corpus = build_public_corpus()
     normalized_current_path = normalize_assistant_path(current_path)
     current_title_tokens = expand_search_tokens(current_title, extract_query_tokens(current_title))[:12]
     original_problem_lookup = is_original_problem_lookup_query(query)
+    # A generic match for “练习” must not outrank the actual subject of a question.
+    subject_terms = [
+        term for group in _STUDY_TOPICS if any(word in tokens[0] for word in group) for term in group
+    ]
 
     results = []
     for item in corpus:
@@ -1280,6 +1150,14 @@ def search_public_corpus(query: str, *, limit: int = 6, current_path: str = "", 
         has_signal = False
         item_url = normalize_assistant_path(item.get("url", ""))
         full_query = tokens[0]
+        context_match = item_url == normalized_current_path and (
+            item_url.startswith("/wiki/") or item["source_type"] == "practice_link"
+        )
+        if subject_terms and not original_problem_lookup and not context_match:
+            if not any(term in text for term in subject_terms):
+                continue
+            score += 36
+            has_signal = True
         if full_query in title:
             score += 160
             has_signal = True
@@ -1299,9 +1177,7 @@ def search_public_corpus(query: str, *, limit: int = 6, current_path: str = "", 
         if normalized_current_path and item_url:
             current_path_only = normalized_current_path.split("?", 1)[0]
             item_path_only = item_url.split("?", 1)[0]
-            if item_url == normalized_current_path and (
-                current_path_only.startswith("/wiki/") or item["source_type"] == "practice_link"
-            ):
+            if context_match:
                 score += 260
                 has_signal = True
             elif current_path_only == "/competitions" and item_path_only == "/competitions":
@@ -1337,7 +1213,7 @@ def search_public_corpus(query: str, *, limit: int = 6, current_path: str = "", 
                 "source_id": item["source_id"],
                 "title": item["title"],
                 "url": item["url"],
-                "excerpt": build_excerpt(item["text"], tokens),
+                "excerpt": build_excerpt(item["text"], [*subject_terms, *tokens]),
                 "score": round(score, 2),
             }
         )

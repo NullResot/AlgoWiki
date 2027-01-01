@@ -19,6 +19,7 @@
 13. [MCP 接入指南](./MCP接入指南.md)：看远程无状态 MCP 端点 `/api/mcp` 的工具清单、客户端配置与自检命令
 14. [开源产品对照](./research/acm-product-benchmarks.md)汇总 13 个项目的一手资料和取舍
 15. [学生使用路径与验收](./research/student-journeys.md)记录浏览器实测、性能对照和上线边界
+16. [训练助手问答验收](./research/student-assistant.md)记录口语问题、赛程日期与公开来源的验证
 
 ## 文档规范
 
