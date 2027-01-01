@@ -38,8 +38,8 @@
         <ul v-else-if="events.length" class="agenda">
           <li v-for="event in events" :key="event.id">
             <time :datetime="event.start_time">
-              <strong :class="{ live: event.status === 'ongoing' }">{{ event.status === "ongoing" ? "进行中" : shanghaiDate(event.start_time).day }}</strong>
-              <span>{{ event.status === "ongoing" ? shanghaiDate(event.end_time).clock + " 结束" : shanghaiDate(event.start_time).clock }}</span>
+              <strong :class="{ live: event.status === 'ongoing' }">{{ event.status === "ongoing" ? "进行中" : contestTime(event.start_time, today).day }}</strong>
+              <span>{{ event.status === "ongoing" ? contestTime(event.end_time, today).clock + " 结束" : contestTime(event.start_time, today).clock }}</span>
             </time>
             <div class="event-title">
               <a
@@ -103,7 +103,8 @@ import { RouterLink } from "vue-router";
 import { useAuthStore } from "../../stores/auth";
 import { useCompetitionZoneNav } from "../../composables/useCompetitionZoneNav";
 import { usePracticeProgress } from "../../composables/usePracticeProgress";
-import { contestUrl } from "../../utils/contestCalendar";
+import { getShanghaiDateKey } from "../../features/pulse/pulseState";
+import { contestTime, contestUrl } from "../../utils/contestCalendar";
 import { lastReading, lastWarmup, readingKey, readingRoute, rememberWarmup, progressLabels, stageRoute, starterRoute, zoneRoute } from "../../utils/training";
 import api from "../../services/api";
 import ContestDesk from "./ContestDesk.vue";
@@ -124,6 +125,7 @@ const resume = shallowRef<Guide | null>(null);
 const warmup = shallowRef<{ level: string; id: string } | null>(null);
 const guides = shallowRef<Guide[]>([]);
 const events = shallowRef<Contest[]>([]);
+const today = ref(getShanghaiDateKey());
 const loading = ref(true);
 const failure = ref(false);
 const selected = ref("start");
@@ -186,15 +188,6 @@ function forget() {
   try { localStorage.removeItem(readingKey(auth.user?.id)); } catch { /* No storage */ }
 }
 
-function shanghaiDate(value: string) {
-  const local = new Date(Date.parse(value) + 8 * 3600 * 1000).toISOString();
-  const today = new Date(Date.now() + 8 * 3600 * 1000).toISOString();
-  return {
-    day: local.slice(0, 10) === today.slice(0, 10) ? "今天" : local.slice(5, 10).replace("-", "/"),
-    clock: local.slice(11, 16),
-  };
-}
-
 async function loadOverview() {
   if (controller) controller.abort();
   const task = new AbortController();
@@ -210,22 +203,33 @@ async function loadOverview() {
   } catch {
     if (!task.signal.aborted) failure.value = true;
   } finally {
-    if (!task.signal.aborted) loading.value = false;
+    if (controller === task && !task.signal.aborted) {
+      loading.value = false;
+      controller = undefined;
+    }
   }
+}
+
+function checkAgenda() {
+  if (document.hidden) return;
+  const now = Date.now();
+  today.value = getShanghaiDateKey(new Date(now));
+  if (controller || failure.value) return;
+  const changed = events.value.some((item) =>
+    Date.parse(item.end_time) <= now || (item.status === "upcoming" && Date.parse(item.start_time) <= now)
+  );
+  if (changed) loadOverview();
 }
 
 onMounted(() => {
   loadOverview();
-  clock = window.setInterval(() => {
-    const changed = events.value.some((item) =>
-      Date.parse(item.end_time) <= Date.now() || (item.status === "upcoming" && Date.parse(item.start_time) <= Date.now())
-    );
-    if (!document.hidden && !failure.value && changed) loadOverview();
-  }, 60000);
+  clock = window.setInterval(checkAgenda, 60000);
+  document.addEventListener("visibilitychange", checkAgenda);
 });
 onBeforeUnmount(() => {
   controller?.abort();
   window.clearInterval(clock);
+  document.removeEventListener("visibilitychange", checkAgenda);
 });
 </script>
 

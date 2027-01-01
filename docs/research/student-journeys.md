@@ -98,6 +98,10 @@ JS 统计取浏览器资源计时的 `encodedBodySize` 与 `decodedBodySize`，�
 
 REST API 保留原始字段。需要补充展示时返回 `practice_display`，其中 `links` 用于展示按钮，`note` 保留余下的说明。普通记录该字段为 `null`。编辑表单继续读取原始的 `practice_links_text`。不修改数据库中的投稿和审核历史，不申请加入外站团队，不把链接存在当作可访问或已通过的证明。
 
+## 隔夜打开首页
+
+用 Chrome 的模拟时钟停在北京时间 23:59，给首页一场次日 20:00 的模拟比赛。原版在 00:01 仍显示月日。修正后，页面原有的分钟检查和标签页重新可见都会按北京时间更新「今天」。只跨日期时，赛程概览总计仍为首屏的一个请求。另测模拟开赛、结束，均重新取得赛程，界面依次展示开始时间、进行中和下一场比赛。
+
 ## 发布和回退
 
 - 先运行 `python backend/manage.py test wiki --settings=config.test_settings`、`python backend/manage.py makemigrations --check --dry-run`。在前端目录执行 `npm ci`、`npm test`、`npm run build`。用 [仓库发布流程](../发布与更新操作手册.md)验收镜像。
