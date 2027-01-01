@@ -267,6 +267,7 @@
 </template>
 
 <script setup>
+import { extractApiError as getErrorText } from "../../utils/format";
 import { computed, onMounted, reactive, ref } from "vue";
 
 import EmptyErrorState from "../EmptyErrorState.vue";
@@ -367,17 +368,6 @@ function defaultForm() {
 
 function resetForm() {
   Object.assign(form, defaultForm());
-}
-
-function getErrorText(error, fallback = "操作失败") {
-  const payload = error?.response?.data;
-  if (!payload) return error?.message || fallback;
-  if (typeof payload === "string") return payload;
-  if (typeof payload.detail === "string") return payload.detail;
-  const firstValue = Object.values(payload)[0];
-  if (Array.isArray(firstValue) && firstValue.length) return String(firstValue[0]);
-  if (typeof firstValue === "string") return firstValue;
-  return fallback;
 }
 
 function unpackListPayload(data) {

@@ -65,6 +65,7 @@
 </template>
 
 <script setup>
+import { extractApiError as getErrorText } from "../../utils/format";
 import { computed, onMounted, reactive, ref } from "vue";
 
 import SkeletonBlock from "../SkeletonBlock.vue";
@@ -98,20 +99,6 @@ const orderedSections = computed(() =>
     return Number(left.id || 0) - Number(right.id || 0);
   }),
 );
-
-function getErrorText(error, fallback = "操作失败") {
-  const payload = error?.response?.data;
-  if (!payload) return error?.message || fallback;
-  if (typeof payload === "string") return payload;
-  if (typeof payload.detail === "string") return payload.detail;
-  if (Array.isArray(payload)) return payload.join("；");
-  if (typeof payload === "object") {
-    const firstValue = Object.values(payload)[0];
-    if (Array.isArray(firstValue)) return firstValue.join("；");
-    if (typeof firstValue === "string") return firstValue;
-  }
-  return fallback;
-}
 
 function resetForm() {
   editingSectionId.value = null;

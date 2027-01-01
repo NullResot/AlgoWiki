@@ -55,6 +55,7 @@
 </template>
 
 <script setup>
+import { extractApiError as getErrorText } from "../../utils/format";
 import { onMounted, reactive, ref } from "vue";
 
 import SkeletonBlock from "../SkeletonBlock.vue";
@@ -80,14 +81,6 @@ const filters = reactive({
   start_at: "",
   end_at: "",
 });
-
-function getErrorText(error, fallback = "操作失败") {
-  const payload = error?.response?.data;
-  if (!payload) return error?.message || fallback;
-  if (typeof payload === "string") return payload;
-  if (typeof payload.detail === "string") return payload.detail;
-  return fallback;
-}
 
 function unpackListPayload(data) {
   if (Array.isArray(data)) {

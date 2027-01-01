@@ -381,13 +381,6 @@ async function fetchAll(path, params = {}, signal) {
   return result;
 }
 
-function getErrorText(error, fallback) {
-  const payload = error?.response?.data;
-  if (typeof payload?.detail === "string") return payload.detail;
-  if (typeof payload === "string") return payload;
-  return fallback;
-}
-
 const listParams = computed(() => {
   const params = practiceParams(filters.value);
   if (params.progress && !auth.isAuthenticated) {
@@ -587,7 +580,7 @@ async function loadProposals() {
   } catch (error) {
     if (isRequestCanceled(error) || !requests.isCurrent("proposals", controller)) return;
     proposals.value = [];
-    ui.error(getErrorText(error, "审核列表加载失败"));
+    ui.error(extractApiError(error, "审核列表加载失败"));
   } finally {
     if (requests.release("proposals", controller)) {
       loadingProposals.value = false;

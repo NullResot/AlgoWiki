@@ -157,7 +157,8 @@
               <article class="profile-info-item">
                 <span>邮箱</span>
                 <strong>{{ formatPrivateEmailLabel() }}</strong>
-                <small>{{ profile.profile_settings?.email_verified ? "已验证" : "未验证" }}</small>
+                <small v-if="profile.profile_settings?.email_verified">已验证</small>
+                <RouterLink v-else class="star-link" to="/profile/security?focus=email">验证邮箱以便找回密码</RouterLink>
               </article>
               <article class="profile-info-item">
                 <span>学习 / 学校</span>
@@ -377,8 +378,9 @@
           </p>
         </section>
 
-        <section v-show="activeTab === 'security'" class="section-block">
-          <h3>&#x90AE;&#x7BB1;&#x9A8C;&#x8BC1; / &#x4FEE;&#x6539;</h3>
+        <section v-show="activeTab === 'security'" class="section-block" ref="emailSection">
+          <h3>邮箱验证与修改</h3>
+          <p class="meta" v-if="!profile.profile_settings?.email_verified">填写邮箱和当前登录密码，验证后就可以用邮箱登录或找回密码。</p>
           <p class="meta">
             当前邮箱：{{ maskPrivateContact(profile.profile_settings?.email, 8) }}
             <span class="pill" :class="{ 'pill-success': profile.profile_settings?.email_verified }">
@@ -395,6 +397,8 @@
             <input
               class="input"
               v-model="emailChangeForm.email"
+              inputmode="email" autocomplete="email" aria-label="要验证的邮箱"
+              :readonly="sendingEmailCode || changingEmail"
               placeholder="新邮箱，或输入当前邮箱重新验证"
               @input="clearEmailChangeSession"
             />
@@ -402,19 +406,21 @@
               class="input"
               type="password"
               v-model="emailChangeForm.current_password"
+              autocomplete="current-password" aria-label="验证邮箱所需的当前密码"
+              :readonly="sendingEmailCode || changingEmail"
               placeholder="当前密码"
               @input="clearEmailChangeSession"
             />
           </div>
           <div v-if="emailChangeTicket.token" class="email-verify-card">
             <p class="meta">验证码已发送至 {{ emailChangeTicket.masked_email }}。</p>
-            <input class="input" v-model="emailChangeForm.code" placeholder="邮箱验证码" inputmode="numeric" />
+            <input class="input" v-model="emailChangeForm.code" aria-label="邮箱验证码" placeholder="邮箱验证码" inputmode="numeric" autocomplete="one-time-code" />
           </div>
           <div class="settings-actions">
-            <button class="btn" :disabled="sendingEmailCode" @click="sendEmailChangeCode">
+            <button class="btn" :disabled="sendingEmailCode || changingEmail" @click="sendEmailChangeCode">
               {{ sendingEmailCode ? "发送中..." : emailChangeTicket.token ? "重新发送验证码" : "发送验证码" }}
             </button>
-            <button class="btn btn-accent" :disabled="changingEmail || !emailChangeTicket.token" @click="confirmEmailChange">
+            <button class="btn btn-accent" :disabled="changingEmail || sendingEmailCode || !emailChangeTicket.token" @click="confirmEmailChange">
               {{ changingEmail ? "更新中..." : "确认邮箱" }}
             </button>
           </div>
@@ -1148,6 +1154,7 @@
 
 
 <script setup>
+import { extractApiError as getErrorText } from "../utils/format";
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from "vue";
 import { RouterLink, useRoute, useRouter } from "vue-router";
 import TrainingHistory from "../components/training/TrainingHistory.vue";
@@ -1496,6 +1503,15 @@ const accountCancellationForm = reactive({
 
 const pendingRevisionCount = computed(() => pendingRevisionTotal.value);
 const activeTab = ref(normalizeProfileSection(route.params.section));
+const emailSection = ref(null);
+watch([emailSection, activeTab, () => route.query.focus], async ([section, tab, focus]) => {
+  if (!section || tab !== "security" || focus !== "email") return;
+  await nextTick();
+  if (!section.isConnected || activeTab.value !== "security" || route.query.focus !== "email") return;
+  section.scrollIntoView({ block: "center" });
+  section.querySelector(emailChangeForm.email ? 'input[type="password"]' : 'input[autocomplete="email"]')
+    ?.focus({ preventScroll: true });
+}, { flush: "post" });
 const activeProfileSection = computed(
   () => profileSections.value.find((item) => item.key === activeTab.value) || profileSections.value[0],
 );
@@ -1760,26 +1776,6 @@ function unpackListPayload(data, currentLength = 0) {
     count: Number.isFinite(data?.count) ? data.count : currentLength,
     next: typeof data?.next === "string" ? data.next : "",
   };
-}
-
-function getErrorText(error, fallback = "操作失败") {
-  const payload = error?.response?.data;
-  if (!payload) return fallback;
-  if (typeof payload === "string") return payload;
-  if (typeof payload.detail === "string") return payload.detail;
-  if (Array.isArray(payload)) return payload.join("；");
-  if (typeof payload === "object") {
-    const parts = [];
-    for (const [field, value] of Object.entries(payload)) {
-      if (Array.isArray(value)) {
-        parts.push(`${field}: ${value.join("，")}`);
-      } else if (typeof value === "string") {
-        parts.push(`${field}: ${value}`);
-      }
-    }
-    if (parts.length) return parts.join("；");
-  }
-  return fallback;
 }
 
 function summarizeText(value, maxLength = 160) {
@@ -2575,7 +2571,7 @@ async function saveProfile() {
 }
 
 async function sendEmailChangeCode() {
-  if (sendingEmailCode.value) return;
+  if (sendingEmailCode.value || changingEmail.value) return;
   if (!emailChangeForm.email.trim() || !emailChangeForm.current_password) {
     ui.info("请填写目标邮箱和当前密码");
     return;
@@ -2605,7 +2601,7 @@ async function sendEmailChangeCode() {
 }
 
 async function confirmEmailChange() {
-  if (changingEmail.value) return;
+  if (changingEmail.value || sendingEmailCode.value) return;
   if (!emailChangeTicket.token || !emailChangeForm.code.trim()) {
     ui.info("请先发送验证码并填写收到的验证码");
     return;
