@@ -179,7 +179,7 @@
             <button
               class="bookmark-round" type="button" :aria-pressed="Boolean(statusFor(row))"
               :disabled="Boolean(saving) || loadingProgress || Boolean(progressError)"
-              :aria-label="row.displayName + (statusFor(row) ? '，取消收藏' : '，收藏赛事资料')"
+              :aria-label="(saving === row.id ? '保存中' : statusFor(row) ? '已收藏，点击取消' : '收藏') + '，' + row.displayName"
               @click="toggleBookmark(row)"
             >
               <svg width="15" height="17" viewBox="0 0 16 18" :fill="statusFor(row) ? 'currentColor' : 'none'" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M3 1.5h10a1 1 0 0 1 1 1v14L8 13l-6 3.5v-14a1 1 0 0 1 1-1z"/></svg>

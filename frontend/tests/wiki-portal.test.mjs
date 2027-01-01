@@ -14,6 +14,7 @@ test("the homepage has a visible independent project support link and starts wit
   assert.match(desk, /<section id="support-project"[^>]*aria-labelledby="support-title"/);
   assert.match(desk, /class="star-link" href="https:\/\/github\.com\/NullResot\/AlgoWiki" target="_blank" rel="noopener noreferrer"/);
   assert.match(desk, /去 GitHub 点 Star/);
+  assert.match(desk, /aria-label="去 GitHub 点 Star（在新标签页打开 AlgoWiki 官方仓库）"/);
   assert.ok(desk.indexOf('id="support-project"') < desk.indexOf('class="task-list"'));
   assert.doesNotMatch(desk, /warmup|\/training\/(?:start|basics)|核对答案|今日挑战|去做题|做 Codeforces/);
 });
