@@ -36,6 +36,8 @@ html[data-theme="modern"] {
   --surface-chip: #edf2f6;
   --surface-warning: #fff2e6;
   --surface-warning-text: #ac5308;
+  --surface-emergency: #fce7e7;
+  --surface-emergency-text: #982a2a;
   --surface-overlay: #fff;
   --surface-highlight: #e8f6f1;
 
@@ -145,6 +147,8 @@ html[data-theme="midnight"] {
   --surface-chip: rgba(127, 167, 163, 0.11);
   --surface-warning: rgba(200, 167, 92, 0.12);
   --surface-warning-text: #d7ba72;
+  --surface-emergency: #402326;
+  --surface-emergency-text: #ffb6b6;
   --surface-overlay: rgba(5, 16, 20, 0.985);
   --surface-highlight: rgba(92, 174, 156, 0.09);
 
