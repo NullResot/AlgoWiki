@@ -1706,8 +1706,8 @@ onBeforeUnmount(() => {
   min-width: 18px;
   height: 18px;
   border-radius: 999px;
-  background: var(--accent);
-  color: #fff;
+  background: var(--accent-fill);
+  color: var(--accent-contrast);
   font-size: 11px;
   line-height: 18px;
   text-align: center;
@@ -2334,7 +2334,7 @@ onBeforeUnmount(() => {
   .nav-link--active { position: relative; }
   .nav-link--active::before {
     content: ""; position: absolute; bottom: 0; left: 10px; right: 8px;
-    height: 3px; background: var(--accent); border-radius: 4px 4px 0 0;
+    height: 3px; background: var(--accent-fill); border-radius: 4px 4px 0 0;
   }
 }
 @media (min-width: 1101px) and (max-width: 1640px) {

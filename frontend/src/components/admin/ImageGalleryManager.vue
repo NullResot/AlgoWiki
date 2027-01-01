@@ -640,7 +640,7 @@ onMounted(async () => {
 }
 
 .gallery-primary {
-  background: var(--accent);
+  background: var(--accent-fill);
   color: var(--accent-contrast);
   box-shadow: var(--accent-shadow);
 }
@@ -741,7 +741,7 @@ onMounted(async () => {
   display: block;
   height: 100%;
   border-radius: inherit;
-  background: var(--accent);
+  background: var(--accent-fill);
   transition: width var(--dur-base) var(--ease-out);
 }
 
@@ -925,7 +925,7 @@ onMounted(async () => {
 
 .gallery-select--checked {
   border-color: var(--accent);
-  background: var(--accent);
+  background: var(--accent-fill);
   color: var(--accent-contrast);
 }
 

@@ -19,6 +19,7 @@ html[data-theme="modern"] {
   --bg-3: transparent;
 
   --accent: #066954;
+  --accent-fill: var(--accent);
   --accent-contrast: #ffffff;
   --accent-soft: #e8f6f1;
   --accent-gradient: #066954;
@@ -223,8 +224,8 @@ html[data-theme="academic"] {
   --text: #231d18;
   --text-strong: #17120e;
   --text-soft: #5d554e;
-  --text-quiet: #7e7469;
-  --muted: rgba(35, 29, 24, 0.6);
+  --text-quiet: #6b6055;
+  --muted: #685e54;
   --hairline: rgba(71, 58, 45, 0.12);
   --hairline-strong: rgba(71, 58, 45, 0.2);
 
@@ -337,7 +338,9 @@ html[data-theme="geek"] {
   --bg-2: hsla(192, 88%, 64%, 0.12);
   --bg-3: hsla(330, 88%, 70%, 0.08);
 
-  --accent: #ffd23f;
+  /* Yellow belongs behind dark text; links need a darker color on paper. */
+  --accent: #594200;
+  --accent-fill: #ffd23f;
   --accent-contrast: #111111;
   --accent-soft: rgba(255, 210, 63, 0.22);
   --accent-gradient: linear-gradient(135deg, #ffe45c 0%, #ffca28 100%);
@@ -666,7 +669,7 @@ select {
   width: 4px;
   height: 24px;
   border-radius: 4px;
-  background: var(--accent);
+  background: var(--accent-fill);
 }
 
 .grid-two {
