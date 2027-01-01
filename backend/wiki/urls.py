@@ -100,11 +100,10 @@ from .pulse.views import (
     PulseAdminUnbindView,
     PulseAnswerView,
     PulseAtlasView,
-    PulseBindingStartView,
+    PulseCheckInView,
+    RetiredProblemActionView,
     PulseBindingVerifyView,
     PulseChallengeCheckView,
-    PulseChallengeChooseView,
-    PulseChallengeRerollView,
     PulseDiscussionAnswerView,
     PulseDiscussionDetailView,
     PulseDiscussionsView,
@@ -258,10 +257,11 @@ urlpatterns = [
         PulseTopicProposalsView.as_view(),
         name="pulse-topic-proposals",
     ),
+    path("pulse/check-in/", PulseCheckInView.as_view(), name="pulse-check-in"),
     path("pulse/vote/", PulseVoteView.as_view(), name="pulse-vote"),
     path(
         "pulse/codeforces/bind/start/",
-        PulseBindingStartView.as_view(),
+        RetiredProblemActionView.as_view(),
         name="pulse-binding-start",
     ),
     path(
@@ -276,12 +276,12 @@ urlpatterns = [
     ),
     path(
         "pulse/challenges/choose/",
-        PulseChallengeChooseView.as_view(),
+        RetiredProblemActionView.as_view(),
         name="pulse-challenge-choose",
     ),
     path(
         "pulse/challenges/reroll/",
-        PulseChallengeRerollView.as_view(),
+        RetiredProblemActionView.as_view(),
         name="pulse-challenge-reroll",
     ),
     path(

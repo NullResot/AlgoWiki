@@ -88,7 +88,7 @@
 
       <div class="actions">
         <PulseHeaderEntry />
-        <form class="top-search" role="search" @submit.prevent="submitTopSearch">
+        <form v-if="route.name !== 'home'" class="top-search" role="search" @submit.prevent="submitTopSearch">
           <span class="top-search-icon" aria-hidden="true"></span>
           <input
             ref="topSearchInputRef"
@@ -241,7 +241,7 @@
               </div>
               <div class="user-admin-links">
                 <RouterLink class="btn btn-mini" to="/profile/stars">我的收藏</RouterLink>
-                <RouterLink class="btn btn-mini" to="/profile/learning">学习记录</RouterLink>
+                <RouterLink class="btn btn-mini" to="/profile/learning">赛事投稿</RouterLink>
               </div>
               <div v-if="auth.isManager" class="user-admin-links">
                 <RouterLink
@@ -307,8 +307,8 @@
           </div>
         </form>
         <div class="mobile-shortcuts">
-          <RouterLink to="/pulse?focus=challenge">每日挑战</RouterLink>
-          <RouterLink to="/profile/learning">学习记录</RouterLink>
+          <RouterLink to="/pulse">今日话题</RouterLink>
+          <RouterLink to="/profile/learning">赛事投稿</RouterLink>
           <RouterLink to="/profile/stars">我的收藏</RouterLink>
         </div>
         <template v-for="item in primaryNav" :key="`mobile-${item.key}`">
@@ -547,7 +547,7 @@ const headerNavConfigMap = computed(() => {
 
 function friendlyNavTitle(key, title) {
   if (key === "competition-wiki" && /^竞赛\s*wiki$/i.test(title)) return "竞赛 Wiki";
-  if (key === "competitions" && title === "赛事专区") return "比赛与补题";
+  if (key === "competitions" && title === "赛事专区") return "赛事资料";
   if (key === "moments" && title === "动态") return "社区";
   return title;
 }
@@ -1059,7 +1059,11 @@ function handleGlobalShortcut(event) {
   if (!isCmdK && !isSlash) return;
 
   event.preventDefault();
-  if (topSearchInputRef.value && topSearchInputRef.value.offsetParent !== null) {
+  const homeField = route.name === "home" && !showMobileMenu.value && document.getElementById("wiki-query");
+  if (homeField) {
+    homeField.focus();
+    homeField.select();
+  } else if (topSearchInputRef.value && topSearchInputRef.value.offsetParent !== null) {
     topSearchInputRef.value.focus();
     topSearchInputRef.value.select?.();
   } else {

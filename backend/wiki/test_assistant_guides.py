@@ -24,10 +24,25 @@ from .models import (
 
 
 class StudyGuideTests(TestCase):
+    def test_home_guides_recommend_wiki_and_community_without_a_solver(self):
+        for message, target in (
+            ("怎么在 GitHub 给项目点 Star？", "/#support-project"),
+            ("刚进校队，从哪篇文章看起？", "/wiki?level=start"),
+            ("如何开始每日挑战？", "/pulse"),
+            ("怎么参与今日投票？", "/pulse"),
+            ("怎么收藏赛事资料？", "/profile/stars"),
+            ("在哪提交代码？", "/"),
+        ):
+            with self.subTest(message=message):
+                answer = build_training_digest(message)
+                self.assertEqual(answer["sources"][0]["url"], target)
+                self.assertNotRegex(answer["answer"], r"核对答案|先练计数|去洛谷|抽题|入门题单")
+                self.assertEqual(answer["usage"]["total_tokens"], 0)
+
     def test_student_navigation_does_not_require_private_account_data(self):
         for query, expected in (
-            ("新人刚进集训队，先做什么合适？", "/training/start"),
-            ("我刚学完语法，从哪练起", "/training/basics"),
+            ("新人刚进集训队，先做什么合适？", "/wiki?level=start"),
+            ("我刚学完语法，从哪练起", "/wiki?level=basics"),
             ("学校填错了，在哪编辑？", "/profile"),
             ("哪找我的收藏夹", "/profile/stars"),
             ("上一学期收藏的帖子去哪看", "/moments?feed=favorites"),
@@ -35,7 +50,7 @@ class StudyGuideTests(TestCase):
             ("账号邮箱在哪验证邮箱？", "/profile/security?focus=email"),
             ("密码忘了怎么重置", "/auth?mode=reset"),
             ("怎么查各高校的校队经费", "/school-surveys"),
-            ("我的补题进度在哪找", "/profile/learning"),
+            ("我的补题进度在哪找", "/profile/stars"),
         ):
             with self.subTest(query=query), self.assertNumQueries(0):
                 answer = build_training_digest(query)

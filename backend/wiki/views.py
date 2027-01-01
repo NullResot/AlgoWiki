@@ -2796,7 +2796,7 @@ class GlobalSearchView(APIView):
             results.append(
                 build_global_search_item(
                     item_type="practice_link",
-                    item_type_label="补题入口",
+                    item_type_label="赛事资料",
                     item_id=item.id,
                     title=practice_title(item),
                     summary=item.official_name or item.practice_links_note,
@@ -2806,7 +2806,7 @@ class GlobalSearchView(APIView):
                     author=item.created_by,
                     created_at=item.created_at,
                     updated_at=item.updated_at,
-                    location_label="赛事专区 / 补题入口",
+                    location_label="赛事专区 / 历年赛事",
                     meta={"year": item.year, "series": item.series, "stage": item.stage},
                 )
             )
@@ -14159,10 +14159,14 @@ class CompetitionPracticeLinkViewSet(viewsets.ReadOnlyModelViewSet):
         if progress:
             if not self.request.user.is_authenticated:
                 return queryset.none()
-            statuses = ("planned", "reviewing") if progress == "active" else (progress,)
-            queryset = queryset.filter(
-                progress_records__user=self.request.user, progress_records__status__in=statuses
-            )
+            if progress == "saved":
+                queryset = queryset.filter(progress_records__user=self.request.user)
+            else:
+                # Preserve older links and the original records without grading submissions.
+                statuses = ("planned", "reviewing") if progress == "active" else (progress,)
+                queryset = queryset.filter(
+                    progress_records__user=self.request.user, progress_records__status__in=statuses
+                )
 
         year = self.request.query_params.get("year")
         if isinstance(year, str) and year.strip():

@@ -9,13 +9,9 @@ export const pulseApi = {
   answers: (params = {}) => dataOf(api.get("/pulse/answers/", { params })),
   answer: (content_md) => dataOf(api.post("/pulse/answers/", { content_md })),
   vote: (option_id) => dataOf(api.post("/pulse/vote/", { option_id })),
-  startBinding: (handle) => dataOf(api.post("/pulse/codeforces/bind/start/", { handle })),
-  verifyBinding: (verification_id) =>
-    dataOf(api.post("/pulse/codeforces/bind/verify/", { verification_id })),
+  checkIn: () => dataOf(api.post("/pulse/check-in/")),
   selfUnbind: (current_password) =>
     dataOf(api.post("/pulse/codeforces/unbind/", { current_password })),
-  chooseChallenge: (mode) => dataOf(api.post("/pulse/challenges/choose/", { mode })),
-  rerollChallenge: () => dataOf(api.post("/pulse/challenges/reroll/")),
   checkChallenge: (assignment_id) =>
     dataOf(api.post("/pulse/challenges/check/", { assignment_id })),
   createMakeup: (target_date, kind) =>

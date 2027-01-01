@@ -9,12 +9,12 @@
     </div>
     <div class="pulse-sheet__copy">
       <span class="pulse-sheet__eyebrow">MIDNIGHT PULSE · LIVE</span>
-      <h2 id="pulse-sheet-title">今夜，AlgoWiki 收到三束新信号</h2>
-      <p>一个值得争论的问题、一条只属于你的训练轨道，以及全站观点正在形成的星体纹理。</p>
+      <h2 id="pulse-sheet-title">今日话题已更新</h2>
+      <p>查阅今日推荐章节、参与讨论和投票，或在个人星图中查看签到记录。</p>
     </div>
     <ol class="pulse-sheet__events">
       <li :class="{ done: isQuestionDone }"><span>01</span><strong>回答今日脑洞</strong><small>点亮知识核心</small></li>
-      <li :class="{ done: isChallengeDone }"><span>02</span><strong>完成 A / B 挑战</strong><small>点亮训练轨道</small></li>
+      <li :class="{ done: isChallengeDone }"><span>02</span><strong>阅读今日专题</strong><small>可直接签到</small></li>
       <li :class="{ done: isPollDone }"><span>03</span><strong>投下今日立场</strong><small>写入星体纹理</small></li>
     </ol>
     <div class="pulse-sheet__action">
@@ -23,7 +23,7 @@
         <span>今日观测进度</span>
       </div>
       <RouterLink :to="{ name: 'pulse' }" class="pulse-sheet__button" @click="$emit('close')">
-        进入午夜脉冲剧场 <span>↗</span>
+        查看今日话题 <span>↗</span>
       </RouterLink>
     </div>
   </section>

@@ -9173,7 +9173,7 @@ class AssistantApiTests(APITestCase):
         )
         self.assertEqual(
             public_response.data["teaser_message"],
-            "查赛程、找题目，或问一个训练问题",
+            "查资料、看赛程、问竞赛术语",
         )
         self.assertNotIn("api_key_encrypted", public_response.data)
 
@@ -9187,7 +9187,7 @@ class AssistantApiTests(APITestCase):
         self.assertNotIn("api_key_encrypted", items[0])
         self.assertNotIn("api_key_input", items[0])
 
-    def test_chat_system_prompt_gives_progressive_hints(self):
+    def test_chat_system_prompt_is_a_knowledge_guide_not_a_judge(self):
         messages = build_chat_messages_compact(
             config=self.config,
             message="AlgoWiki 是什么？",
@@ -9197,7 +9197,9 @@ class AssistantApiTests(APITestCase):
 
         self.assertTrue(messages)
         self.assertEqual(messages[0]["role"], "system")
-        self.assertIn("先给一个提示", messages[0]["content"])
+        self.assertIn("知识库", messages[0]["content"])
+        self.assertIn("不布置习题", messages[0]["content"])
+        self.assertIn("不评判代码是否通过", messages[0]["content"])
         self.assertIn("证据不足", messages[0]["content"])
         self.assertNotIn("杂鱼", messages[0]["content"])
         self.assertNotIn("主人", messages[0]["content"])

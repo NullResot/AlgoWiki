@@ -4,7 +4,7 @@ import api from "../services/api";
 
 const BUILTIN_SECTION_TITLES = {
   calendar: "常规赛",
-  practice: "历年补题",
+  practice: "历年赛事",
   tricks: "trick技巧",
   schedule: "锦标赛",
   notice: "赛事公告",

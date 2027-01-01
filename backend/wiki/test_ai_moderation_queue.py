@@ -95,7 +95,7 @@ class AIModerationFailClosedTests(TestCase):
         self.assertIsNotNone(record.next_retry_at)
 
     @patch("wiki.ai_moderation.invoke_ai_moderation_completion")
-    def test_safe_daily_answer_is_published_and_rewarded_after_review(self, invoke):
+    def test_safe_daily_answer_is_published_after_review_without_draw_tickets(self, invoke):
         invoke.return_value = self.safe_payload()
 
         answer = submit_daily_answer(
@@ -107,7 +107,10 @@ class AIModerationFailClosedTests(TestCase):
         answer.refresh_from_db()
         invoke.assert_called_once()
         self.assertEqual(answer.status, Answer.Status.VISIBLE)
-        self.assertEqual(get_wallet(self.user)[PulseLedgerEntry.Asset.REROLL], 1)
+        self.assertEqual(get_wallet(self.user)[PulseLedgerEntry.Asset.REROLL], 0)
+        self.assertTrue(answer.question.pulse_edition.user_days.filter(
+            user=self.user, community_completed_at__isnull=False,
+        ).exists())
         self.assertTrue(
             AIModerationRecord.objects.filter(
                 target_id=answer.id,

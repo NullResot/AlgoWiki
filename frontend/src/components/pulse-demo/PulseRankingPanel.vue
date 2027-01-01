@@ -1,7 +1,7 @@
 <template>
   <section class="ranking-panel">
     <header class="ranking-head">
-      <div><span>LIVE SIGNAL BOARD</span><h2>脉冲排行榜</h2><p>挑战积分来自 Codeforces 公开完成证据；同分时按更早完成时间排序。</p></div>
+      <div><span>LIVE SIGNAL BOARD</span><h2>脉冲排行榜</h2><p>保留原有积分记录。日常签到不会产生比赛积分。</p></div>
       <div class="ranking-switches" aria-label="排行榜口径"><span class="ranking-badge">按总积分排行</span></div>
     </header>
 
@@ -22,7 +22,7 @@
         </div>
         <p v-if="scope === 'rating'" class="rating-range-note">
           <template v-if="ratingRange">当前 Rating <strong>{{ ratingRange.rating }}</strong><i></i>当前分段 <strong>{{ ratingRange.label }}</strong></template>
-          <template v-else>绑定 Codeforces 后将显示你所在的 Rating 分段。</template>
+          <template v-else>尚无可用的历史 Rating 记录。</template>
         </p>
       </div>
       <label class="page-size">每页

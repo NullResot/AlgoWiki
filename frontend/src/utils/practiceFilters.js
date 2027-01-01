@@ -1,4 +1,4 @@
-import { progressLabels } from "./training.js";
+import { savedRecordTypes } from "./training.js";
 
 export const seriesOptions = [
   { key: "all", name: "全部赛事" },
@@ -24,7 +24,7 @@ export function readPracticeFilters(query) {
     year: /^\d{4}$/.test(value("year")) ? value("year") : "all",
     series: validOption(seriesOptions, value("series")),
     stage: validOption(stageOptions, value("stage")),
-    progress: ["active", ...Object.keys(progressLabels)].includes(value("progress")) ? value("progress") : "all",
+    progress: ["active", "saved", ...savedRecordTypes].includes(value("progress")) ? "saved" : "all",
     has_links: value("has_links") === "1",
     page: /^[1-9]\d{0,5}$/.test(value("page")) ? Number(query.page) : 1,
     practice: /^[1-9]\d{0,17}$/.test(value("practice")) ? value("practice") : "",
@@ -44,6 +44,7 @@ export function practiceParams(filters) {
 }
 
 export function matchesProgress(item, progress) {
+  if (progress === "saved") return true;
   return progress === "active" ? item.status !== "reviewed" : item.status === progress;
 }
 

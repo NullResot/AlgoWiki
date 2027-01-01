@@ -1,12 +1,12 @@
 <template>
   <section class="missing">
     <h1>这个页面找不到了</h1>
-    <p>链接可能已过期。可以用文章名或赛站名搜索，或回首页继续训练。</p>
+    <p>链接可能已过期。可以用文章名或赛站名搜索，或回首页浏览知识库。</p>
     <form role="search" @submit.prevent="search">
       <input v-model.trim="query" type="search" class="input" placeholder="例如 二分、ICPC 西安" aria-label="搜索全站" />
       <button class="btn btn-accent" :disabled="!query" type="submit">搜索</button>
     </form>
-    <RouterLink to="/">返回训练首页</RouterLink>
+    <RouterLink to="/">返回首页</RouterLink>
   </section>
 </template>
 

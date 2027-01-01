@@ -106,9 +106,9 @@ const reviewSections = [
 const routes = [
   { path: "/", name: "home", component: HomePage },
   {
+    // Retired warm-up URLs lead to the corresponding public reading chapter.
     path: "/training/:level(start|basics)",
-    name: "training",
-    component: () => import("../pages/TrainingPage.vue"),
+    redirect: to => ({ name: "wiki", query: { level: to.params.level } }),
   },
   {
     path: "/pulse",
@@ -297,6 +297,12 @@ router.beforeEach(async (to) => {
     return { name: "competitions", query: { tab: "calendar" } };
   }
 
+  if (to.name === "pulse" && to.query.focus === "challenge") {
+    const query = { ...to.query };
+    delete query.focus;
+    return { name: "pulse", query, hash: to.hash, replace: true };
+  }
+
   const requiresProtected = Boolean(
     to.meta.requiresAuth || to.meta.requiresManager || to.meta.requiresSuperAdmin,
   );
@@ -337,15 +343,15 @@ router.afterEach((to, from, failure) => {
     return;
   }
   const titles = {
-    home: "算法竞赛训练", training: to.params.level === "basics" ? "基础训练" : "入门题单",
-    pulse: "今日脉冲", announcements: "站内公告",
+    home: "算法竞赛知识库",
+    pulse: "今日话题", announcements: "站内公告",
     competitions: "比赛与补题", "school-surveys": "高校校队调研", contributions: "贡献榜",
     search: "站内搜索", wiki: "竞赛 Wiki", article: "竞赛 Wiki", moments: "社区动态",
     "pulse-discussions": "每日讨论", "pulse-discussion-detail": "每日讨论",
     profile: "个人中心", "profile-section": "个人中心", extra: "文档", auth: "账号登录",
     "not-found": "页面不存在",
   };
-  const title = titles[to.name] || (to.meta.requiresManager ? "管理与审核" : "算法竞赛训练");
+  const title = titles[to.name] || (to.meta.requiresManager ? "管理与审核" : "算法竞赛知识库");
   document.title = title + " · AlgoWiki";
   const isInitialNavigation = !from.name;
   // Vue Router resolves the first component asynchronously. It should be
