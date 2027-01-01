@@ -295,12 +295,14 @@ def build_training_digest(query: str):
         target = ("训练首页", "/")
         answer = "AlgoWiki 帮你找入门题单、比赛时间和往届真题。先在首页选择当前基础，或直接进入历年补题，按赛站记录复盘进度。"
     elif question in {"刚入门，第一道题怎么选", "新手怎么入门", "零基础怎么开始", "怎么开始学算法竞赛", "如何开始入门算法竞赛"}:
-        article = Article.objects.filter(
-            category__is_visible=True, category__slug__in=["xcpc-stages", "milestones"],
-            status=Article.Status.PUBLISHED, title__contains="完全小白",
-        ).order_by("display_order", "pk").first()
-        target = ("入门题单", f"/wiki/{article.pk}") if article else ("竞赛 Wiki", "/wiki")
-        answer = "先选一道只需读入、计算、输出的题。用纸笔算出样例，再写代码提交。通过后，试试最小输入和边界数据。"
+        target = ("入门题单", "/training/start")
+        answer = "从入门题单的 A+B 开始。用纸笔算出样例，再去洛谷提交代码。通过后，试试输入中有负数的情况。"
+    elif question in {"会写循环，接下来练什么", "会写循环接下来练什么", "有语法基础怎么练", "基础题单在哪"}:
+        target = ("基础题单", "/training/basics")
+        answer = "先练计数。写循环前，想清楚遇到恰好相等的情况算不算。再练整数运算和按时间顺序模拟。"
+    elif question in {"代码提交后显示 wa 怎么办", "代码提交后显示wa怎么办", "wa 怎么办", "wa怎么办"}:
+        target = ("基础题单", "/training/basics")
+        answer = "WA 表示答案错误。先比对样例的行数和空格，删掉额外输出。然后自己造最小输入和刚好等于边界的输入，手算预期结果，找出程序第一次和预期不同的地方。"
     elif question in {"怎么开始赛后补题", "补题链接在哪里看", "怎么补题", "找不到补题链接怎么办", "补题入口在哪"}:
         tab = _section_keys().get("practice", "practice")
         target = ("历年补题", f"/competitions?tab={tab}")

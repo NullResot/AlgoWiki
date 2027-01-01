@@ -276,14 +276,6 @@ async function fetchAll(path, params = {}, signal) {
   return merged;
 }
 
-function getErrorText(error, fallback = "加载失败") {
-  const payload = error?.response?.data;
-  if (!payload) return fallback;
-  if (typeof payload === "string") return payload;
-  if (typeof payload?.detail === "string") return payload.detail;
-  return fallback;
-}
-
 const sourceOptions = computed(() => {
   const map = new Map(defaultSources.map((item) => [item.key, { ...item }]));
   for (const item of Array.isArray(taxonomy.value?.sources) ? taxonomy.value.sources : []) {

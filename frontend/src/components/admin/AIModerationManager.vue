@@ -260,6 +260,7 @@
 </template>
 
 <script setup>
+import { extractApiError as getErrorText } from "../../utils/format";
 import { onMounted, reactive, ref } from "vue";
 
 import api from "../../services/api";
@@ -402,22 +403,6 @@ function buildPayload() {
     });
   }
   return payload;
-}
-
-function getErrorText(error, fallback = "操作失败") {
-  const payload = error?.response?.data;
-  if (!payload) return error?.message || fallback;
-  if (typeof payload === "string") return payload;
-  if (typeof payload.detail === "string") return payload.detail;
-  const parts = [];
-  for (const [field, value] of Object.entries(payload)) {
-    if (Array.isArray(value)) {
-      parts.push(`${field}: ${value.join("；")}`);
-    } else if (typeof value === "string") {
-      parts.push(`${field}: ${value}`);
-    }
-  }
-  return parts.join("；") || fallback;
 }
 
 async function loadConfig() {

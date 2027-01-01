@@ -1,6 +1,7 @@
 ﻿<template>
   <section class="wiki-layout">
-    <aside class="wiki-toc" :class="{ 'is-mobile-open': mobileTocOpen }">
+    <aside ref="tocPanel" class="wiki-toc" :class="{ 'is-mobile-open': mobileTocOpen }"
+      @keydown.esc="closeMobileToc" @focusout="onTocFocusOut">
       <label class="chapter-picker">
         <span>竞赛 Wiki</span>
         <select :value="currentCategory?.slug || ''" aria-label="切换 Wiki 章节" @change="openCategory">
@@ -14,6 +15,7 @@
         <div class="wiki-toc-section-head wiki-toc-section-head--primary">
           <button
             class="wiki-toc-mobile-toggle"
+            ref="tocButton"
             type="button"
             :aria-expanded="mobileTocOpen"
             aria-controls="wiki-chapter-toc-body"
@@ -21,7 +23,7 @@
           >
             <span class="wiki-toc-title-wrap">
               <span class="wiki-toc-title-icon" aria-hidden="true"></span>
-              <span>当前章节目录</span>
+              <span>目录</span>
             </span>
             <span class="wiki-toc-mobile-right">
               <span class="toc-count tabular-nums">{{ chapterTocVisibleItems.length }}</span>
@@ -71,6 +73,7 @@
               <button
                 class="toc-sub-link"
                 type="button"
+                :aria-current="node.anchorId === activeChapterAnchorId ? 'location' : undefined"
                 @click="handleTocNodeClick(node)"
               >
                 {{ node.text }}
@@ -195,6 +198,7 @@
 </template>
 
 <script setup>
+import { extractApiError as getErrorText } from "../utils/format";
 import {
   computed,
   nextTick,
@@ -236,6 +240,22 @@ const articlesError = ref("");
 const publishingArticle = ref(false);
 const loadedCategoryKey = ref("");
 const mobileTocOpen = ref(false);
+const tocPanel = ref(null);
+const tocButton = ref(null);
+
+function closeMobileToc() {
+  if (!mobileTocOpen.value) return;
+  mobileTocOpen.value = false;
+  tocButton.value?.focus({ preventScroll: true });
+}
+
+function onTocFocusOut(event) {
+  if (event.relatedTarget && !tocPanel.value?.contains(event.relatedTarget)) mobileTocOpen.value = false;
+}
+
+function onOutsidePointer(event) {
+  if (mobileTocOpen.value && !tocPanel.value?.contains(event.target)) mobileTocOpen.value = false;
+}
 const showPublish = ref(false);
 const syncingRoute = ref(false);
 const fallbackSummary = ref(null);
@@ -346,7 +366,7 @@ function openCategory(event) {
 
 function updateOutline(article) {
   if (article?.id !== selectedChapterArticle.value?.id) return;
-  currentOutline.value = { id: article.id, title: article.title, content_md: article.content_md };
+  currentOutline.value = article;
 }
 
 const chapterTocTree = computed(() =>
@@ -411,7 +431,7 @@ async function loadCategories() {
     } catch (fallbackError) {
       notifyLoadError(
         fallbackError,
-        "分类加载失败，请确认后端服务已启动并执行 migrate",
+        "章节目录暂时无法加载，请稍后重试。",
       );
     }
   } finally {
@@ -495,7 +515,7 @@ async function loadArticles() {
     } catch (fallbackError) {
       articlesError.value = getErrorText(
         fallbackError,
-        "条目加载失败，请确认后端服务已启动并执行 migrate",
+        "暂时无法加载这一章。请稍后重试或选择其他章节。",
       );
       notifyLoadError(fallbackError, articlesError.value);
     }
@@ -521,66 +541,6 @@ function sortCategories(a, b) {
     String(b?.name || ""),
     "zh-Hans-CN",
   );
-}
-
-function stripInlineMarkdown(text) {
-  return String(text || "")
-    .replace(/`([^`]+)`/g, "$1")
-    .replace(/\*\*([^*]+)\*\*/g, "$1")
-    .replace(/\*([^*]+)\*/g, "$1")
-    .replace(/\[([^\]]+)\]\(([^)]+)\)/g, "$1")
-    .replace(/!\[[^\]]*\]\([^)]*\)/g, "[图片]")
-    .trim();
-}
-
-function normalizeAnchorText(text) {
-  return String(text || "")
-    .trim()
-    .toLowerCase()
-    .replace(/[^\w\u4e00-\u9fa5\s-]/g, "")
-    .replace(/\s+/g, "-")
-    .slice(0, 64);
-}
-
-function parseArticleHeadingLines(contentMd) {
-  const lines = String(contentMd || "").split(/\r?\n/);
-  const items = [];
-  let index = 0;
-  let fencedCode = null;
-  for (const line of lines) {
-    const fenceMatch = line.match(/^\s{0,3}(`{3,}|~{3,})/);
-    if (fenceMatch) {
-      const marker = fenceMatch[1];
-      const markerChar = marker[0];
-      if (!fencedCode) {
-        fencedCode = { char: markerChar, length: marker.length };
-      } else if (
-        markerChar === fencedCode.char &&
-        marker.length >= fencedCode.length
-      ) {
-        fencedCode = null;
-      }
-      continue;
-    }
-    if (fencedCode) continue;
-    const match = line.match(/^(#{1,6})\s+(.+)$/);
-    if (!match) continue;
-    const level = match[1].length;
-    const text = stripInlineMarkdown(match[2]);
-    if (!text) continue;
-    index += 1;
-    items.push({ level, text, index });
-  }
-  return items;
-}
-
-function normalizeHeadingAnchorId(text, articleId, counts) {
-  const base = normalizeAnchorText(text) || "section";
-  const count = counts.get(base) || 0;
-  const nextCount = count + 1;
-  counts.set(base, nextCount);
-  const normalizedId = nextCount === 1 ? base : `${base}-${nextCount}`;
-  return `article-${articleId}-${normalizedId}`;
 }
 
 function isSelectedChapterNode(node) {
@@ -627,16 +587,13 @@ function buildHeadingTree(articleItem) {
     children: [],
   };
   const stack = [root];
-  const headingIdCounts = new Map();
-  const items = parseArticleHeadingLines(articleItem?.content_md);
-
-  for (const item of items) {
+  for (const item of articleItem?.headings || []) {
     const node = {
       id: `a-${articleId}-h-${item.index}`,
       articleId,
       text: item.text,
       level: item.level,
-      anchorId: normalizeHeadingAnchorId(item.text, articleId, headingIdCounts),
+      anchorId: item.anchorId,
       children: [],
     };
 
@@ -649,6 +606,8 @@ function buildHeadingTree(articleItem) {
     stack.push(node);
   }
 
+  const only = root.children.length === 1 && root.children[0];
+  if (only && root.text.split("｜").pop().trim() === only.text) root.children = only.children;
   return root;
 }
 
@@ -730,8 +689,15 @@ function flattenMajorChapterNodes(nodes, output = []) {
 }
 
 function buildDefaultExpandedIds(tree) {
-  void tree;
-  return new Set();
+  const expanded = new Set();
+  const selected = tree.find(isSelectedChapterNode);
+  if (selected?.children.length) {
+    expanded.add(selected.id);
+    for (const section of selected.children) {
+      if (section.children.length) expanded.add(section.id);
+    }
+  }
+  return expanded;
 }
 
 function buildCategoryDirectoryTree(list) {
@@ -860,11 +826,11 @@ async function handleTocNodeClick(node) {
     nextArticleId &&
     String(selectedChapterArticle.value?.id || "") !== nextArticleId;
   if (articleChanged) {
-    saveCurrentCategoryScrollPosition();
-    selectedChapterArticleId.value = nextArticleId;
+    // Let the route watcher save the previous article before changing ids.
     await router.push(articleRoute({ id: nextArticleId }));
-    await nextTick();
+    return;
   }
+  await nextTick();
   if (node.hasChildren && !isTocExpanded(node.id)) {
     const next = new Set(chapterTocExpandedIds.value);
     next.add(node.id);
@@ -892,6 +858,7 @@ function getCurrentCategoryScrollKey() {
 
 function saveCurrentCategoryScrollPosition() {
   if (typeof window === "undefined") return;
+  if (!currentOutline.value || currentOutline.value.id !== selectedChapterArticle.value?.id) return;
   const key = getCurrentCategoryScrollKey();
   if (!key) return;
   categoryScrollPositions.set(key, window.scrollY || 0);
@@ -904,7 +871,8 @@ function restoreCurrentCategoryScrollPosition() {
     key && categoryScrollPositions.has(key)
       ? Number(categoryScrollPositions.get(key) || 0)
       : 0;
-  window.scrollTo({ top: nextTop, behavior: "auto" });
+  // The site's default smooth scrolling would save intermediate positions.
+  window.scrollTo({ top: nextTop, behavior: "instant" });
   chapterLastScrollY = nextTop;
 }
 
@@ -916,7 +884,9 @@ function scrollToAnchor(anchorId) {
     window.clearTimeout(anchorRevealTimerId);
     anchorRevealTimerId = 0;
   }
-  const safeTop = PAGE_SCROLL_TOP_OFFSET + PAGE_SCROLL_REVEAL_PADDING;
+  const stickyBottom = window.innerWidth <= 1200 && tocPanel.value
+    ? parseFloat(getComputedStyle(tocPanel.value).top) + tocPanel.value.offsetHeight : 0;
+  const safeTop = Math.max(PAGE_SCROLL_TOP_OFFSET, stickyBottom || 0) + PAGE_SCROLL_REVEAL_PADDING;
   const targetTop = Math.max(
     0,
     window.scrollY + node.getBoundingClientRect().top - safeTop,
@@ -1233,29 +1203,6 @@ async function handleEmbeddedArticleDeleted() {
   await loadArticles();
 }
 
-function getErrorText(error, fallback = "操作失败") {
-  const payload = error?.response?.data;
-  if (!payload) {
-    if (error?.message) return `${fallback}（${error.message}）`;
-    return fallback;
-  }
-  if (typeof payload === "string") return payload;
-  if (typeof payload.detail === "string") return payload.detail;
-  if (Array.isArray(payload)) return payload.join("；");
-  if (typeof payload === "object") {
-    const parts = [];
-    for (const [field, value] of Object.entries(payload)) {
-      if (Array.isArray(value)) {
-        parts.push(`${field}: ${value.join("，")}`);
-      } else if (typeof value === "string") {
-        parts.push(`${field}: ${value}`);
-      }
-    }
-    if (parts.length) return parts.join("；");
-  }
-  return fallback;
-}
-
 function notifyLoadError(error, fallback) {
   if (isRequestCanceled(error)) {
     return;
@@ -1273,6 +1220,7 @@ function notifyLoadError(error, fallback) {
 }
 
 onMounted(async () => {
+  document.addEventListener("pointerdown", onOutsidePointer);
   try {
     // A direct link already supplies the category, so fetch both in parallel.
     const knownCategory = Boolean(filters.category);
@@ -1291,6 +1239,7 @@ onMounted(async () => {
 });
 
 onBeforeUnmount(() => {
+  document.removeEventListener("pointerdown", onOutsidePointer);
   saveCurrentCategoryScrollPosition();
   stopChapterScrollSync();
 });
@@ -1302,7 +1251,9 @@ watch(
     chapterTocExpandedIds.value = buildDefaultExpandedIds(tree);
     activeChapterAnchorId.value =
       getSelectedChapterRootNode()?.anchorId || tree[0]?.anchorId || "";
+    if (!currentOutline.value || currentOutline.value.id !== selectedChapterArticle.value?.id) return;
     await nextTick();
+    if (tree !== chapterTocTree.value) return;
     restoreCurrentCategoryScrollPosition();
     startChapterScrollSync();
   },
@@ -1311,17 +1262,11 @@ watch(
 
 watch(
   () => selectedChapterArticle.value?.id,
-  async (id, previousId) => {
-    if (!id) return;
-    const rootAnchorId = getSelectedChapterRootNode()?.anchorId || "";
-    if (rootAnchorId) {
-      activeChapterAnchorId.value = rootAnchorId;
-    }
-    await nextTick();
-    if (previousId && id !== previousId) {
-      restoreCurrentCategoryScrollPosition();
-    }
-    startChapterScrollSync();
+  () => {
+    stopChapterScrollSync();
+    currentOutline.value = null;
+    mobileTocOpen.value = false;
+    chapterActiveLockUntil = 0;
   },
 );
 
@@ -2309,9 +2254,45 @@ watch(
   }
 }
 @media (max-width: 1200px) {
+  .wiki-layout { gap: 16px; }
+  .wiki-layout .wiki-toc {
+    z-index: 12;
+    position: sticky;
+    top: 72px;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 12px;
+    padding: 7px 10px;
+    border: 1px solid var(--hairline);
+    border-radius: var(--radius-sm);
+    background: var(--surface);
+    box-shadow: var(--shadow-sm);
+  }
+  .chapter-picker { display: block; min-width: 0; margin: 0; }
+  .chapter-picker span { display: none; }
+  .chapter-picker select { font-size: 16px; height: 42px; }
+  .wiki-toc-block { display: block; }
+  .wiki-toc-title-wrap { gap: 6px; }
   .wiki-toc-mobile-toggle { display: flex; min-height: 42px; }
   .wiki-toc-desktop-title, .wiki-toc-desktop-count { display: none; }
   .wiki-toc-body:not(.is-mobile-open) { display: none; }
-  .wiki-toc-body.is-mobile-open { max-height: 46dvh; overflow-y: auto; }
+  .wiki-toc-body.is-mobile-open {
+    position: absolute; top: 100%; inset-inline: 0; padding: 8px;
+    border: 1px solid var(--hairline);
+    border-radius: var(--radius-sm);
+    background: var(--surface);
+    box-shadow: var(--shadow-md);
+  }
+  .toc-chapter-list {
+    max-height: 48vh;
+    max-height: min(52dvh, calc(100dvh - 160px));
+    overscroll-behavior: contain;
+  }
+}
+@media (max-width: 1100px) {
+  .wiki-layout .wiki-toc { top: 62px; }
+}
+@media (max-width: 620px) {
+  .wiki-layout .wiki-toc { top: 58px; }
 }
 </style>

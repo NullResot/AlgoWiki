@@ -890,6 +890,7 @@
 </template>
 
 <script setup>
+import { extractApiError as getErrorText } from "../utils/format";
 import { computed, reactive, ref, watch } from "vue";
 import { RouterLink, useRoute, useRouter } from "vue-router";
 
@@ -1217,26 +1218,6 @@ function buildAppendReviewNotePath(section, itemId) {
 
 function isAppendingReviewNote(section, itemId) {
   return appendingReviewNoteKey.value === `${section}:${itemId}`;
-}
-
-function getErrorText(error, fallback = "操作失败") {
-  const payload = error?.response?.data;
-  if (!payload) return error?.message || fallback;
-  if (typeof payload === "string") return payload;
-  if (typeof payload.detail === "string") return payload.detail;
-  if (Array.isArray(payload)) return payload.join("；");
-  if (typeof payload === "object") {
-    const parts = [];
-    for (const [field, value] of Object.entries(payload)) {
-      if (Array.isArray(value)) {
-        parts.push(`${field}: ${value.join("，")}`);
-      } else if (typeof value === "string") {
-        parts.push(`${field}: ${value}`);
-      }
-    }
-    if (parts.length) return parts.join("；");
-  }
-  return fallback;
 }
 
 function unpackListPayload(data) {

@@ -3,12 +3,12 @@
 </template>
 
 <script setup lang="ts">
-import { computed, ref } from "vue";
+import { ref } from "vue";
 import { useMarkdownCodeCopy } from "../composables/useMarkdownCodeCopy";
-import { renderMarkdown } from "../services/markdown";
+import { useMarkdownPreview } from "../composables/useMarkdownPreview";
 
 const props = defineProps<{ text: string }>();
 const container = ref(null);
-const html = computed(() => renderMarkdown(props.text));
+const html = useMarkdownPreview(() => props.text);
 useMarkdownCodeCopy(container, () => html.value);
 </script>

@@ -60,6 +60,7 @@
 </template>
 
 <script setup>
+import { extractApiError as getErrorText } from "../../utils/format";
 import { computed, onMounted, ref } from "vue";
 
 import SkeletonBlock from "../SkeletonBlock.vue";
@@ -77,14 +78,6 @@ const maxRecentDayViews = computed(() => {
   const rows = Array.isArray(stats.value?.recent_days) ? stats.value.recent_days : [];
   return Math.max(...rows.map((item) => Number(item.page_views) || 0), 1);
 });
-
-function getErrorText(error, fallback = "操作失败") {
-  const payload = error?.response?.data;
-  if (!payload) return error?.message || fallback;
-  if (typeof payload === "string") return payload;
-  if (typeof payload.detail === "string") return payload.detail;
-  return fallback;
-}
 
 async function loadStats() {
   loading.value = true;

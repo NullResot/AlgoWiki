@@ -64,7 +64,9 @@ function normalizeRateLimitError(error) {
     ? `操作过于频繁，请在 ${waitSeconds} 秒后重试。`
     : "操作过于频繁，请稍后再试。";
 
-  if (requestUrl.includes("/auth/login/")) {
+  if (response.data?.code === "image_upload_limited" && typeof response.data.detail === "string" && response.data.detail.trim()) {
+    detail = response.data.detail.trim();
+  } else if (requestUrl.includes("/auth/login/")) {
     detail = waitSeconds
       ? `登录尝试过于频繁，请在 ${waitSeconds} 秒后重试。`
       : "登录尝试过于频繁，请稍后再试。";

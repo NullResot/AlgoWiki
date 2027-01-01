@@ -1760,7 +1760,7 @@ async function applyRouteTrickQuery(rawTrickId) {
     selectedTrickId.value = Number(data.id);
   } catch (error) {
     selectedTrickId.value = null;
-    ui.error(getErrorText(error, "目标 trick 暂时不可查看"));
+    ui.error(extractApiError(error, "目标 trick 暂时不可查看"));
   }
 }
 
@@ -1847,7 +1847,7 @@ async function masterTrick(item) {
       await loadTricks(1);
     }
   } catch (error) {
-    ui.error(getErrorText(error, "标记掌握失败"));
+    ui.error(extractApiError(error, "标记掌握失败"));
   } finally {
     trickMasteryBusyIds.value = trickMasteryBusyIds.value.filter(
       (value) => value !== trickId,
@@ -1871,7 +1871,7 @@ async function toggleTrickLike(item) {
     const { data } = await api.post(`/tricks/${trickId}/${action}/`, {});
     syncTrickRecord(data);
   } catch (error) {
-    ui.error(getErrorText(error, "点赞操作失败"));
+    ui.error(extractApiError(error, "点赞操作失败"));
   } finally {
     trickLikeBusyIds.value = trickLikeBusyIds.value.filter(
       (value) => value !== trickId,
@@ -1902,20 +1902,12 @@ async function toggleTrickDownvote(item) {
       ui.success("已点踩该 trick");
     }
   } catch (error) {
-    ui.error(getErrorText(error, item?.is_downvoted ? "取消点踩失败" : "点踩失败"));
+    ui.error(extractApiError(error, item?.is_downvoted ? "取消点踩失败" : "点踩失败"));
   } finally {
     trickDownvoteBusyIds.value = trickDownvoteBusyIds.value.filter(
       (value) => value !== trickId,
     );
   }
-}
-
-function getErrorText(error, fallback = "操作失败") {
-  const payload = error?.response?.data;
-  if (!payload) return fallback;
-  if (typeof payload === "string") return payload;
-  if (typeof payload.detail === "string") return payload.detail;
-  return fallback;
 }
 
 function applyPageToForm(item) {
@@ -2016,7 +2008,7 @@ async function savePage() {
     showPageEditor.value = false;
     ui.success("页面已更新");
   } catch (error) {
-    ui.error(getErrorText(error, "页面保存失败"));
+    ui.error(extractApiError(error, "页面保存失败"));
   } finally {
     savingPage.value = false;
   }
@@ -2047,7 +2039,7 @@ async function loadTrickPageContributors() {
     trickPageContributors.value = Array.isArray(data) ? data : [];
     trickContributorsLoaded.value = true;
   } catch (error) {
-    if (!isRequestCanceled(error)) ui.error(getErrorText(error, "录入者加载失败，请重试"));
+    if (!isRequestCanceled(error)) ui.error(extractApiError(error, "录入者加载失败，请重试"));
   } finally {
     if (requests.release("trick-credits", controller)) loadingCredits.value = false;
   }
@@ -2085,7 +2077,7 @@ async function loadTricks(pageNo = 1) {
       await loadTricks(1);
       return;
     }
-    ui.error(getErrorText(error, "trick 列表加载失败"));
+    ui.error(extractApiError(error, "trick 列表加载失败"));
   } finally {
     if (requestId === trickListRequestId) {
       trickMeta.loading = false;
@@ -2107,7 +2099,7 @@ async function loadTrickTerms() {
     trickTerms.value = sortTermItems(all);
   } catch (error) {
     trickTerms.value = sortTermItems(all);
-    ui.error(getErrorText(error, "词条列表加载失败"));
+    ui.error(extractApiError(error, "词条列表加载失败"));
   }
 }
 
@@ -2223,7 +2215,7 @@ async function saveEditTrick(item) {
     ui.success(auth.isManager ? "已更新 trick" : "已提交修改，等待审核");
     await loadTricks(1);
   } catch (error) {
-    ui.error(getErrorText(error, "保存失败"));
+    ui.error(extractApiError(error, "保存失败"));
   } finally {
     savingEdit.value = false;
   }
@@ -2274,7 +2266,7 @@ async function performDeleteTrick(item, payload = {}) {
     trickContributorsLoaded.value = false;
     await loadTricks(1);
   } catch (error) {
-    ui.error(getErrorText(error, "删除失败"));
+    ui.error(extractApiError(error, "删除失败"));
   } finally {
     deletingTrickId.value = null;
   }
@@ -2298,7 +2290,7 @@ async function loadTrickContribution(pageNo = trickContributionPage.value) {
   } catch (error) {
     trickContributionSummary.value = null;
     trickContributionPage.value = 1;
-    ui.error(getErrorText(error, "Trick 贡献值加载失败"));
+    ui.error(extractApiError(error, "Trick 贡献值加载失败"));
   } finally {
     loadingTrickContribution.value = false;
   }
@@ -2331,7 +2323,7 @@ async function setTrickStatus(item, status) {
     }
     await loadTricks(1);
   } catch (error) {
-    ui.error(getErrorText(error, "审核操作失败"));
+    ui.error(extractApiError(error, "审核操作失败"));
   }
 }
 
@@ -2346,7 +2338,7 @@ async function resolveTrickDeleteReview(item, action) {
     ui.success(action === "keep" ? "已保留该 trick" : "已完成删除审核");
     await loadTricks(1);
   } catch (error) {
-    ui.error(getErrorText(error, "删除审核处理失败"));
+    ui.error(extractApiError(error, "删除审核处理失败"));
   }
 }
 
@@ -2399,7 +2391,7 @@ async function submitTrick() {
     await loadTricks(1);
     await loadTrickTerms();
   } catch (error) {
-    ui.error(getErrorText(error, "trick 提交失败"));
+    ui.error(extractApiError(error, "trick 提交失败"));
   } finally {
     submittingTrick.value = false;
   }

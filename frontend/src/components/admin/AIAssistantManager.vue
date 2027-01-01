@@ -211,6 +211,7 @@
 </template>
 
 <script setup>
+import { extractApiError as getErrorText } from "../../utils/format";
 import { computed, onMounted, reactive, ref } from "vue";
 
 import api from "../../services/api";
@@ -349,22 +350,6 @@ function buildPayload() {
     daily_request_limit: Number(form.daily_request_limit || 0),
     daily_token_limit: Number(form.daily_token_limit || 0),
   };
-}
-
-function getErrorText(error, fallback = "操作失败") {
-  const payload = error?.response?.data;
-  if (!payload) return error?.message || fallback;
-  if (typeof payload === "string") return payload;
-  if (typeof payload.detail === "string") return payload.detail;
-  const parts = [];
-  for (const [field, value] of Object.entries(payload)) {
-    if (Array.isArray(value)) {
-      parts.push(`${field}: ${value.join("，")}`);
-    } else if (typeof value === "string") {
-      parts.push(`${field}: ${value}`);
-    }
-  }
-  return parts.join("；") || fallback;
 }
 
 function formatDateTime(value) {

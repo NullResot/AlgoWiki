@@ -84,6 +84,7 @@
 </template>
 
 <script setup>
+import { extractApiError as getErrorText } from "../utils/format";
 import { computed, onMounted, reactive, ref, watch } from "vue";
 import ImageUploadHelper from "./ImageUploadHelper.vue";
 import SkeletonBlock from "./SkeletonBlock.vue";
@@ -180,26 +181,6 @@ function resolveAvatar(value) {
 
 function isHttpUrl(value) {
   return Boolean(sanitizeHref(value, { allowRelative: false }));
-}
-
-function getErrorText(error, fallback = "操作失败") {
-  const payload = error?.response?.data;
-  if (!payload) return fallback;
-  if (typeof payload === "string") return payload;
-  if (typeof payload.detail === "string") return payload.detail;
-  if (Array.isArray(payload)) return payload.join("；");
-  if (typeof payload === "object") {
-    const parts = [];
-    for (const [key, value] of Object.entries(payload)) {
-      if (Array.isArray(value)) {
-        parts.push(`${key}: ${value.join("；")}`);
-      } else if (typeof value === "string") {
-        parts.push(`${key}: ${value}`);
-      }
-    }
-    if (parts.length) return parts.join("；");
-  }
-  return fallback;
 }
 
 function toggleTeamEditor() {

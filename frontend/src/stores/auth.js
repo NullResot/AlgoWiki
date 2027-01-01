@@ -12,6 +12,7 @@ import { resolveSafeRedirect } from "../utils/format.js";
 const ASSISTANT_SESSION_STORAGE_KEY = "algowiki_assistant_session_id_v1";
 const USER_SCOPED_LOCAL_STORAGE_PREFIXES = [
   "algowiki_reading_user_",
+  "algowiki_warmup_user_",
   "algowiki_stage_user_",
   "algowiki_qa_question_draft_",
   "algowiki_qa_answer_draft_",

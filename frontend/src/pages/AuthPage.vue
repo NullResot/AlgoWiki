@@ -2,12 +2,16 @@
   <section class="auth-wrap">
     <article class="card auth-card" :class="{ 'aw-is-shaking': authShake }">
       <h1>{{ mode === "register" ? "注册 AlgoWiki" : mode === "reset" ? "找回密码" : "登录 AlgoWiki" }}</h1>
-      <p class="auth-context" v-if="mode !== 'reset'">{{ loginHint }}</p>
+      <p v-if="mode === 'register'" class="auth-context">
+        {{ registerTicket.token ? "第 2 步，验证手机并完成注册。" : "第 1 步，填写资料。下一步用短信验证手机号。" }}
+      </p>
+      <p v-else-if="mode === 'login'" class="auth-context">{{ loginHint }}</p>
       <p class="auth-context" v-else>用账号已验证的邮箱接收验证码，再设置新密码。</p>
       <div class="auth-tabs" role="tablist" aria-label="账号操作模式">
         <button
           type="button"
           role="tab"
+          :disabled="sendingCode || submitting"
           :aria-selected="mode === 'login'"
           class="btn"
           :class="{ 'btn-accent': mode === 'login' }"
@@ -18,6 +22,7 @@
         <button
           type="button"
           role="tab"
+          :disabled="sendingCode || submitting"
           :aria-selected="mode === 'register'"
           class="btn"
           :class="{ 'btn-accent': mode === 'register' }"
@@ -28,6 +33,7 @@
         <button
           type="button"
           role="tab"
+          :disabled="sendingCode || submitting"
           :aria-selected="mode === 'reset'"
           class="btn"
           :class="{ 'btn-accent': mode === 'reset' }"
@@ -74,106 +80,78 @@
         </form>
 
         <form v-else-if="mode === 'register'" key="register" class="auth-form" @submit.prevent="completeRegister">
-          <input
-            ref="registerFirstInputRef"
-            class="input"
-            v-model.trim="registerForm.username"
-            aria-label="用户名"
-            placeholder="用户名"
-            autocomplete="username"
-            @input="handleRegisterCoreInput"
-          />
-          <input
-            class="input"
-            v-model.trim="registerForm.email"
-            aria-label="邮箱（可选，用于找回账号）"
-            placeholder="邮箱（可选，用于找回账号）"
-            autocomplete="email"
-            @input="handleRegisterCoreInput"
-          />
-          <input
-            class="input"
-            v-model.trim="registerForm.phone_number"
-            aria-label="手机号"
-            placeholder="手机号"
-            autocomplete="tel"
-            inputmode="tel"
-            @input="handleRegisterCoreInput"
-          />
-          <input
-            class="input"
-            v-model.trim="registerForm.school_name"
-            autocomplete="organization"
-            aria-label="学校"
-            placeholder="学校"
-            @input="handleRegisterCoreInput"
-          />
-          <input
-            class="input"
-            v-model.trim="registerForm.invitation_code"
-            aria-label="邀请码（可选）"
-            placeholder="邀请码（可选）"
-            autocomplete="off"
-            @input="clearError"
-          />
-          <p v-if="registerInviteHint" class="code-meta invite-hint">{{ registerInviteHint }}</p>
-          <div class="password-field">
+          <fieldset v-show="!registerTicket.token" class="register-fields" :disabled="sendingCode || submitting">
             <input
-              class="input password-input"
-              v-model="registerForm.password"
-              :type="passwordVisibility.register ? 'text' : 'password'"
-              aria-label="密码"
-              placeholder="密码"
-              autocomplete="new-password"
+              ref="registerFirstInputRef"
+              class="input"
+              v-model.trim="registerForm.username"
+              aria-label="用户名"
+              placeholder="用户名"
+              autocomplete="username"
               @input="handleRegisterCoreInput"
             />
-            <button
-              class="password-toggle"
-              type="button"
-              :aria-label="passwordVisibility.register ? '隐藏密码' : '显示密码'"
-              :title="passwordVisibility.register ? '隐藏密码' : '显示密码'"
-              @click="togglePasswordVisibility('register')"
-            >
-              {{ passwordVisibility.register ? "隐藏" : "显示" }}
-            </button>
-          </div>
-          <p class="field-help">
-            密码至少 8 个字符，不能全是数字，不能与用户名、邮箱或学校过于相似，避免使用常见弱密码。
-          </p>
-
-          <div class="register-avatar-card">
-            <div class="register-avatar-preview">
-              <img :src="registerAvatarPreviewSrc" alt="注册头像预览" />
-            </div>
-            <div class="register-avatar-body">
-              <strong>头像（可选）</strong>
-              <p class="code-meta">支持 JPG、PNG、WebP，最大 2MB。未上传时使用默认头像。</p>
+            <input
+              class="input"
+              v-model.trim="registerForm.phone_number"
+              aria-label="手机号"
+              placeholder="中国大陆手机号"
+              autocomplete="tel"
+              inputmode="tel"
+              @input="handleRegisterCoreInput"
+            />
+            <input
+              class="input"
+              v-model.trim="registerForm.school_name"
+              autocomplete="organization"
+              aria-label="学校"
+              placeholder="学校"
+              @input="handleRegisterCoreInput"
+            />
+            <div class="password-field">
               <input
-                ref="registerAvatarInputRef"
-                class="visually-hidden-input"
-                aria-label="选择注册头像"
-                type="file"
-                accept="image/jpeg,image/png,image/webp"
-                @change="onRegisterAvatarSelected"
+                class="input password-input"
+                v-model="registerForm.password"
+                :type="passwordVisibility.register ? 'text' : 'password'"
+                aria-label="密码"
+                placeholder="密码"
+                autocomplete="new-password"
+                @input="handleRegisterCoreInput"
               />
-              <div class="register-avatar-actions">
-                <button class="btn btn-mini" type="button" @click="pickRegisterAvatar">
-                  {{ registerAvatarFile ? "重新选择" : "上传头像" }}
-                </button>
-                <button
-                  v-if="registerAvatarFile"
-                  class="btn btn-mini"
-                  type="button"
-                  @click="clearRegisterAvatar"
-                >
-                  移除
-                </button>
-              </div>
+              <button
+                class="password-toggle"
+                type="button"
+                :aria-label="passwordVisibility.register ? '隐藏密码' : '显示密码'"
+                :title="passwordVisibility.register ? '隐藏密码' : '显示密码'"
+                @click="togglePasswordVisibility('register')"
+              >
+                {{ passwordVisibility.register ? "隐藏" : "显示" }}
+              </button>
             </div>
-          </div>
+            <p class="field-help">
+              至少 8 位，请避免纯数字、常用密码和个人信息。
+            </p>
+
+            <input
+              class="input"
+              v-model.trim="registerForm.email"
+              aria-label="邮箱（选填，验证后可找回密码）"
+              placeholder="邮箱（选填，验证后可找回密码）"
+              autocomplete="email"
+              @input="handleRegisterCoreInput"
+            />
+            <input
+              class="input"
+              v-model.trim="registerForm.invitation_code"
+              aria-label="邀请码（可选）"
+              placeholder="邀请码（可选）"
+              autocomplete="off"
+              @input="handleRegisterCoreInput"
+            />
+            <p v-if="registerInviteHint" class="code-meta invite-hint">{{ registerInviteHint }}</p>
+          </fieldset>
 
           <div v-if="registerTicket.token" class="code-card">
-            <p class="code-title">验证码已发送</p>
+            <p class="code-title">正在注册 {{ registerForm.username }}</p>
             <p class="code-meta">
               验证码已发送至 {{ registerTicket.masked_phone }}。
               有效期 {{ Math.ceil(registerTicket.expires_in_seconds / 60) }} 分钟。
@@ -184,37 +162,58 @@
               v-model.trim="registerForm.code"
               aria-label="短信验证码"
               placeholder="短信验证码"
+              autocomplete="one-time-code"
               inputmode="numeric"
               @input="clearError"
             />
           </div>
 
-          <p v-if="registerCompletionHint" class="code-meta action-hint">{{ registerCompletionHint }}</p>
-          <div class="auth-actions">
-            <button
-              type="button"
-              class="btn"
-              :disabled="sendingCode || submitting || registerCooldown > 0"
-              @click="sendRegisterCode"
-            >
-              <span class="tabular-nums">
-                {{
-                  sendingCode
-                    ? "发送中..."
-                    : registerCooldown > 0
-                      ? `重新发送 (${registerCooldown}s)`
-                      : registerTicket.token
-                        ? "重新发送验证码"
-                        : "发送验证码"
-                }}
-              </span>
+          <template v-if="registerTicket.token">
+            <button type="button" class="back-edit" :disabled="submitting || sendingCode" @click="editRegistration">
+              返回修改资料并重新验证
             </button>
-            <button
-              type="submit"
-              class="btn btn-accent"
-              :disabled="submitting || sendingCode || !registerTicket.token"
-            >
-              {{ submitting ? "处理中..." : "完成注册" }}
+            <details class="avatar-options">
+              <summary>{{ registerAvatarFile ? "已选头像，可更换或移除" : "选择头像（可跳过）" }}</summary>
+              <div class="register-avatar-card">
+                <div class="register-avatar-preview">
+                  <img :src="registerAvatarPreviewSrc" alt="注册头像预览" />
+                </div>
+                <div class="register-avatar-body">
+                  <strong>注册头像</strong>
+                  <p class="code-meta">支持 JPG、PNG、WebP，最大 2MB。未上传时使用默认头像。</p>
+                  <input
+                    ref="registerAvatarInputRef"
+                    class="visually-hidden-input"
+                    aria-label="选择注册头像"
+                    type="file"
+                    accept="image/jpeg,image/png,image/webp"
+                    @change="onRegisterAvatarSelected"
+                  />
+                  <div class="register-avatar-actions">
+                    <button class="btn btn-mini" type="button" @click="pickRegisterAvatar">
+                      {{ registerAvatarFile ? "重新选择" : "上传头像" }}
+                    </button>
+                    <button
+                      v-if="registerAvatarFile"
+                      class="btn btn-mini"
+                      type="button"
+                      @click="clearRegisterAvatar"
+                    >
+                      移除
+                    </button>
+                  </div>
+                </div>
+              </div>
+            </details>
+          </template>
+          <div class="auth-actions">
+            <button v-if="registerTicket.token" class="btn" type="button"
+              :disabled="sendingCode || submitting || registerCooldown > 0" @click="sendRegisterCode">
+              {{ sendingCode ? "发送中…" : registerCooldown > 0 ? "重新发送 (" + registerCooldown + "s)" : "重新发送验证码" }}
+            </button>
+            <button type="submit" class="btn btn-accent"
+              :disabled="submitting || sendingCode || (!registerTicket.token && registerCooldown > 0)">
+              {{ registerAction }}
             </button>
           </div>
         </form>
@@ -224,16 +223,17 @@
             ref="resetFirstInputRef"
             class="input"
             v-model.trim="resetForm.email"
-            aria-label="注册邮箱"
-            placeholder="注册邮箱"
+            aria-label="已验证的邮箱"
+            placeholder="已验证的邮箱"
+            :readonly="sendingCode || submitting"
             autocomplete="email"
             @input="handleResetEmailInput"
           />
 
           <div v-if="resetTicket.token" class="code-card">
-            <p class="code-title">重置验证码已发送</p>
+            <p class="code-title">查收邮箱验证码</p>
             <p class="code-meta">
-              若该邮箱已注册，验证码已发送至 {{ resetTicket.masked_email }}。
+              若 {{ resetTicket.masked_email }} 已绑定并验证，请查收验证码，也可以检查垃圾邮件。
             </p>
             <input
               ref="resetCodeInputRef"
@@ -241,6 +241,7 @@
               v-model.trim="resetForm.code"
               aria-label="邮箱验证码"
               placeholder="邮箱验证码"
+              autocomplete="one-time-code"
               inputmode="numeric"
               @input="clearError"
             />
@@ -287,36 +288,18 @@
           </div>
 
           <div class="auth-actions">
-            <button
-              type="button"
-              class="btn"
-              :disabled="sendingCode || submitting || resetCooldown > 0"
-              @click="sendResetCode"
-            >
-              <span class="tabular-nums">
-                {{
-                  sendingCode
-                    ? "发送中..."
-                    : resetCooldown > 0
-                      ? `重新发送 (${resetCooldown}s)`
-                      : resetTicket.token
-                        ? "重新发送验证码"
-                        : "发送找回验证码"
-                }}
-              </span>
+            <button v-if="resetTicket.token" type="button" class="btn"
+              :disabled="sendingCode || submitting || resetCooldown > 0" @click="sendResetCode">
+              {{ sendingCode ? "发送中…" : resetCooldown > 0 ? "重新发送 (" + resetCooldown + "s)" : "重新发送验证码" }}
             </button>
-            <button
-              type="submit"
-              class="btn btn-accent"
-              :disabled="submitting || sendingCode || !resetTicket.token"
-            >
-              {{ submitting ? "处理中..." : "重置密码" }}
+            <button type="submit" class="btn btn-accent"
+              :disabled="submitting || sendingCode || (!resetTicket.token && resetCooldown > 0)">
+              {{ resetAction }}
             </button>
           </div>
         </form>
       </Transition>
 
-      <p v-if="infoMsg" class="meta info-text" aria-live="polite">{{ infoMsg }}</p>
       <p v-if="errorMsg" class="meta error-text" role="alert">{{ errorMsg }}</p>
     </article>
   </section>
@@ -326,16 +309,17 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 
+import { useUiStore } from "../stores/ui";
 import { useAuthStore } from "../stores/auth";
-import { resolveSafeRedirect } from "../utils/format";
+import { extractApiError, resolveSafeRedirect } from "../utils/format";
 
 const router = useRouter();
 const route = useRoute();
 const auth = useAuthStore();
+const ui = useUiStore();
 
 const mode = ref("login");
 const errorMsg = ref("");
-const infoMsg = ref("");
 const sendingCode = ref(false);
 const submitting = ref(false);
 const authShake = ref(false);
@@ -393,10 +377,18 @@ const registerInviteHint = computed(() => {
   return `将使用邀请码 ${code.toUpperCase()} 完成注册。手机号验证通过后，邀请人会获得社区贡献。`;
 });
 
-const registerCompletionHint = computed(() => {
-  if (!registerTicket.token) return "完成注册前请先发送短信验证码。";
-  if (!String(registerForm.code || "").trim()) return "请填写收到的短信验证码。";
-  return "";
+const registerAction = computed(() => {
+  if (submitting.value || sendingCode.value) return "处理中…";
+  if (registerTicket.token) return "完成注册";
+  if (registerCooldown.value > 0) return "重新发送 (" + registerCooldown.value + "s)";
+  return "发送短信验证码";
+});
+
+const resetAction = computed(() => {
+  if (submitting.value || sendingCode.value) return "处理中…";
+  if (resetTicket.token) return "重置密码";
+  if (resetCooldown.value > 0) return "重新发送 (" + resetCooldown.value + "s)";
+  return "发送找回验证码";
 });
 
 const resetForm = reactive({
@@ -405,11 +397,6 @@ const resetForm = reactive({
   new_password: "",
   confirm_password: "",
 });
-
-function clearMessages() {
-  errorMsg.value = "";
-  infoMsg.value = "";
-}
 
 function clearError() {
   errorMsg.value = "";
@@ -493,6 +480,12 @@ function clearRegisterSession() {
   registerForm.code = "";
 }
 
+function editRegistration() {
+  clearRegisterSession();
+  clearError();
+  focusFirstInputForMode("register");
+}
+
 function handleRegisterCoreInput() {
   clearError();
   if (registerTicket.token) {
@@ -554,43 +547,7 @@ function clearResetSession() {
 }
 
 function getErrorText(error, fallback) {
-  const payload = error?.response?.data;
-  if (!payload) return fallback;
-  if (typeof payload === "string") return translateAuthError(payload);
-  if (typeof payload.detail === "string") return translateAuthError(payload.detail);
-  if (Array.isArray(payload)) return payload.map(translateAuthError).join("; ");
-  if (typeof payload === "object") {
-    const items = [];
-    for (const [key, value] of Object.entries(payload)) {
-      if (key === "request_id" || key === "retry_after_seconds") continue;
-      const label = authFieldLabel(key);
-      if (Array.isArray(value)) {
-        items.push(`${label}: ${value.map(translateAuthError).join("; ")}`);
-      } else if (typeof value === "string") {
-        items.push(`${label}: ${translateAuthError(value)}`);
-      }
-    }
-    if (items.length) return items.join("; ");
-  }
-  return fallback;
-}
-
-function authFieldLabel(key) {
-  const labels = {
-    username: "用户名",
-    email: "邮箱",
-    phone_number: "手机号",
-    phone_country_code: "手机号",
-    password: "密码",
-    new_password: "新密码",
-    confirm_password: "确认密码",
-    school_name: "学校",
-    code: "验证码",
-    verify_code: "验证码",
-    ticket_token: "验证码会话",
-    non_field_errors: "提示",
-  };
-  return labels[key] || key;
+  return extractApiError(error, fallback, translateAuthError);
 }
 
 function translateAuthError(message) {
@@ -606,10 +563,8 @@ function translateAuthError(message) {
     "Please enter a valid mainland China mobile number.": "请输入有效的中国大陆手机号。",
     "Please request a new verification code.": "请先发送新的验证码。",
     "Verification session is invalid.": "验证码会话无效，请重新发送验证码。",
-    "Verification code expired. Please request a new one.": "验证码已过期，请重新发送。",
     "Please enter the verification code.": "请填写短信验证码。",
     "Verification code is incorrect or expired.": "验证码错误或已过期，请核对后重试。",
-    "Too many incorrect attempts. Please request a new verification code.": "验证码错误次数过多，请重新发送验证码。",
   };
   if (exact[text]) return exact[text];
   if (text.includes("too short") && text.includes("at least 8")) {
@@ -671,9 +626,9 @@ function focusFirstInputForMode(nextMode = mode.value) {
 }
 
 function switchMode(nextMode) {
-  if (mode.value === nextMode) return;
+  if (mode.value === nextMode || sendingCode.value || submitting.value) return;
   mode.value = nextMode;
-  clearMessages();
+  clearError();
   clearRegisterSession();
   clearResetSession();
   if (nextMode !== "register") {
@@ -689,6 +644,7 @@ function applyInviteFromRoute() {
     registerForm.invitation_code = invite.toUpperCase();
     mode.value = "register";
   }
+  if (!invite && route.query.mode === "reset") mode.value = "reset";
   if (String(route.query.mode || "").trim() === "register") {
     mode.value = "register";
   }
@@ -696,7 +652,7 @@ function applyInviteFromRoute() {
 
 async function login() {
   if (submitting.value) return;
-  clearMessages();
+  clearError();
   if (!String(loginForm.username || "").trim() || !loginForm.password) {
     errorMsg.value = "请输入账号和密码。";
     triggerShake();
@@ -719,7 +675,7 @@ async function login() {
 
 async function sendRegisterCode() {
   if (sendingCode.value || submitting.value || registerCooldown.value > 0) return;
-  clearMessages();
+  clearError();
   const validationError = getRegisterFormError();
   if (validationError) {
     errorMsg.value = validationError;
@@ -743,7 +699,6 @@ async function sendRegisterCode() {
     registerTicket.expires_in_seconds = Number(data.expires_in_seconds || 0);
     registerForm.code = "";
     setRegisterCooldown(Number(data?.retry_after_seconds || 60));
-    infoMsg.value = `验证码已发送至 ${registerTicket.masked_phone}。`;
     nextTick(() => registerCodeInputRef.value?.focus());
   } catch (error) {
     const retryAfter = Number(error?.response?.data?.retry_after_seconds || 0);
@@ -757,15 +712,11 @@ async function sendRegisterCode() {
 
 async function completeRegister() {
   if (submitting.value || sendingCode.value) return;
-  clearMessages();
+  if (!registerTicket.token) return sendRegisterCode();
+  clearError();
   const validationError = getRegisterFormError();
   if (validationError) {
     errorMsg.value = `请先修正注册信息：${validationError}`;
-    triggerShake();
-    return;
-  }
-  if (!registerTicket.token) {
-    errorMsg.value = "请先点击“发送验证码”，完成短信验证后再注册。";
     triggerShake();
     return;
   }
@@ -790,6 +741,9 @@ async function completeRegister() {
     await auth.register(payload);
     clearRegisterAvatar();
     await router.push(resolvePostAuthDestination());
+    ui.success("验证邮箱后，可以用它找回密码。", "注册成功", 8500, {
+      action: { label: registerForm.email ? "验证邮箱" : "绑定邮箱", onClick: () => router.push("/profile/security?focus=email") },
+    });
   } catch (error) {
     errorMsg.value = getErrorText(error, "注册失败");
     triggerShake();
@@ -800,9 +754,9 @@ async function completeRegister() {
 
 async function sendResetCode() {
   if (sendingCode.value || submitting.value || resetCooldown.value > 0) return;
-  clearMessages();
-  if (!String(resetForm.email || "").trim()) {
-    errorMsg.value = "请先填写注册邮箱。";
+  clearError();
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(resetForm.email.trim())) {
+    errorMsg.value = "请填写正确的邮箱地址。";
     triggerShake();
     return;
   }
@@ -816,7 +770,6 @@ async function sendResetCode() {
     resetTicket.expires_in_seconds = Number(data.expires_in_seconds || 0);
     resetForm.code = "";
     setResetCooldown(Number(data?.retry_after_seconds || 60));
-    infoMsg.value = data.detail || "若该邮箱已注册，验证码已发送。";
     nextTick(() => resetCodeInputRef.value?.focus());
   } catch (error) {
     const retryAfter = Number(error?.response?.data?.retry_after_seconds || 0);
@@ -830,14 +783,15 @@ async function sendResetCode() {
 
 async function completeResetPassword() {
   if (submitting.value || sendingCode.value) return;
-  clearMessages();
-  if (!resetTicket.token) {
-    errorMsg.value = "请先发送找回验证码。";
+  clearError();
+  if (!resetTicket.token) return sendResetCode();
+  if (!String(resetForm.code || "").trim() || !resetForm.new_password || !resetForm.confirm_password) {
+    errorMsg.value = "请完整填写验证码和新密码。";
     triggerShake();
     return;
   }
-  if (!String(resetForm.code || "").trim() || !resetForm.new_password || !resetForm.confirm_password) {
-    errorMsg.value = "请完整填写验证码和新密码。";
+  if (resetForm.new_password.length < 8) {
+    errorMsg.value = "新密码至少需要 8 个字符。";
     triggerShake();
     return;
   }
@@ -856,6 +810,7 @@ async function completeResetPassword() {
       confirm_password: resetForm.confirm_password,
     });
     await router.push(resolvePostAuthDestination());
+    ui.success("密码已重置，已自动登录。");
   } catch (error) {
     errorMsg.value = getErrorText(error, "密码重置失败");
     triggerShake();
@@ -911,6 +866,29 @@ onBeforeUnmount(() => {
   display: grid;
   gap: 10px;
 }
+
+.register-fields {
+  min-inline-size: 0;
+  border: none;
+  padding: 0;
+  margin: 0;
+  display: grid;
+  gap: 10px;
+}
+
+.auth-actions .btn { min-height: 44px; flex: 1 0 auto; }
+.auth-card .field-help, .auth-card .code-meta { font-size: 13px; color: var(--text-soft); margin: 0; }
+.auth-card .input { min-width: 0; font-size: 16px; }
+.back-edit, .avatar-options summary {
+  font-size: 14px;
+  color: var(--accent);
+  padding: 6px 0;
+  cursor: pointer;
+  background: none;
+  border: 0;
+  text-align: left;
+}
+.back-edit:hover, .avatar-options summary:hover { text-decoration: underline; }
 
 .password-field {
   position: relative;
@@ -1008,7 +986,9 @@ onBeforeUnmount(() => {
 }
 
 .code-title {
-  font-size: 13px;
+  margin: 0;
+  overflow-wrap: anywhere;
+  font-size: 14px;
   font-weight: 700;
   color: var(--text-strong);
 }
@@ -1017,11 +997,6 @@ onBeforeUnmount(() => {
   margin: 0;
   font-size: 12px;
   color: var(--text-quiet);
-}
-
-.info-text {
-  margin-top: 10px;
-  color: var(--accent);
 }
 
 .error-text {

@@ -342,6 +342,7 @@ const suggestions = computed(() => {
   const page = route.name === "competitions" ? section : route.name;
   const questions = {
     home: ["刚入门，第一道题怎么选？", "最近有哪些线上比赛？", "怎么开始赛后补题？"],
+      training: ["代码提交后显示 WA 怎么办？", "会写循环，接下来练什么？"],
     wiki: ["这篇文章的重点是什么？", "看完这篇文章，下一步怎么练？"],
     article: ["这篇文章的重点是什么？", "看完这篇文章，下一步怎么练？"],
     practice: ["怎么开始赛后补题？", "找不到补题链接怎么办？"],

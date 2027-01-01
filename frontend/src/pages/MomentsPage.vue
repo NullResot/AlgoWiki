@@ -444,6 +444,7 @@
 </template>
 
 <script setup>
+import { extractApiError } from "../utils/format";
 import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { useRequestControllers } from "../composables/useRequestControllers";
@@ -563,15 +564,8 @@ const publishBlockedReason = computed(() => {
   return "当前不可发布动态。";
 });
 
-function getErrorText(error, fallback = "操作失败") {
-  if (isRequestCanceled(error)) return "";
-  const payload = error?.response?.data;
-  if (!payload) return error?.message || fallback;
-  if (typeof payload === "string") return payload;
-  if (typeof payload.detail === "string") return payload.detail;
-  const firstValue = Object.values(payload)[0];
-  if (Array.isArray(firstValue)) return firstValue.join("；");
-  return fallback;
+function getErrorText(error, fallback) {
+  return isRequestCanceled(error) ? "" : extractApiError(error, fallback);
 }
 
 function initials(value) {

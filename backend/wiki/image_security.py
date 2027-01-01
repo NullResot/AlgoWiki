@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import io
 import json
+import math
 import warnings
 from dataclasses import dataclass, field
 from datetime import timedelta
@@ -80,9 +81,10 @@ class ImageUploadValidationError(ValueError):
 class ImageUploadRateLimitError(ValueError):
     """A controlled image upload limit message that is safe to show to users."""
 
-    def __init__(self, message: str):
+    def __init__(self, message: str, *, retry_after: int | None = None):
         super().__init__(message)
         self.public_detail = message
+        self.retry_after = retry_after
 
 
 @dataclass(slots=True)
@@ -508,7 +510,7 @@ def build_webp_thumbnail(
 def _format_time_wait(seconds: int) -> str:
     seconds = max(1, int(seconds or 1))
     if seconds >= 60:
-        minutes = max(1, round(seconds / 60))
+        minutes = math.ceil(seconds / 60)
         return f"{minutes} 分钟"
     return f"{seconds} 秒"
 
@@ -533,7 +535,9 @@ def _check_cache_window_limit(
     )
     if used > limit:
         wait = window_seconds - int(now_ts % window_seconds)
-        raise ImageUploadRateLimitError(f"{exceeded_message} Try again in {_format_time_wait(wait)}.")
+        raise ImageUploadRateLimitError(
+            f"{exceeded_message}，请等待 {_format_time_wait(wait)}后再试。", retry_after=wait
+        )
 
 
 def enforce_image_upload_rate_limit(
@@ -609,7 +613,9 @@ def enforce_image_upload_rate_limit(
         )
         if count > burst_limit:
             wait = burst_window_seconds - int(now.timestamp() % burst_window_seconds)
-            raise ImageUploadRateLimitError(f"上传过快，请等待 {_format_time_wait(wait)} 后再试。")
+            raise ImageUploadRateLimitError(
+                f"上传过快，请等待 {_format_time_wait(wait)}后再试。", retry_after=wait
+            )
 
     last_key = f"{scope}:last"
     if min_interval_seconds > 0 and not cache.add(
@@ -617,8 +623,15 @@ def enforce_image_upload_rate_limit(
         now.timestamp(),
         timeout=min_interval_seconds,
     ):
+        # The key holds the time of the accepted attempt. A rejected retry
+        # neither renews that timer nor requires another full interval.
+        last_upload = cache.get(last_key)
+        wait = min_interval_seconds
+        if isinstance(last_upload, (int, float)) and math.isfinite(last_upload):
+            elapsed = max(0, now.timestamp() - last_upload)
+            wait = max(1, math.ceil(min_interval_seconds - elapsed))
         raise ImageUploadRateLimitError(
-            f"上传过于频繁，请等待 {_format_time_wait(min_interval_seconds)}。"
+            f"上传过于频繁，请等待 {_format_time_wait(wait)}后再试。", retry_after=wait
         )
 
     _check_cache_window_limit(
@@ -626,14 +639,14 @@ def enforce_image_upload_rate_limit(
         amount=int(upload_count or 0),
         limit=hourly_limit,
         window_seconds=3600,
-        exceeded_message="Too many image uploads from this account.",
+        exceeded_message="此账号一小时内上传图片次数已达上限",
     )
     _check_cache_window_limit(
         key=f"image-upload-user:{purpose}:{user_key}:count:day",
         amount=int(upload_count or 0),
         limit=daily_limit,
         window_seconds=86400,
-        exceeded_message="Daily image upload limit reached for this account.",
+        exceeded_message="此账号今日上传图片次数已达上限",
     )
 
     ip_scope = f"image-upload-ip:{purpose}:{ip_key}"
@@ -642,28 +655,28 @@ def enforce_image_upload_rate_limit(
         amount=int(upload_count or 0),
         limit=ip_hourly_limit,
         window_seconds=3600,
-        exceeded_message="Too many image uploads from this network.",
+        exceeded_message="当前网络上传图片次数已达上限",
     )
     _check_cache_window_limit(
         key=f"{ip_scope}:count:day",
         amount=int(upload_count or 0),
         limit=ip_daily_limit,
         window_seconds=86400,
-        exceeded_message="Too many image uploads from this network.",
+        exceeded_message="当前网络上传图片次数已达上限",
     )
     _check_cache_window_limit(
         key=f"{ip_scope}:bytes:hour",
         amount=int(upload_bytes or 0),
         limit=ip_hourly_bytes,
         window_seconds=3600,
-        exceeded_message="Image upload traffic from this network is too high.",
+        exceeded_message="当前网络一小时内上传的图片总大小已达上限",
     )
     _check_cache_window_limit(
         key=f"{ip_scope}:bytes:day",
         amount=int(upload_bytes or 0),
         limit=ip_daily_bytes,
         window_seconds=86400,
-        exceeded_message="Daily image upload traffic from this network is too high.",
+        exceeded_message="当前网络今日上传的图片总大小已达上限",
     )
 
     if model_cls is None or not hourly_limit and not daily_limit:

@@ -211,6 +211,7 @@
 </template>
 
 <script setup>
+import { extractApiError as getErrorText } from "../../utils/format";
 import { computed, onMounted, reactive, ref } from "vue";
 
 import SkeletonBlock from "../SkeletonBlock.vue";
@@ -273,14 +274,6 @@ const successRate = computed(() => {
   if (!total) return 0;
   return Math.round((Number(summary.value?.totals?.success || 0) / total) * 100);
 });
-
-function getErrorText(error, fallback = "操作失败") {
-  const payload = error?.response?.data;
-  if (!payload) return error?.message || fallback;
-  if (typeof payload === "string") return payload;
-  if (typeof payload.detail === "string") return payload.detail;
-  return fallback;
-}
 
 function unpackListPayload(data) {
   if (Array.isArray(data)) {

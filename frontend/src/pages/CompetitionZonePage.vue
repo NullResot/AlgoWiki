@@ -806,13 +806,6 @@ function syncNoticeQuery(noticeId) {
   }
   router.replace({ name: "competitions", query: nextQuery }).catch(() => {});
 }
-function getErrorText(error, fallback = "操作失败") {
-  const payload = error?.response?.data;
-  if (!payload) return fallback;
-  if (typeof payload === "string") return payload;
-  if (typeof payload?.detail === "string") return payload.detail;
-  return fallback;
-}
 function extractRows(data) {
   if (Array.isArray(data)) return data;
   return Array.isArray(data?.results) ? data.results : [];
