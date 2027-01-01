@@ -7,6 +7,8 @@ from rest_framework.test import APIClient, APITestCase
 
 from .models import AIModerationConfig, CodeforcesBinding, PulseLedgerEntry, User
 from .pulse.codeforces import CodeforcesUnavailable
+from .pulse.services import choose_challenge, start_binding
+from .models import PulseChallengeAssignment, PulseUserDay
 
 
 SHANGHAI = ZoneInfo("Asia/Shanghai")
@@ -34,7 +36,7 @@ class ApiCodeforcesClient:
 
 
 class UnavailableCodeforcesClient(ApiCodeforcesClient):
-    def user_info(self, handle):
+    def user_status(self, handle, *, count=10000):
         raise CodeforcesUnavailable("Codeforces unavailable")
 
 
@@ -132,18 +134,13 @@ class PulseApiTests(APITestCase):
     def test_binding_verify_and_self_unbind_flow(self, factory):
         factory.return_value = self.cf
         self.authenticate()
-        started = self.client.post(
-            "/api/pulse/codeforces/bind/start/", {"handle": "ApiHandle"}, format="json"
-        )
-        self.assertEqual(started.status_code, 201)
-
-        issued_at = started.data["issued_at"]
-        if isinstance(issued_at, str):
-            issued_at = datetime.fromisoformat(issued_at.replace("Z", "+00:00"))
+        # Existing verifications can still be settled after new draws have closed.
+        started = start_binding(user=self.user, client=self.cf, handle="ApiHandle")
+        issued_at = started.issued_at
         self.cf.submissions = [api_submission(701, issued_at + timedelta(minutes=1))]
         verified = self.client.post(
             "/api/pulse/codeforces/bind/verify/",
-            {"verification_id": started.data["id"]},
+            {"verification_id": started.pk},
             format="json",
         )
         self.assertEqual(verified.status_code, 200)
@@ -166,10 +163,10 @@ class PulseApiTests(APITestCase):
         factory.return_value = UnavailableCodeforcesClient()
         self.authenticate()
 
+        started = start_binding(user=self.user, client=self.cf, handle="ApiHandle")
         response = self.client.post(
-            "/api/pulse/codeforces/bind/start/", {"handle": "ApiHandle"}, format="json"
+            "/api/pulse/codeforces/bind/verify/", {"verification_id": started.pk}, format="json"
         )
-
         self.assertEqual(response.status_code, 503)
         self.assertEqual(response.data["code"], "codeforces_unavailable")
 
@@ -180,14 +177,14 @@ class PulseApiTests(APITestCase):
 
         responses = [
             self.client.post(
-                "/api/pulse/codeforces/bind/start/",
-                {"handle": "ApiHandle"},
+                "/api/pulse/codeforces/bind/verify/",
+                {"verification_id": 999999},
                 format="json",
             )
             for _ in range(13)
         ]
 
-        self.assertTrue(all(response.status_code == 201 for response in responses[:12]))
+        self.assertTrue(all(response.status_code == 400 for response in responses[:12]))
         self.assertEqual(responses[-1].status_code, 429)
 
     @patch("wiki.ai_moderation.invoke_ai_moderation_completion")
@@ -225,12 +222,44 @@ class PulseApiTests(APITestCase):
         )
 
         self.assertEqual(answer.status_code, 201)
-        self.assertEqual(answer.data["wallet"]["reroll"], 1)
+        self.assertEqual(answer.data["wallet"]["reroll"], 0)
         self.assertEqual(vote.status_code, 201)
         self.assertEqual(repeated.status_code, 409)
 
     @patch("wiki.pulse.views.get_codeforces_client")
-    def test_choose_and_check_mode_a_through_api(self, factory):
+    def test_retired_draws_do_not_issue_work_or_contact_an_external_judge(self, factory):
+        self.authenticate()
+        for path, data in [
+            ("codeforces/bind/start", {"handle": "ApiHandle"}),
+            ("challenges/choose", {"mode": "A"}),
+            ("challenges/choose", {"mode": "B"}),
+            ("challenges/reroll", {}),
+        ]:
+            res = self.client.post("/api/pulse/" + path + "/", data, format="json")
+            self.assertEqual(res.status_code, 410)
+            self.assertEqual(res.data["code"], "activity_retired")
+        factory.assert_not_called()
+        self.assertFalse(PulseChallengeAssignment.objects.exists())
+        self.assertFalse(PulseLedgerEntry.objects.exists())
+
+    @patch("wiki.pulse.views.get_codeforces_client")
+    def test_check_in_is_private_idempotent_and_does_not_fabricate_solutions(self, factory):
+        self.assertIn(self.client.post("/api/pulse/check-in/").status_code, (401, 403))
+        self.authenticate()
+        for _ in range(2):
+            result = self.client.post("/api/pulse/check-in/", {"user": self.admin.pk}, format="json")
+            self.assertEqual(result.status_code, 200)
+            self.assertEqual(result.data["progress"], 1)
+            self.assertTrue(result.data["signed"])
+            self.assertFalse(result.data["challenge_completed"])
+        self.assertEqual(PulseUserDay.objects.filter(user=self.user, signed_at__isnull=False).count(), 1)
+        self.assertFalse(PulseUserDay.objects.filter(user=self.admin).exists())
+        self.assertFalse(PulseLedgerEntry.objects.exists())
+        self.assertFalse(PulseChallengeAssignment.objects.exists())
+        factory.assert_not_called()
+
+    @patch("wiki.pulse.views.get_codeforces_client")
+    def test_preexisting_mode_a_can_still_be_settled_through_api(self, factory):
         factory.return_value = self.cf
         CodeforcesBinding.objects.create(
             owner=self.user,
@@ -242,20 +271,15 @@ class PulseApiTests(APITestCase):
             verified_at=self.now,
         )
         self.authenticate()
-        chosen = self.client.post(
-            "/api/pulse/challenges/choose/", {"mode": "A"}, format="json"
-        )
-        self.assertEqual(chosen.status_code, 201)
-        assigned_at = chosen.data["assigned_at"]
-        if isinstance(assigned_at, str):
-            assigned_at = datetime.fromisoformat(assigned_at.replace("Z", "+00:00"))
+        chosen = choose_challenge(user=self.user, mode="A", client=self.cf)
+        assigned_at = chosen.assigned_at
         self.cf.submissions = [
             api_submission(702, assigned_at + timedelta(minutes=1), contest_id=700, index="A")
         ]
 
         checked = self.client.post(
             "/api/pulse/challenges/check/",
-            {"assignment_id": chosen.data["id"]},
+            {"assignment_id": chosen.pk},
             format="json",
         )
 
@@ -264,7 +288,7 @@ class PulseApiTests(APITestCase):
         self.assertEqual(checked.data["points_awarded"], 1)
 
     @patch("wiki.pulse.views.get_codeforces_client")
-    def test_pending_normal_makeup_is_returned_by_today_api(self, factory):
+    def test_normal_makeup_works_without_assigning_problems(self, factory):
         factory.return_value = self.cf
         CodeforcesBinding.objects.create(
             owner=self.user,
@@ -297,10 +321,34 @@ class PulseApiTests(APITestCase):
 
         self.assertEqual(created.status_code, 201)
         self.assertEqual(today.status_code, 200)
-        pending = today.data["me"]["pending_makeup"]
-        self.assertEqual(pending["id"], created.data["id"])
-        self.assertEqual(pending["assignment"]["id"], created.data["assignment"]["id"])
-        self.assertEqual(pending["status"], "pending")
+        self.assertEqual(created.data["status"], "completed")
+        self.assertIsNone(created.data["assignment"])
+        self.assertIsNone(today.data["me"]["pending_makeup"])
+        factory.assert_not_called()
+
+    def test_only_live_legacy_makeups_are_returned_for_their_owner(self):
+        from .models import PulseMakeup
+        from .pulse.services import get_or_create_user_day
+
+        ids = []
+        for offset, owner in enumerate((self.user, self.user, self.user, self.admin), start=1):
+            target = self.now.date() - timedelta(days=offset)
+            day = get_or_create_user_day(user=owner, business_date=target)
+            record = PulseChallengeAssignment.objects.create(
+                user=owner, user_day=day, business_date=target, mode="A", sequence=0,
+                purpose=PulseChallengeAssignment.Purpose.MAKEUP, rating_snapshot=900,
+                target_key=f"legacy-{offset}", target_data={}, assigned_at=self.now - timedelta(days=1),
+                deadline_at=self.now + timedelta(hours=-1 if offset == 3 else 2),
+            )
+            item = PulseMakeup.objects.create(
+                user=owner, target_date=target, kind=PulseMakeup.Kind.NORMAL,
+                status=PulseMakeup.Status.PENDING, assignment=record,
+            )
+            ids.append(item.pk)
+        self.authenticate()
+        me = self.client.get("/api/pulse/today/").data["me"]
+        self.assertEqual({item["id"] for item in me["pending_makeups"]}, set(ids[:2]))
+        self.assertEqual(me["pending_makeup"], me["pending_makeups"][0])
 
     def test_admin_can_grant_and_unbind_with_reason(self):
         binding = CodeforcesBinding.objects.create(

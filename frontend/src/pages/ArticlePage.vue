@@ -151,9 +151,6 @@
                 <p class="meta article-updated-at tabular-nums">更新于 {{ formatTime(article.updated_at) }}</p>
               </div>
             </div>
-            <RouterLink v-if="starterLevel" :to="'/training/' + starterLevel" class="starter-entry">
-              {{ starterLevel === "start" ? "先试一道入门题" : "先练计数与模拟" }} <span aria-hidden="true">→</span>
-            </RouterLink>
             <div v-if="displayFailed || simplified" class="render-info" role="status">
               {{ displayFailed ? "正文暂时无法排版，以下是文章原文。" : "部分公式或代码样式加载失败，已显示简化版。" }}
               <button class="btn btn-mini" type="button" @click="renderAttempt++">重新排版</button>
@@ -263,7 +260,7 @@ import { readerFor } from "../services/markdownReader";
 import { useAuthStore } from "../stores/auth";
 import { useUiStore } from "../stores/ui";
 import { extractApiError, formatDate } from "../utils/format";
-import { rememberArticle, stageKeywords } from "../utils/training";
+import { rememberArticle } from "../utils/training";
 import { safeScrollIntoView } from "../utils/motion";
 
 const route = useRoute();
@@ -372,10 +369,6 @@ const articleCategoryLabel = computed(() =>
     .replace(/^\s*\d+(?:\.\d+)*\s*[.．、]\s*/u, "")
     .trim()
 );
-const starterLevel = computed(() => {
-  if (articleCategoryLabel.value !== "阶段任务" || article.value?.status !== "published") return "";
-  return ["start", "basics"].find((level) => article.value.title.includes(stageKeywords[level])) || "";
-});
 const articleContributors = computed(() => {
   if (Array.isArray(article.value?.contributors) && article.value.contributors.length) {
     return article.value.contributors;
@@ -1272,12 +1265,6 @@ watch(
 
 .unformatted { white-space: pre-wrap; overflow-wrap: anywhere; }
 .render-info { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; color: var(--text-soft); font-size: 14px; }
-.starter-entry {
-  display: inline-flex; align-items: center; gap: 12px; margin: 14px 0;
-  padding: 10px 16px; background: var(--accent-soft); color: var(--accent);
-  font-weight: 650; font-size: 15px; border-radius: 8px;
-}
-.starter-entry:hover { text-decoration: underline; }
 .article-header {
   display: flex;
   justify-content: space-between;

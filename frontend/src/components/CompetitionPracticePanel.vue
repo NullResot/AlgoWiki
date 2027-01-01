@@ -1,18 +1,18 @@
 <template>
   <section class="practice-page">
     <details v-if="localItems.length" class="local-records">
-      <summary>管理本机游客记录（{{ localItems.length }} 场）</summary>
-      <p>仅移除本机记录，不更改账号进度。若场次下架，也可以在此移除。</p>
-      <div v-for="item in localItems" :key="item.id">
-        <span>{{ item.year }} {{ item.short_name }} · {{ progressLabels[item.status] }}</span>
-        <button type="button" class="text-btn" :disabled="Boolean(saving)" @click="removeLocal(item)">移除本机记录</button>
+      <summary>管理本机收藏（{{ localItems.length }} 场）</summary>
+      <p>只移除这台设备的收藏，不影响账号。若场次下架，也可以在此移除。</p>
+      <div v-for="item in localItems" :key="bookmarkKey(item)">
+        <span>{{ item.year }} {{ item.short_name }}</span>
+        <button type="button" class="text-btn" :disabled="Boolean(saving)" @click="removeLocal(item)">移除本机收藏</button>
       </div>
     </details>
     <div v-if="focusedPracticeId" class="practice-actions">
-      <RouterLink class="back-link" :to="{ name: 'competitions', query: { tab: route.query.tab } }">‹ 全部补题场次</RouterLink>
+      <RouterLink class="back-link" :to="{ name: 'competitions', query: { tab: route.query.tab } }">‹ 全部往届赛事</RouterLink>
     </div>
-    <section v-else class="practice-toolbar" aria-label="查找补题场次">
-      <nav class="queues" aria-label="我的补题进度">
+    <section v-else class="practice-toolbar" aria-label="查找赛事资料">
+      <nav class="queues" aria-label="按收藏筛选赛事">
         <button
           v-for="tab in tabs" :key="tab.key" type="button" :aria-pressed="filters.progress === tab.key"
           @click="apply({ progress: tab.key })"
@@ -22,7 +22,7 @@
         <div class="keyword">
           <input
             v-model="keyword" class="input" type="search" placeholder="搜赛站或学校，如 2025 沈阳站"
-            aria-label="搜索补题场次" maxlength="120" @search="submitClearedSearch"
+            aria-label="搜索赛事资料" maxlength="120" @search="submitClearedSearch"
           />
           <button type="submit" class="btn btn-accent">搜索</button>
         </div>
@@ -38,7 +38,7 @@
             <option v-for="item in stageOptions" :key="item.key" :value="item.key">{{ item.name }}</option>
           </select>
         </div>
-        <label class="has-links"><input type="checkbox" :checked="filters.has_links" @change="apply({ has_links: $event.target.checked })" />含补题链接</label>
+        <label class="has-links"><input type="checkbox" :checked="filters.has_links" @change="apply({ has_links: $event.target.checked })" />有外部资料</label>
         <button v-if="filterActive" class="text-btn" type="button" @click="resetFilters">重置筛选</button>
       </form>
     </section>
@@ -51,9 +51,9 @@
           :aria-expanded="showCopies" aria-controls="practice-results" @click="showCopies = !showCopies"
         >{{ showCopies ? "收起同场资料" : "展开同场资料（" + foldedCount + "）" }}</button>
         <span v-if="progressError">{{ progressError }} <button class="text-btn" type="button" @click="refreshProgress">重试</button></span>
-        <span v-else>{{ auth.isAuthenticated ? "进度仅自己可见，可跨设备查看" : "游客进度仅存本机，登录后可导入账号" }}</span>
+        <span v-else>{{ auth.isAuthenticated ? "收藏仅自己可见，可跨设备查看" : "游客收藏仅存本机，登录后可导入账号" }}</span>
         <button v-if="guestCount" type="button" class="text-btn" :disabled="loadingProgress || Boolean(saving)" @click="importGuestProgress">
-          导入游客进度（{{ guestCount }}）
+          导入游客收藏（{{ guestCount }}）
         </button>
       </div>
       <div class="editor-actions">
@@ -69,7 +69,7 @@
           <div>
             <h3>{{ proposalForm.target_entry ? "提交修改申请" : "提交新增申请" }}</h3>
             <p class="meta">
-              {{ proposalForm.target_entry ? "当前申请将修改指定表格项。" : "当前申请将新增一条补题链接记录。" }}
+              {{ proposalForm.target_entry ? "当前申请将修改指定表格项。" : "当前申请将新增一条资料链接记录。" }}
             </p>
           </div>
           <div class="editor-actions">
@@ -101,7 +101,7 @@
         <textarea
           v-model="proposalForm.proposed_practice_links_text"
           class="textarea practice-textarea"
-          placeholder="补题链接，每行一条；例如：QOJ https://qoj.ac/contest/1234"
+          placeholder="资料链接，每行一条；例如：QOJ https://qoj.ac/contest/1234"
         ></textarea>
         <textarea v-model="proposalForm.reason" class="textarea" placeholder="修改说明（可选）"></textarea>
 
@@ -115,21 +115,21 @@
         </div>
       </form>
     </Transition>
-    <section ref="resultArea" id="practice-results" class="practice-results" aria-label="补题场次" :aria-busy="loadingRows">
-      <SkeletonBlock v-if="loadingRows" :lines="5" :line-height="35" label="正在查找补题场次" />
+    <section ref="resultArea" id="practice-results" class="practice-results" aria-label="赛事资料" :aria-busy="loadingRows">
+      <SkeletonBlock v-if="loadingRows" :lines="5" :line-height="35" label="正在查找赛事资料" />
       <EmptyErrorState
-        v-else-if="rowsError" tone="error" title="补题场次暂时无法加载" :description="rowsError"
+        v-else-if="rowsError" tone="error" title="赛事资料暂时无法加载" :description="rowsError"
         action-label="重新加载" @action="loadRows"
       />
       <EmptyErrorState
         v-else-if="!rows.length"
         :title="focusedPracticeId ? '这场比赛可能已移除' : filters.progress !== 'all' ? '这里还没有符合条件的比赛' : '没有匹配的比赛'"
-        :description="filters.progress !== 'all' ? '在全部场次中，点「加入待补」就能在这里找到比赛。' : '试试更短的赛站名，或清空筛选条件。'"
+        :description="filters.progress !== 'all' ? '在全部赛事中点「收藏」，以后可从这里找到这份资料。' : '试试更短的赛站名，或清空筛选条件。'"
         action-label="查看全部场次" @action="resetFilters"
       />
       <template v-else>
         <div class="row-head" aria-hidden="true">
-          <span>年份 / 赛事</span><span>赛站与场次</span><span>外部题库 ↗</span><span>我的进度</span>
+          <span>年份 / 赛事</span><span>赛站与场次</span><span>外部资料 ↗</span><span>收藏资料</span>
         </div>
         <article
           v-for="row in visibleRows" :key="row.id" class="round"
@@ -155,7 +155,7 @@
               <p v-if="formatSource(row)">资料来源 {{ formatSource(row) }}</p>
               <div class="editor-actions">
                 <a v-if="safeExternalHref(row.official_url)" :href="safeExternalHref(row.official_url)" target="_blank" rel="noopener noreferrer">赛事官网 ↗</a>
-                <RouterLink v-if="!focusedPracticeId" :to="{ name: 'competitions', query: { tab: route.query.tab, practice: row.id, source: row.source_key } }">单场链接</RouterLink>
+                <RouterLink v-if="!focusedPracticeId" :to="{ name: 'competitions', query: { tab: route.query.tab, ...contestReference(row) } }">单场链接</RouterLink>
                 <button v-if="auth.isAuthenticated" type="button" class="text-btn" @click="startProposal(row)">提交修改</button>
                 <button v-if="auth.isManager" type="button" class="text-btn remove" :disabled="removingRowId === row.id" @click="removePracticeRow(row)">
                   {{ removingRowId === row.id ? "删除中…" : "删除" }}
@@ -172,26 +172,19 @@
               v-if="row.teamLink" :href="row.teamLink" target="_blank" rel="noopener noreferrer"
               :aria-label="row.displayName + '，在 QOJ 加入团队（新标签页）'"
             >QOJ 加入团队 <span aria-hidden="true">↗</span></a>
-            <span v-if="!row.safeLinks.length" class="no-links">暂无题目链接</span>
+            <span v-if="!row.safeLinks.length" class="no-links">暂缺外部资料</span>
             <small v-if="row.displayNote && row.displayNote !== '待补充'">{{ row.displayNote }}</small>
           </div>
-          <div class="progress-cell">
+          <div class="bookmark-cell">
             <button
-              v-if="!statusFor(row)"
-              class="add-round" type="button"
+              class="bookmark-round" type="button" :aria-pressed="Boolean(statusFor(row))"
               :disabled="Boolean(saving) || loadingProgress || Boolean(progressError)"
-              :aria-label="row.displayName + '，加入待补'"
-              @click="mark(row, 'planned')"
-            >{{ saving === row.id ? "保存中…" : "＋ 加入待补" }}</button>
-            <select
-              v-else :aria-label="row.displayName + '，我的进度'" class="progress-select"
-              :class="'is-' + statusFor(row)" :value="statusFor(row)"
-              :disabled="Boolean(saving) || loadingProgress || Boolean(progressError)"
-              @change="updateStatus(row, $event)"
+              :aria-label="row.displayName + (statusFor(row) ? '，取消收藏' : '，收藏赛事资料')"
+              @click="toggleBookmark(row)"
             >
-              <option v-for="(label, status) in progressLabels" :key="status" :value="status">{{ label }}</option>
-              <option value="">移除记录</option>
-            </select>
+              <svg width="15" height="17" viewBox="0 0 16 18" :fill="statusFor(row) ? 'currentColor' : 'none'" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M3 1.5h10a1 1 0 0 1 1 1v14L8 13l-6 3.5v-14a1 1 0 0 1 1-1z"/></svg>
+              {{ saving === row.id ? "保存中…" : statusFor(row) ? "已收藏" : "收藏" }}
+            </button>
           </div>
         </article>
       </template>
@@ -205,14 +198,14 @@
       <header class="review-head">
         <div>
           <h3>待审核申请</h3>
-          <p class="meta">当前还有 {{ proposals.length }} 条补题链接申请等待处理。</p>
+          <p class="meta">当前还有 {{ proposals.length }} 条资料链接申请等待处理。</p>
         </div>
         <button type="button" class="btn" :disabled="loadingProposals" @click="loadProposals">
           {{ loadingProposals ? "刷新中..." : "刷新" }}
         </button>
       </header>
       <p v-if="loadingProposals" class="meta state-line">审核列表加载中...</p>
-      <p v-else-if="proposals.length === 0" class="meta state-line">当前没有待审核的补题链接申请。</p>
+      <p v-else-if="proposals.length === 0" class="meta state-line">当前没有待审核的资料链接申请。</p>
       <div v-else class="review-list">
         <article v-for="item in proposals" :key="`proposal-${item.id}`" class="review-row">
           <strong>{{ item.proposed_short_name }}</strong>
@@ -232,7 +225,7 @@
     </section>
 
     <div v-if="!loadingRows" class="practice-source">
-      <p>进度按场次自记，不代表已通过评测。不同题库的题序可能不同，请核对题名。</p>
+      <p>外部资料由各平台提供，内容、题序和访问权限以原站为准。</p>
       <p>资料来自 <a :href="practiceSourceUrl" target="_blank" rel="noopener noreferrer">hh2048 / 历年 XCPC 赛事补题链接整理 ↗</a> 和社区补充。</p>
       <RouterLink v-if="!auth.isAuthenticated" :to="{ name: 'auth', query: { redirect: route.fullPath } }">登录后可补充或修正链接</RouterLink>
       <button v-if="!credits" type="button" class="text-btn" :disabled="loadingCredits" @click="showCredits">
@@ -255,13 +248,13 @@ import api, { isRequestCanceled } from "../services/api";
 import { useAuthStore } from "../stores/auth";
 import { useUiStore } from "../stores/ui";
 import { usePracticeProgress } from "../composables/usePracticeProgress";
-import { progressLabels } from "../utils/training";
 import {
   collapseSameContest, matchesProgress, practiceParams, publishedTeamLink,
   readPracticeFilters, seriesOptions, stageOptions,
 } from "../utils/practiceFilters";
 import { extractApiError, formatDate } from "../utils/format";
 import { safeScrollIntoView } from "../utils/motion";
+import { bookmarkKey, contestReference } from "../utils/training";
 import { sanitizeHref } from "../utils/url";
 
 function safeExternalHref(url) {
@@ -287,7 +280,7 @@ const resultArea = ref(null);
 const credits = ref(null);
 const loadingCredits = ref(false);
 const {
-  items, active, statusFor, localItems, removeLocal, loading: loadingProgress, error: progressError,
+  items, statusFor, localItems, removeLocal, loading: loadingProgress, error: progressError,
   saving, refresh: refreshProgress, change, guestCount, importGuest,
 } = usePracticeProgress();
 const showCopies = ref(false);
@@ -300,11 +293,8 @@ const foldedRows = computed(() => {
 const foldedCount = computed(() => rows.value.length - foldedRows.value.length);
 const visibleRows = computed(() => showCopies.value ? rows.value : foldedRows.value);
 const tabs = computed(() => [
-  { key: "all", name: "全部场次", count: null },
-  ...(filters.value.progress === "active" ? [{ key: "active", name: "待完成", count: active.value.length }] : []),
-  ...Object.entries(progressLabels).map(([key, name]) => ({
-    key, name, count: items.value.filter((item) => item.status === key).length,
-  })),
+  { key: "all", name: "全部赛事", count: null },
+  { key: "saved", name: "我的收藏", count: items.value.length },
 ]);
 
 function apply(changes) {
@@ -327,22 +317,17 @@ async function turnPage(offset) {
   safeScrollIntoView(resultArea.value, { block: "start" });
 }
 
-async function mark(row, status) {
-  if (!await change({ ...row, short_name: row.displayName }, status)) return;
-  ui.success(status ? "已标记为「" + progressLabels[status] + "」" : "已移除补题记录");
+async function toggleBookmark(row) {
+  const removing = Boolean(statusFor(row));
+  // The server accepts existing record types for compatibility with older clients.
+  if (!await change({ ...row, short_name: row.displayName }, removing ? "" : "planned")) return;
+  ui.success(removing ? "已取消收藏" : "已收藏赛事资料");
   if (filters.value.progress !== "all" && auth.isAuthenticated) await loadRows();
 }
 
 async function importGuestProgress() {
   await importGuest();
   if (filters.value.progress !== "all") await loadRows();
-}
-
-async function updateStatus(row, event) {
-  const select = event.target;
-  const status = select.value;
-  select.value = statusFor(row);
-  await mark(row, status);
 }
 
 const proposals = ref([]);
@@ -409,7 +394,7 @@ const listParams = computed(() => {
   if (params.progress && !auth.isAuthenticated) {
     const ids = items.value.filter((item) => matchesProgress(item, params.progress)).map((item) => item.id);
     delete params.progress;
-    params.ids = ids.join(",");
+    params.ids = [...new Set(ids)].join(",");
   }
   return params;
 });
@@ -449,7 +434,7 @@ async function loadRows() {
     rows.value = matching.map((row) => {
       const links = row.practice_display?.links ?? row.practice_links;
       const safeLinks = (Array.isArray(links) ? links : [])
-        .map((link) => ({ label: link?.label || "打开题库", url: safeExternalHref(link?.url) }))
+        .map((link) => ({ label: link?.label || "查看资料", url: safeExternalHref(link?.url) }))
         .filter((link) => link.url);
       return {
         ...row,
@@ -587,12 +572,12 @@ async function submitProposal() {
       proposed_organizer: proposalForm.proposed_organizer.trim(),
       reason: proposalForm.reason.trim(),
     });
-    ui.success("补题链接申请已提交，等待管理员审核。");
+    ui.success("资料链接申请已提交，等待管理员审核。");
     resetProposalForm();
     showProposalForm.value = false;
     if (auth.isManager) await loadProposals();
   } catch (error) {
-    ui.error(extractApiError(error, "补题链接申请提交失败"));
+    ui.error(extractApiError(error, "资料链接申请提交失败"));
   } finally {
     savingProposal.value = false;
   }
@@ -754,14 +739,13 @@ onMounted(async () => {
 }
 .round-links a:hover { text-decoration: underline; }
 .round-links small { flex: 1 1 100%; color: var(--text-soft); font-size: 13px; overflow-wrap: anywhere; }
-.progress-select, .add-round {
-  background: var(--button-bg); color: var(--text-soft); border: 1px solid var(--button-border);
-  font-weight: 600; min-height: 38px; padding: 7px 10px; font-size: 14px; border-radius: 9px; width: 100%; cursor: pointer;
+.bookmark-round {
+  display: inline-flex; gap: 7px; align-items: center; justify-content: center;
+  color: var(--text-soft); background: var(--button-bg); border: 1px solid var(--button-border);
+  font-weight: 600; min-height: 40px; padding: 7px 10px; font-size: 14px; border-radius: 9px; width: 100%; cursor: pointer;
 }
-.add-round:hover { color: var(--accent); border-color: var(--accent); }
-.progress-select.is-planned { background: var(--surface-warning); color: var(--surface-warning-text); }
-.progress-select.is-reviewing { color: var(--link); }
-.progress-select.is-reviewed { color: var(--accent); background: var(--accent-soft); }
+.bookmark-round:hover { color: var(--accent); border-color: var(--accent); }
+.bookmark-round[aria-pressed="true"] { color: var(--accent); background: var(--accent-soft); }
 .practice-page :disabled { cursor: not-allowed; opacity: .6; }
 .practice-pagination { display: flex; align-items: center; justify-content: center; gap: 18px; font-size: 14px; }
 @media (max-width: 850px) {
@@ -772,7 +756,7 @@ onMounted(async () => {
   .round-info strong { font-size: 14px; }
   .round-detail { grid-column: 1 / -1; grid-row: 2; }
   .round-links { grid-column: 1 / -1; grid-row: 3; }
-  .progress-cell { grid-column: 2; grid-row: 1; }
+  .bookmark-cell { grid-column: 2; grid-row: 1; }
   .keyword { max-width: none; }
 }
 @media (max-width: 620px) {

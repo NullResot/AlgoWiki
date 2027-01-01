@@ -41,25 +41,21 @@
     <div class="atlas-foot">
       <div class="streak-card">
         <span class="streak-icon streak-icon--gold">✦</span>
-        <div><small>当前连续</small><strong>{{ atlas.current }} 天</strong><p>每日挑战完成后写入签到轨迹</p></div>
+        <div><small>当前连续</small><strong>{{ atlas.current }} 天</strong><p>在今日话题签到后记入星图</p></div>
       </div>
       <div class="streak-card">
         <span class="streak-icon streak-icon--cyan">◎</span>
         <div><small>历史最长</small><strong>{{ atlas.longest }} 天</strong><p>普通补签与超级补签也会修复轨迹</p></div>
       </div>
       <div class="atlas-tools">
-        <div v-if="pendingMakeup" class="makeup-task">
-          <span>补签任务 · {{ pendingMakeup.target_date }}</span>
-          <a v-if="pendingMakeupUrl" :href="pendingMakeupUrl" target="_blank" rel="noopener noreferrer">
-            {{ pendingMakeup.assignment?.target?.name || pendingMakeup.assignment?.target_key }}
-          </a>
-          <span v-else>{{ pendingMakeup.assignment?.target?.name || pendingMakeup.assignment?.target_key }}</span>
+        <div v-for="pendingMakeup in pendingMakeups" :key="pendingMakeup.id" class="makeup-task">
+          <span>原补签记录 · {{ pendingMakeup.target_date }}</span>
           <button
             type="button"
             :disabled="busyAction === 'check-makeup'"
             @click="$emit('check-makeup', pendingMakeup.assignment?.id)"
           >
-            {{ busyAction === "check-makeup" ? "检测中..." : "检测 AC" }}
+            {{ busyAction === "check-makeup" ? "核对中…" : "核对原有记录" }}
           </button>
         </div>
         <div class="atlas-tools__line">
@@ -94,7 +90,6 @@
 import { computed, ref } from "vue";
 
 import { getShanghaiDateKey } from "../../features/pulse/pulseState";
-import { sanitizeHref } from "../../utils/url";
 
 const props = defineProps({
   progress: { type: Number, default: 0 },
@@ -106,13 +101,10 @@ const props = defineProps({
     type: Object,
     default: () => ({ makeup: 0, super_makeup: 0 }),
   },
-  pendingMakeup: { type: Object, default: null },
+  pendingMakeups: { type: Array, default: () => [] },
   busyAction: { type: String, default: "" },
 });
 const emit = defineEmits(["makeup", "redeem", "check-makeup"]);
-const pendingMakeupUrl = computed(() =>
-  sanitizeHref(props.pendingMakeup?.assignment?.target?.url, { allowRelative: false }),
-);
 const targetDate = ref("");
 const redeemCode = ref("");
 const shanghaiTodayKey = computed(() => getShanghaiDateKey());

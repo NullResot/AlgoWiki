@@ -1,6 +1,6 @@
 <template>
   <section class="competition-zone">
-    <nav class="zone-tabs" aria-label="比赛与补题栏目">
+    <nav class="zone-tabs" aria-label="赛事资料栏目">
       <RouterLink
         v-for="section in resolvedZoneSections" :key="section.key"
         :to="{ name: 'competitions', query: { tab: section.key } }"
@@ -10,7 +10,7 @@
       </RouterLink>
     </nav>
     <header class="zone-header">
-      <h1>{{ sectionTitle(activeSection) || "比赛与补题" }}</h1>
+      <h1>{{ sectionTitle(activeSection) || "赛事资料" }}</h1>
       <p v-if="activeSectionDescription" class="zone-description">{{ activeSectionDescription }}</p>
     </header>
 
@@ -536,7 +536,7 @@
     <EmptyErrorState
       v-else-if="zoneReady"
       title="这个栏目已调整或暂未开放"
-      description="请从上方选择可用栏目，或回到首页选择训练。"
+      description="请从上方选择可用栏目，或回到首页查找资料。"
       action-label="返回首页"
       @action="router.push({ name: 'home' })"
     />
@@ -619,7 +619,7 @@ const activeSectionDescription = computed(() => ({
   tricks: "按关键词或算法分类找思路。打开卡片查看完整讲解和例题。",
   schedule: "查找 ICPC、CCPC 等赛站的时间、地点和报名公告。",
   notice: "按赛事查找邀请函、报名条件与重要通知。",
-  practice: "选择赛站，打开题库练习。未完成的场次可以在首页继续。",
+  practice: "按年份和赛站查阅赛事信息、原始资料与外部链接。",
 })[activeBuiltinView.value] || "");
 
 const scheduleYears = ref([new Date().getFullYear()]);

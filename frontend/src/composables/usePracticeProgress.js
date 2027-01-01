@@ -3,18 +3,16 @@ import api, { isRequestCanceled } from "../services/api";
 import { useAuthStore } from "../stores/auth";
 import { useUiStore } from "../stores/ui";
 import { extractApiError } from "../utils/format";
-import { guestProgressKey, readGuestProgress, updateGuestProgress, validProgress } from "../utils/training";
-import { matchesProgress } from "../utils/practiceFilters";
+import { bookmarkKey, guestProgressKey, readGuestProgress, updateGuestProgress, validProgress } from "../utils/training";
 
 export function usePracticeProgress() {
   const auth = useAuthStore();
   const ui = useUiStore();
   const owner = computed(() => auth.isAuthenticated ? auth.user?.id || "pending" : null);
   const items = shallowRef([]);
-  const lookup = computed(() => new Map(items.value.map((item) => [item.id, item])));
-  const active = computed(() => items.value.filter((item) => matchesProgress(item, "active")));
+  const lookup = computed(() => new Map(items.value.map((item) => [bookmarkKey(item), item])));
   function statusFor(entry) {
-    const saved = lookup.value.get(entry.id);
+    const saved = lookup.value.get(bookmarkKey(entry));
     return saved?.source_key && saved.source_key === entry.source_key ? saved.status : "";
   }
   const error = ref("");
@@ -43,7 +41,7 @@ export function usePracticeProgress() {
       if (!current.signal.aborted && owner.value === account) items.value = validProgress(data);
     } catch (err) {
       if (!current.signal.aborted && !isRequestCanceled(err)) {
-        error.value = extractApiError(err, "补题进度暂时无法同步");
+        error.value = extractApiError(err, "赛事收藏暂时无法同步");
       }
     } finally {
       if (!current.signal.aborted) loading.value = false;
@@ -57,9 +55,9 @@ export function usePracticeProgress() {
     try {
       if (account) {
         const endpoint = `/training/progress/${entry.id}/`;
-        const { data } = status ? await api.post(endpoint, { status, source_key: entry.source_key }) : await api.delete(endpoint);
+        const { data } = status ? await api.post(endpoint, { status, source_key: entry.source_key }) : await api.delete(endpoint, { params: { source_key: entry.source_key } });
         if (owner.value !== account) return false;
-        const rest = items.value.filter((item) => item.id !== entry.id);
+        const rest = items.value.filter((item) => bookmarkKey(item) !== bookmarkKey(entry));
         items.value = status ? [data, ...rest] : rest;
       } else {
         const next = updateGuestProgress(readGuestProgress(), entry, status);
@@ -73,7 +71,7 @@ export function usePracticeProgress() {
       return true;
     } catch (err) {
       if (owner.value === account) {
-        ui.error(account ? extractApiError(err, "进度保存失败，请重试") : "浏览器无法保存进度，请允许本地存储或登录后重试。");
+        ui.error(account ? extractApiError(err, "收藏保存失败，请重试") : "浏览器无法保存收藏，请允许本地存储或登录后重试。");
       }
       return false;
     } finally {
@@ -106,12 +104,12 @@ export function usePracticeProgress() {
     const pending = readGuestProgress().filter((item) => item.source_key);
     if (!account || account === "pending" || saving.value || loading.value) return;
     if (!pending.length) {
-      ui.info("没有能核对来源的场次，请在本机记录中移除旧条目后重新标记。");
+      ui.info("没有能核对来源的场次，请在本机收藏中移除旧条目后重新收藏。");
       return;
     }
     const confirmed = await ui.confirm({
-      title: "将本机的游客进度转到当前账号？",
-      message: `请确认这 ${pending.length} 场是你本人的记录。导入到 ${auth.user.username} 后，账号已有的进度优先，已同步的游客记录会从这台设备移除。`,
+      title: "将本机的游客收藏转到当前账号？",
+      message: `请确认这 ${pending.length} 场是你本人的收藏。导入到 ${auth.user.username} 后，账号已有的收藏优先，已同步的游客收藏会从这台设备移除。`,
       confirmText: "确认导入",
       cancelText: "暂不导入",
     });
@@ -121,16 +119,21 @@ export function usePracticeProgress() {
       const payload = pending.map(({ id, status, source_key }) => ({ id, status, source_key }));
       const { data } = await api.post("/training/progress/", payload);
       if (owner.value !== account) return;
-      const synced = new Set(data.confirmed);
-      const remaining = readGuestProgress().filter((item) =>
-        !synced.has(item.id) || !pending.some((row) =>
-          row.id === item.id && row.status === item.status && row.source_key === item.source_key
+      // An older API acknowledges only numeric IDs. Never drop an ambiguous
+      // local entry when a catalog has reused its number.
+      const accepted = data.confirmed_items || pending.filter(row =>
+        data.confirmed?.includes(row.id) && pending.filter(item => item.id === row.id).length === 1
+      );
+      const synced = new Set(accepted.map(bookmarkKey));
+      const remaining = readGuestProgress().filter(item =>
+        !synced.has(bookmarkKey(item)) || !pending.some(row =>
+          bookmarkKey(row) === bookmarkKey(item) && row.status === item.status
         )
       );
       localStorage.setItem(guestProgressKey, JSON.stringify(remaining));
       ui.info(synced.size === pending.length
-        ? `已同步 ${synced.size} 场，账号原有进度已保留。`
-        : `已同步 ${synced.size} 场。其余场次已变化，请在本机记录中核对或移除。`);
+        ? `已同步 ${synced.size} 场，账号原有收藏已保留。`
+        : `已同步 ${synced.size} 场。其余场次已变化，请在本机收藏中核对或移除。`);
     } catch (err) {
       if (owner.value === account) ui.error(extractApiError(err, "同步未完成，请重试。"));
     } finally {
@@ -151,5 +154,5 @@ export function usePracticeProgress() {
     controller?.abort();
     window.removeEventListener("storage", onStorage);
   });
-  return { items, statusFor, active, loading, error, saving, refresh, change, localItems, guestCount, importGuest, removeLocal };
+  return { items, statusFor, loading, error, saving, refresh, change, localItems, guestCount, importGuest, removeLocal };
 }

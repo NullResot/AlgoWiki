@@ -37,7 +37,7 @@ def _section(view, title, answer, **filters):
         .first()
     )
     if section and not section["is_visible"]:
-        return Guide("训练首页", "/", f"「{title}」暂未开放。可以先在训练首页选择其他练习。")
+        return Guide("知识库首页", "/", f"「{title}」暂未开放。可回到首页查看其他资料。")
     tab = section["key"] if section else view
     return Guide(title, "/competitions?" + urlencode({"tab": tab, **filters}), answer)
 
@@ -67,6 +67,11 @@ def _practice_guide(text, question):
         "找真题",
         "我的待补",
         "我的复盘",
+        "往届赛站",
+        "赛站资料",
+        "历年赛事",
+        "往届赛事",
+        "往年比赛",
     )
     if not request:
         return None
@@ -74,20 +79,20 @@ def _practice_guide(text, question):
         text, "我的进度", "我的复盘", "补题记录", "补题进度", "我标的", "上次标的", "我的待补", "记过的"
     ):
         return Guide(
-            "学习记录",
-            "/profile/learning",
-            "自己的补题进度在「个人中心 → 学习记录」。游客标记保存在原浏览器，可从训练首页继续，登录后可选择导入。",
+            "我的收藏",
+            "/profile/stars",
+            "已保存的场次在「我的收藏 → 收藏的赛事资料」。游客收藏保存在原浏览器，登录后可选择导入。",
         )
     if mentions(text, "申请", "投稿", "提交链接", "补充链接"):
         if mentions(text, "审核", "进度", "状态", "在哪看"):
             return Guide(
                 "赛事投稿",
                 "/profile/learning",
-                "到「学习记录」找自己提交的补题链接、赛程或公告，可以查看审核状态和意见。",
+                "到「赛事投稿」找自己提交的赛事资料、赛程或公告，可以查看审核状态和意见。",
             )
         return _section(
             "practice",
-            "历年补题",
+            "历年赛事",
             "先查赛站。已有场次可以在详情提交修改，新场次请点「提交新场次」。审核后才会更新公开资料。",
         )
 
@@ -134,13 +139,13 @@ def _practice_guide(text, question):
         if "找不到" in text:
             return _section(
                 "practice",
-                "历年补题",
+                "历年赛事",
                 "清空年份和赛事筛选，改用城市名搜索。没有题目链接时可在赛事详情查看官网或补充链接。",
             )
         return _section(
             "practice",
-            "历年补题",
-            "打开「历年补题」，输入赛站或年份。把比赛标为「待补」，点题库链接练习。重写并总结卡点后，再改为「已复盘」。",
+            "历年赛事",
+            "打开「历年赛事」，输入年份和赛站名。展开场次可核对原始资料，点「收藏」可留着下次查看。",
         )
     if location:
         if "昨天" in text:
@@ -149,7 +154,7 @@ def _practice_guide(text, question):
         if not rows:
             return _section(
                 "practice",
-                "历年补题",
+                "历年赛事",
                 f"暂未找到符合这些条件的{location}场次。先按赛站检索，再核对年份、日期和赛制。",
                 search=location,
             )
@@ -158,15 +163,15 @@ def _practice_guide(text, question):
             display = present_practice(row)
             label = f"{row.year} {row.series.upper()} {display.get('title', row.short_name)}"
             note = (
-                "打开场次后选择题库，也可以先记为「待补」。"
+                "展开场次查看资料来源和外部链接，也可以收藏该场。"
                 if display["links"]
                 else "这场还没有题库链接。可在场次详情查看官网或提交补充。"
             )
-            return _section("practice", "历年补题", f"找到「{label}」。{note}", practice=row.id)
+            return _section("practice", "历年赛事", f"找到「{label}」。{note}", practice=row.id)
     return _section(
         "practice",
-        "历年补题",
-        "已按可识别的条件筛选。请核对年份与赛站，勾选「含补题链接」可只看已收录题库的场次。",
+        "历年赛事",
+        "已按可识别的条件筛选。请核对年份与赛站，勾选「有外部资料」可以缩小范围。",
         **filters,
     )
 
@@ -250,11 +255,16 @@ def _account_guide(text):
                 "/moments?feed=favorites",
                 "在动态页切换到「我的收藏」，或从个人中心的「我的收藏」进入。只能查看仍对你公开的动态。",
             )
+    if "收藏" in text and mentions(text, "赛事", "比赛", "赛站", "场次"):
+        return Guide(
+            "收藏的赛事资料", "/profile/stars",
+            "在「赛事资料 → 历年赛事」找到场次，点「收藏」。登录后可在「我的收藏」查看。游客收藏只保存在当前浏览器。",
+        )
     if looking and mentions(text, "收藏的文章", "收藏的wiki", "文章收藏", "我的收藏", "收藏夹"):
         return Guide(
             "我的收藏",
             "/profile/stars",
-            "在个人中心打开「我的收藏」，可以查收藏的文章，也可以跳到收藏的动态。",
+            "在个人中心打开「我的收藏」，可以查收藏的文章和赛事资料，也能打开收藏的动态。",
         )
     if not mentions(text, "问卷", "校队调研", "外站", "codeforces", "洛谷", "牛客", "atcoder") and mentions(
         text,
@@ -304,15 +314,15 @@ def _account_guide(text):
             "/profile/codeforces",
             "进入个人中心的 Codeforces 绑定，阅读解除绑定后的转移冷却提示。请只在站内确认表单输入 AlgoWiki 密码，不要发在聊天里。",
         )
-    if looking and (
-        mentions(text, "绑定cf", "cf绑定", "绑定codeforces", "codeforces绑定")
-        or ("每日挑战" in text and mentions(text, "参加", "参与", "开始", "进去", "入口", "在哪"))
+    if looking and mentions(text, "绑定cf", "cf绑定", "绑定codeforces", "codeforces绑定"):
+        return Guide("Codeforces 绑定", "/profile/codeforces",
+                     "浏览知识库和赛事资料无需绑定外站账号。已有绑定可在个人中心管理。请勿把密码或验证码告诉助手。")
+    if mentions(text, "往期讨论", "以前的讨论", "历史讨论"):
+        return Guide("每日讨论", "/moments/discussions", "在每日讨论中按日期浏览往期话题和公开的讨论内容。")
+    if mentions(text, "每日挑战", "每日一题", "今日投票", "今日话题", "今日签到") and mentions(
+        text, "参与", "参加", "开始", "打开", "签到在哪", "入口", "在哪", "怎么投"
     ):
-        return Guide(
-            "绑定 Codeforces",
-            "/profile/codeforces",
-            "登录后，在个人中心的 Codeforces 页面点「去绑定」。开始验证后，按提示在 10 分钟内重新通过 4A，再回站内验证。无需提供 Codeforces 密码。",
-        )
+        return Guide("今日话题", "/pulse", "今日话题可以参与讨论和投票，无需完成编程题。")
     if looking and mentions(text, "反馈问题", "提交反馈", "提工单", "报告问题", "工单进度"):
         return Guide(
             "问题反馈",
@@ -323,7 +333,7 @@ def _account_guide(text):
         text, "那篇", "读到", "看到哪", "读过", "继续看", "阅读记录"
     ):
         return Guide(
-            "训练首页",
+            "知识库首页",
             "/",
             "上次阅读保存在原浏览器。回首页点「上次阅读」继续。没有记录时可以按文章标题搜索，助手无法读取你本机的阅读记录。",
         )
@@ -346,11 +356,15 @@ def _learning_guide(text, question):
         )
     if text in {"algowiki是做什么的", "algowiki是什么", "这个网站是干嘛的"}:
         return Guide(
-            "训练首页",
+            "知识库首页",
             "/",
-            "AlgoWiki 帮你找入门题单、比赛时间和往届真题。先按基础选择一个任务，或直接进入历年补题，记录复盘进度。",
+            "AlgoWiki 是大学生算法竞赛知识库。可以查术语、读参赛指南、看赛事资料，也可以和队友一起修订文章。",
         )
 
+    if "github" in text and mentions(text, "star", "点赞", "点星", "支持", "仓库在哪"):
+        return Guide("开源项目", "/#support-project", "首页的「在 GitHub 支持 AlgoWiki」可以打开官方仓库。登录 GitHub 后点击 Star 即可。")
+    if text in {"在哪提交代码", "哪里提交代码", "怎么在本站提交代码", "本站能做题吗", "帮我判题", "在这里怎么做题", "这里是oj吗"}:
+        return Guide("知识库首页", "/", "本站提供竞赛知识、经验和赛事资料。提交代码和判题请到原赛事平台。")
     practice = _practice_guide(text, question)
     if practice:
         return practice
@@ -377,29 +391,32 @@ def _learning_guide(text, question):
         "学什么",
         "从哪",
         "先做什么",
+        "从哪篇",
+        "先看什么",
+        "看哪篇",
         "练啥",
         "如何开始",
     ):
         if not mentions(text, "循环", "语法", "会写代码"):
             return Guide(
-                "入门题单",
-                "/training/start",
-                "从入门题单的 A+B 开始。手算一组输入，再去洛谷提交代码。通过后，试试输入中有负数的情况。",
+                "新生入门",
+                "/wiki?level=start",
+                "先阅读「阶段任务」中适合初学者的章节。遇到陌生缩写时，可从 Wiki 目录切到「常见术语」。",
             )
-    if "基础题单在哪" in text or (
+    if "基础题单在哪" in text or "学习路线" in text or (
         mentions(text, "会写循环", "会循环", "学完循环", "学完语法", "语法基础", "会写代码", "会写for")
         and mentions(text, "练", "刷", "学什么", "学啥", "下一步", "从哪")
     ):
         return Guide(
-            "基础题单",
-            "/training/basics",
-            "先练计数。写循环前，想清楚遇到恰好相等的情况算不算。再练整数运算和按时间顺序模拟。",
+            "学习路线",
+            "/wiki?level=basics",
+            "「阶段任务」中有适合已有语法基础的阅读建议。再看「关于训练」里的学习算法和算法路线两篇。",
         )
     if text in {"代码提交后显示wa怎么办", "wa怎么办", "提交wa了怎么办", "wa了怎么办", "答案错误怎么办"}:
         return Guide(
-            "基础题单",
-            "/training/basics",
-            "WA 表示答案错误。先比对样例的行数和空格，删掉额外输出。然后自己造最小输入和刚好等于边界的输入，手算预期结果，找出程序第一次和预期不同的地方。",
+            "竞赛术语",
+            "/wiki?category=xcpc-common-terms",
+            "WA 是 Wrong Answer 的缩写，表示输出与评测要求不符。可以在常见术语里对照其他评测状态，具体判定以原平台为准。",
         )
     return None
 

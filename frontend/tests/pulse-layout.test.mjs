@@ -36,7 +36,7 @@ test("pulse workspace declares a readable typography scale", () => {
 test("pulse modules use distinct pearl gradients", () => {
   for (const selector of [
     "signal-card--question",
-    "signal-card--challenge",
+    "signal-card--reading",
     "signal-card--poll",
     "orbit-log",
   ]) {
@@ -48,10 +48,11 @@ test("the tempest planet crop removes the source image's black margin", () => {
   assert.match(dailyPlanetSource, /\.daily-planet--a\s*\{\s*--planet-scale:\s*1\.32;/);
 });
 
-test("challenge cards acknowledge a click while Codeforces is responding", () => {
-  assert.match(source, /const choosingMode = ref\(""\)/);
-  assert.match(source, /:aria-busy="choosingMode === 'A'"/);
-  assert.match(source, /正在连接 Codeforces/);
-  assert.match(source, /正在重新抽取/);
-  assert.match(source, /\.mode-card\.choosing/);
+test("community check-in and reading work independently of external judges", () => {
+  assert.match(source, /今日共读/);
+  assert.match(source, /阅读 Wiki/);
+  assert.match(source, /pulse\.checkIn\(\)/);
+  assert.match(source, /pulse\.state\.signed/);
+  assert.match(source, /核对已有提交/);
+  assert.doesNotMatch(source, /chooseChallenge|rerollChallenge|goToProblem|提交代码|模拟一场|抽题|检测 AC/);
 });

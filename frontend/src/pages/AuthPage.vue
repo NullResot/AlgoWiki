@@ -414,12 +414,12 @@ function triggerShake() {
 
 const loginHint = computed(() => {
   const next = resolveSafeRedirect(route.query.redirect);
-  if (next?.startsWith("/pulse")) return "登录后返回今日脉冲，继续挑战、投票或讨论。";
+  if (next?.startsWith("/pulse")) return "登录后返回今日话题，继续讨论或投票。";
   if (next?.startsWith("/moments/discussions")) return "登录后将回到这场讨论，可以写下你的思路。";
   if (next?.startsWith("/school-surveys")) return "登录后返回高校调研，查看或填写校队问卷。";
-  if (next?.startsWith("/competitions")) return "登录后将回到当前赛事页面。可按需导入这台设备上的游客补题进度。";
+  if (next?.startsWith("/competitions")) return "登录后将回到当前赛事页面。可按需导入本机收藏的赛事资料。";
   if (next) return "登录后将返回刚才的页面。";
-  return "登录后可同步补题进度、收藏文章，也能参与每日挑战。";
+  return "登录后可以收藏文章和赛事资料，参与讨论、协作修订 Wiki。";
 });
 
 function resolvePostAuthDestination() {

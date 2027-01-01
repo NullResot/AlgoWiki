@@ -48,10 +48,8 @@ from .serializers import (
     AdminTopicProposalScheduleSerializer,
     AnswerCreateSerializer,
     AnswerListQuerySerializer,
-    BindingStartSerializer,
     BindingVerifySerializer,
     ChallengeCheckSerializer,
-    ChallengeChooseSerializer,
     DiscussionListQuerySerializer,
     MakeupCreateSerializer,
     PollVoteSerializer,
@@ -68,8 +66,8 @@ from .services import (
     admin_grant_assets,
     admin_unbind_codeforces,
     check_challenge_completion,
+    check_in_today,
     claim_active_campaigns,
-    choose_challenge,
     create_makeup,
     create_redemption_code,
     get_or_create_daily_edition,
@@ -78,11 +76,9 @@ from .services import (
     get_wallet,
     poll_aggregate,
     redeem_code,
-    reroll_challenge,
     schedule_topic_proposal,
     self_unbind_codeforces,
     shanghai_business_date,
-    start_binding,
     streak_summary,
     submit_daily_answer,
     submit_discussion_answer,
@@ -234,12 +230,12 @@ def day_payload(day):
     flags = (
         bool(day.community_completed_at),
         bool(day.poll_completed_at),
-        bool(day.challenge_completed_at),
+        bool(day.signed_at),
     )
     return {
         "community_completed": flags[0],
         "poll_completed": flags[1],
-        "challenge_completed": flags[2],
+        "challenge_completed": bool(day.challenge_completed_at),
         "signed": bool(day.signed_at),
         "challenge_mode": day.challenge_mode,
         "progress": sum(flags),
@@ -296,15 +292,23 @@ class PulseTodayView(PulseAPIView):
                 .order_by("-sequence")
                 .first()
             )
-            pending_makeup = (
-                PulseMakeup.objects.filter(
+            pending_makeups = [
+                {
+                    "id": item.id,
+                    "target_date": item.target_date,
+                    "kind": item.kind,
+                    "status": item.status,
+                    "assignment": assignment_payload(item.assignment),
+                }
+                for item in PulseMakeup.objects.filter(
                     user=request.user,
                     status=PulseMakeup.Status.PENDING,
-                )
-                .select_related("assignment")
-                .order_by("-created_at")
-                .first()
-            )
+                    assignment__user=request.user,
+                    assignment__purpose=PulseChallengeAssignment.Purpose.MAKEUP,
+                    assignment__status=PulseChallengeAssignment.Status.ASSIGNED,
+                    assignment__deadline_at__gt=now,
+                ).select_related("assignment").order_by("-created_at", "-pk")
+            ]
             me = {
                 **day_payload(day),
                 "wallet": get_wallet(request.user),
@@ -312,17 +316,8 @@ class PulseTodayView(PulseAPIView):
                 "binding": binding_payload(binding),
                 "pending_verification": verification_payload(pending) if pending else None,
                 "challenge": assignment_payload(_current_assignment(day)),
-                "pending_makeup": (
-                    {
-                        "id": pending_makeup.id,
-                        "target_date": pending_makeup.target_date,
-                        "kind": pending_makeup.kind,
-                        "status": pending_makeup.status,
-                        "assignment": assignment_payload(pending_makeup.assignment),
-                    }
-                    if pending_makeup
-                    else None
-                ),
+                "pending_makeup": pending_makeups[0] if pending_makeups else None,
+                "pending_makeups": pending_makeups,
                 "streak": streak_summary(request.user, as_of_date=edition.date),
             }
         return Response(
@@ -578,19 +573,23 @@ class PulseVoteView(PulseAPIView):
         return Response(result, status=status.HTTP_201_CREATED)
 
 
-class PulseBindingStartView(PulseAPIView):
+class PulseCheckInView(PulseAPIView):
     permission_classes = [AuthenticatedAndNotBanned]
-    throttle_classes = [PulseCodeforcesRateThrottle]
 
     def post(self, request):
-        serializer = BindingStartSerializer(data=request.data)
-        serializer.is_valid(raise_exception=True)
-        verification = start_binding(
-            user=request.user,
-            client=get_codeforces_client(),
-            **serializer.validated_data,
+        day = check_in_today(user=request.user)
+        return Response(day_payload(day), headers={"Cache-Control": "private, no-store"})
+
+
+class RetiredProblemActionView(PulseAPIView):
+    """Older clients should stop here, without spending tickets or contacting Codeforces."""
+    permission_classes = [AuthenticatedAndNotBanned]
+
+    def post(self, request):
+        return Response(
+            {"code": "activity_retired", "detail": "该入口已关闭。可在今日话题直接签到、参与讨论和投票。"},
+            status=status.HTTP_410_GONE,
         )
-        return Response(verification_payload(verification), status=status.HTTP_201_CREATED)
 
 
 class PulseBindingVerifyView(PulseAPIView):
@@ -620,32 +619,6 @@ class PulseSelfUnbindView(PulseAPIView):
         return Response(binding_payload(binding))
 
 
-class PulseChallengeChooseView(PulseAPIView):
-    permission_classes = [AuthenticatedAndNotBanned]
-    throttle_classes = [PulseCodeforcesRateThrottle]
-
-    def post(self, request):
-        serializer = ChallengeChooseSerializer(data=request.data)
-        serializer.is_valid(raise_exception=True)
-        assignment = choose_challenge(
-            user=request.user,
-            client=get_codeforces_client(),
-            **serializer.validated_data,
-        )
-        return Response(assignment_payload(assignment), status=status.HTTP_201_CREATED)
-
-
-class PulseChallengeRerollView(PulseAPIView):
-    permission_classes = [AuthenticatedAndNotBanned]
-    throttle_classes = [PulseCodeforcesRateThrottle]
-
-    def post(self, request):
-        assignment = reroll_challenge(
-            user=request.user, client=get_codeforces_client()
-        )
-        return Response(assignment_payload(assignment), status=status.HTTP_201_CREATED)
-
-
 class PulseChallengeCheckView(PulseAPIView):
     permission_classes = [AuthenticatedAndNotBanned]
     throttle_classes = [PulseCodeforcesRateThrottle]
@@ -668,11 +641,7 @@ class PulseMakeupView(PulseAPIView):
     def post(self, request):
         serializer = MakeupCreateSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
-        makeup = create_makeup(
-            user=request.user,
-            client=get_codeforces_client(),
-            **serializer.validated_data,
-        )
+        makeup = create_makeup(user=request.user, **serializer.validated_data)
         return Response(
             {
                 "id": makeup.id,

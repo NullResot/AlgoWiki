@@ -6,7 +6,7 @@ export const THEME_OPTIONS = [
   {
     id: "modern",
     label: "清新",
-    name: "竞赛训练",
+    name: "经典竞赛",
     description: "清晰的层级、青绿色操作和浅灰背景。",
   },
   {

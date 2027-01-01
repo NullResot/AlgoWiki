@@ -725,9 +725,9 @@ def _apply_record_decision(record, instance, target_type):
             update_fields.append("is_accepted")
         instance.save(update_fields=update_fields)
         if approved and hasattr(instance.question, "pulse_edition"):
-            from .pulse.services import reward_pulse_answer_if_eligible
+            from .pulse.services import record_pulse_answer_participation
 
-            reward_pulse_answer_if_eligible(instance)
+            record_pulse_answer_participation(instance)
     elif target_type == AIModerationRecord.TargetType.TICKET:
         instance.status = IssueTicket.Status.OPEN if approved else IssueTicket.Status.REJECTED
         instance.review_note = note

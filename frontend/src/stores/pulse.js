@@ -3,7 +3,6 @@ import { defineStore } from "pinia";
 
 import {
   createEmptyPulseState,
-  getBindingCountdown,
   getPulseError,
   normalizePulsePayload,
   shouldRefreshPulseDate,
@@ -43,8 +42,6 @@ export const usePulseStore = defineStore("pulse", () => {
   const rankings = ref([]);
   const rankingPage = ref({ count: 0, page: 1, page_size: 20, total_pages: 1 });
   const atlas = ref({ current: 0, longest: 0, signed_dates: [] });
-  const nowTick = ref(Date.now());
-  let tickTimer = null;
   let midnightTimer = null;
   let loadedSessionKey = "";
   let initializePromise = null;
@@ -59,17 +56,6 @@ export const usePulseStore = defineStore("pulse", () => {
   const isAuthenticated = computed(() => state.value.isAuthenticated);
   const showFirstVisit = computed(
     () => initialized.value && Boolean(state.value.edition) && !firstVisitSeen.value,
-  );
-  const bindingCountdown = computed(() =>
-    getBindingCountdown(state.value.pendingVerification, nowTick.value),
-  );
-  const currentChallenge = computed(() => state.value.challenge);
-  const canReroll = computed(
-    () =>
-      Boolean(state.value.challenge) &&
-      state.value.challenge.status === "assigned" &&
-      Number(state.value.challenge.rerolls_remaining || 0) > 0 &&
-      state.value.wallet.reroll > 0,
   );
   const pollResults = computed(() =>
     (state.value.edition?.poll?.options || []).map((option, index) => ({
@@ -93,24 +79,8 @@ export const usePulseStore = defineStore("pulse", () => {
     }
   }
 
-  function syncTickTimer() {
-    if (typeof window === "undefined") return;
-    window.clearInterval(tickTimer);
-    tickTimer = null;
-    if (!state.value.pendingVerification?.expires_at) return;
-    tickTimer = window.setInterval(() => {
-      if (!state.value.pendingVerification?.expires_at) {
-        window.clearInterval(tickTimer);
-        tickTimer = null;
-        return;
-      }
-      nowTick.value = Date.now();
-    }, 1000);
-  }
-
   function startTimers() {
     if (typeof window === "undefined") return;
-    syncTickTimer();
     window.clearTimeout(midnightTimer);
     midnightTimer = window.setTimeout(async () => {
       await fetchToday().catch(() => {});
@@ -140,7 +110,6 @@ export const usePulseStore = defineStore("pulse", () => {
       if (requestId !== todayRequestId) return state.value;
       state.value = normalizePulsePayload(payload);
       syncFirstVisit();
-      syncTickTimer();
       return state.value;
     } catch (requestError) {
       if (requestId !== todayRequestId) return state.value;
@@ -226,22 +195,11 @@ export const usePulseStore = defineStore("pulse", () => {
 
   const answerQuestion = (content) => runAction("answer", () => pulseApi.answer(content));
   const vote = (optionId) => runAction("vote", () => pulseApi.vote(optionId));
-  const startBinding = (handle) => runAction("bind-start", () => pulseApi.startBinding(handle));
-  const verifyBinding = () => {
-    const verificationId = state.value.pendingVerification?.id;
-    if (!verificationId) return Promise.reject(new Error("没有待验证的绑定请求"));
-    return runAction("bind-verify", () => pulseApi.verifyBinding(verificationId));
-  };
+  const checkIn = () => runAction("check-in", () => pulseApi.checkIn());
+  const verifyBinding = (id) => runAction("bind-verify", () => pulseApi.verifyBinding(id));
   const selfUnbind = (password) => runAction("unbind", () => pulseApi.selfUnbind(password));
-  const chooseChallenge = (mode) => runAction("choose", () => pulseApi.chooseChallenge(mode));
-  const rerollChallenge = () => runAction("reroll", () => pulseApi.rerollChallenge());
-  const checkChallenge = () => {
-    const assignmentId = state.value.challenge?.id;
-    if (!assignmentId) return Promise.reject(new Error("没有可检测的挑战"));
-    return runAction("check", () => pulseApi.checkChallenge(assignmentId));
-  };
   const checkAssignment = (assignmentId) => {
-    if (!assignmentId) return Promise.reject(new Error("没有可检测的补签挑战"));
+    if (!assignmentId) return Promise.reject(new Error("没有可以核对的原记录"));
     return runAction("check-makeup", () => pulseApi.checkChallenge(assignmentId));
   };
   const createMakeup = (targetDate, kind) =>
@@ -280,7 +238,6 @@ export const usePulseStore = defineStore("pulse", () => {
 
   onScopeDispose(() => {
     if (typeof window === "undefined") return;
-    window.clearInterval(tickTimer);
     window.clearTimeout(midnightTimer);
     document.removeEventListener("visibilitychange", handleVisibilityChange);
   });
@@ -298,20 +255,14 @@ export const usePulseStore = defineStore("pulse", () => {
     isComplete,
     isAuthenticated,
     showFirstVisit,
-    bindingCountdown,
-    currentChallenge,
-    canReroll,
     pollResults,
     initialize,
     fetchToday,
     answerQuestion,
+    checkIn,
     vote,
-    startBinding,
     verifyBinding,
     selfUnbind,
-    chooseChallenge,
-    rerollChallenge,
-    checkChallenge,
     checkAssignment,
     createMakeup,
     redeem,
