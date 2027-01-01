@@ -533,7 +533,14 @@
     <CompetitionCalendarPage v-else-if="activeBuiltinView === 'calendar'" />
     <ExtraPage v-else-if="activeBuiltinView === 'tricks'" slug="tricks" />
     <ExtraPage v-else-if="activeCustomPageSlug" :slug="activeCustomPageSlug" />
-    <div v-else class="meta">当前分区暂未配置内容。</div>
+    <EmptyErrorState
+      v-else-if="zoneReady"
+      title="这个栏目已调整或暂未开放"
+      description="请从上方选择可用栏目，或回到首页选择训练。"
+      action-label="返回首页"
+      @action="router.push({ name: 'home' })"
+    />
+    <SkeletonBlock v-else :lines="4" label="正在加载比赛栏目" />
   </section>
 </template>
 
@@ -541,7 +548,7 @@
 import { computed, defineAsyncComponent, nextTick, onMounted, reactive, ref, watch } from "vue";
 import { RouterLink, useRoute, useRouter } from "vue-router";
 
-import { sectionTitle } from "../utils/training";
+import { resolveZoneTab, sectionTitle } from "../utils/training";
 import ContributorsPanel from "../components/ContributorsPanel.vue";
 import EmptyErrorState from "../components/EmptyErrorState.vue";
 import SkeletonBlock from "../components/SkeletonBlock.vue";
@@ -601,9 +608,10 @@ const DEFAULT_NOTICE_SERIES = Object.entries(SERIES_LABELS).map(([key, name]) =>
 
 const resolvedZoneSections = competitionZoneNav;
 const activeTab = ref("calendar");
+const zoneReady = ref(false);
 const canManageCompetition = computed(() => auth.isSchoolOrHigher);
 const canSubmitCompetition = computed(() => auth.isAuthenticated);
-const activeSection = computed(() => resolvedZoneSections.value.find((item) => item.key === activeTab.value) || resolvedZoneSections.value[0] || null);
+const activeSection = computed(() => resolvedZoneSections.value.find((item) => item.key === activeTab.value) || null);
 const activeBuiltinView = computed(() => (activeSection.value?.target_type === "builtin" ? String(activeSection.value.builtin_view || "").trim() : ""));
 const activeCustomPageSlug = computed(() => (activeSection.value?.target_type === "page" ? String(activeSection.value.page_slug || "").trim() : ""));
 const activeSectionDescription = computed(() => ({
@@ -760,10 +768,7 @@ const stageOptions = computed(() => activeSeriesOption.value?.stages || []);
 const formStageOptions = computed(() => getStageOptionsBySeries(noticeForm.series));
 
 function normalizeZoneTab(value) {
-  const key = String(value || "").trim();
-  return resolvedZoneSections.value.find((item) => item.key === key)?.key
-    || resolvedZoneSections.value.find((item) => item.builtin_view === key)?.key
-    || resolvedZoneSections.value[0]?.key || "calendar";
+  return resolveZoneTab(resolvedZoneSections.value, value, route.query);
 }
 function normalizePositiveId(value) {
   const normalized = Number.parseInt(String(value || "").trim(), 10);
@@ -773,6 +778,7 @@ function findSectionKeyByBuiltinView(builtinView, fallbackKey = "calendar") {
   return resolvedZoneSections.value.find((item) => item.target_type === "builtin" && item.builtin_view === builtinView)?.key || fallbackKey;
 }
 function syncZoneTabToRoute(tab) {
+  if (!tab) return;
   const normalized = normalizeZoneTab(tab);
   const nextQuery = { ...route.query, tab: normalized };
   if (normalized !== findSectionKeyByBuiltinView("notice", "notice")) delete nextQuery.notice;
@@ -788,6 +794,7 @@ function syncZoneTabToRoute(tab) {
 function syncNoticeQuery(noticeId) {
   const normalizedId = normalizePositiveId(noticeId);
   const nextQuery = { ...route.query, tab: findSectionKeyByBuiltinView("notice", "notice") };
+  delete nextQuery.schedule;
   if (normalizedId) nextQuery.notice = String(normalizedId);
   else delete nextQuery.notice;
   delete nextQuery.question;
@@ -1323,7 +1330,15 @@ async function ensureNoticeLoaded(force = false) {
   await loadNotices();
 }
 
-watch(() => route.query.tab, (value) => { activeTab.value = normalizeZoneTab(value); }, { immediate: true });
+watch(
+  () => [route.query.tab, route.query.practice, route.query.trick, route.query.notice, route.query.schedule],
+  () => {
+    if (route.name !== "competitions") return;
+    activeTab.value = normalizeZoneTab(route.query.tab);
+    if (zoneReady.value) syncZoneTabToRoute(activeTab.value);
+  },
+  { immediate: true },
+);
 watch(() => resolvedZoneSections.value, () => { const normalized = normalizeZoneTab(route.query.tab); activeTab.value = normalized; syncZoneTabToRoute(normalized); }, { deep: true });
 watch(showScheduleEditor, (open) => { if (open && !noticeOptions.value.length) loadNoticeOptions(); });
 watch(() => activeSeries.value, () => { normalizeNoticeFilter(); if (activeBuiltinView.value === "notice") loadNotices(); });
@@ -1373,6 +1388,7 @@ watch(
 
 onMounted(async () => {
   await loadCompetitionZoneNav();
+  zoneReady.value = true;
   const normalized = normalizeZoneTab(route.query.tab);
   activeTab.value = normalized;
   syncZoneTabToRoute(normalized);

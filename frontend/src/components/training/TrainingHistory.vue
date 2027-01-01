@@ -7,6 +7,7 @@
     <button v-if="guestCount" type="button" class="btn" :disabled="loading || Boolean(saving)" @click="importGuest">
       从本机导入游客进度（{{ guestCount }} 场）
     </button>
+    <RouterLink v-if="guestCount && practice" :to="practice">到历年补题核对或移除本机记录</RouterLink>
     <p v-if="loading" role="status">正在同步个人进度…</p>
     <div v-else-if="error" role="alert">
       {{ error }}

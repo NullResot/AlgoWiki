@@ -212,6 +212,7 @@ import { useRequestControllers } from "../composables/useRequestControllers";
 import api from "../services/api";
 import { isRequestCanceled } from "../services/api";
 import { safeScrollBehavior, safeScrollTo } from "../utils/motion";
+import { stageKeywords } from "../utils/training";
 import {
   DEMO_WIKI_CATEGORY,
   buildDemoWikiArticle,
@@ -229,6 +230,7 @@ const requests = useRequestControllers();
 const categories = ref([]);
 const articles = ref([]);
 const currentOutline = ref(null);
+const requestedLevel = ref(typeof route.query.level === "string" ? route.query.level : "");
 const loadingArticles = ref(true);
 const articlesError = ref("");
 const publishingArticle = ref(false);
@@ -418,6 +420,7 @@ async function loadCategories() {
 }
 
 function applyQueryToState() {
+  requestedLevel.value = typeof route.query.level === "string" ? route.query.level : "";
   filters.category =
     typeof route.query.category === "string" ? route.query.category : "";
   selectedChapterArticleId.value =
@@ -597,6 +600,16 @@ function getSelectedChapterRootNode() {
 
 function ensureSelectedChapterArticle() {
   if (!chapterArticles.value.length) return false;
+  if (requestedLevel.value && !selectedChapterArticleId.value) {
+    const keyword = stageKeywords[requestedLevel.value];
+    const match = typeof keyword === "string" && chapterArticles.value.find((item) => item.title.includes(keyword));
+    requestedLevel.value = "";
+    if (match) {
+      selectedChapterArticleId.value = String(match.id);
+      return true;
+    }
+    ui.info("该阶段的题单暂不可用，可以从目录选择其他章节。");
+  }
   const nextId = String(selectedChapterArticle.value?.id || "");
   if (!nextId || selectedChapterArticleId.value === nextId) return false;
   selectedChapterArticleId.value = nextId;
@@ -1265,11 +1278,11 @@ onMounted(async () => {
     const knownCategory = Boolean(filters.category);
     await Promise.all([loadCategories(), knownCategory ? loadArticles() : Promise.resolve()]);
     applyQueryToState();
-    if (ensureDefaultCategory()) {
+    if (ensureDefaultCategory() && !requestedLevel.value) {
       await syncRoute();
     }
     if (!knownCategory) await loadArticles();
-    if (ensureSelectedChapterArticle()) {
+    if (ensureSelectedChapterArticle() || route.query.level) {
       await syncRoute();
     }
   } finally {
@@ -1335,7 +1348,7 @@ watch(
     if (syncingRoute.value) return;
     saveCurrentCategoryScrollPosition();
     applyQueryToState();
-    if (ensureDefaultCategory()) {
+    if (ensureDefaultCategory() && !requestedLevel.value) {
       await syncRoute();
     }
     const nextCategoryKey = String(filters.category || "");
@@ -1345,7 +1358,7 @@ watch(
     ) {
       await loadArticles();
     }
-    if (ensureSelectedChapterArticle()) {
+    if (ensureSelectedChapterArticle() || route.query.level) {
       await syncRoute();
     }
   },

@@ -13,6 +13,7 @@ export function validProgress(rows) {
     if (!Number.isSafeInteger(row?.id) || row.id <= 0 || seen.has(row.id)) return false;
     if (!Object.prototype.hasOwnProperty.call(progressLabels, row.status)) return false;
     if (typeof row.short_name !== "string" || !Number.isInteger(row.year)) return false;
+    if (row.source_key != null && (typeof row.source_key !== "string" || row.source_key.length > 200)) return false;
     seen.add(row.id);
     return true;
   });
@@ -21,8 +22,8 @@ export function validProgress(rows) {
 export function updateGuestProgress(rows, entry, status) {
   const others = rows.filter((item) => item.id !== entry.id);
   if (!status) return others;
-  const { id, year, short_name } = entry;
-  return validProgress([{ id, year, short_name, status }, ...others]);
+  const { id, year, short_name, source_key } = entry;
+  return validProgress([{ id, year, short_name, source_key, status }, ...others]);
 }
 
 export function readGuestProgress() {
@@ -88,4 +89,22 @@ export function zoneRoute(sections, view, query = {}) {
     item.is_visible !== false && item.target_type === "builtin" && item.builtin_view === view
   );
   return section ? { name: "competitions", query: { ...query, tab: section.key } } : null;
+}
+
+export function resolveZoneTab(sections, requested, query = {}) {
+  const visible = sections.filter((item) => item.is_visible !== false);
+  const key = String(requested || "").trim();
+  const byKey = visible.find((item) => item.key === key);
+  const intent = [["practice", "practice"], ["notice", "notice"], ["schedule", "schedule"], ["trick", "tricks"]]
+    .find(([field]) => /^[1-9]\d*$/.test(String(query[field] || "")))?.[1];
+  const builtin = (view) => visible.find((item) => item.target_type === "builtin" && item.builtin_view === view);
+  if (intent && !byKey) return builtin(intent)?.key || "";
+  return byKey?.key || builtin(key)?.key || (key ? "" : visible[0]?.key || "");
+}
+
+export const stageKeywords = { start: "完全小白", basics: "有语法基础", team: "有一定题量" };
+
+export function stageRoute(guides, level) {
+  const match = guides.find((row) => row.title.includes(stageKeywords[level]));
+  return match ? readingRoute(match) : { name: "wiki", query: { level } };
 }

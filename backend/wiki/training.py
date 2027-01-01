@@ -32,7 +32,7 @@ class TrainingOverview(APIView):
             .values("id", "title", "category__slug")
         )
         upcoming = CompetitionCalendarEvent.objects.filter(
-            start_time__gt=timezone.now()
+            end_time__gt=timezone.now()
         ).order_by("start_time", "source_site", "source_id")[:3]
         return Response({
             "guides": [
@@ -47,15 +47,17 @@ class ProgressSerializer(serializers.ModelSerializer):
     id = serializers.IntegerField(source="entry_id", read_only=True)
     year = serializers.IntegerField(source="entry.year", read_only=True)
     short_name = serializers.CharField(source="entry.short_name", read_only=True)
+    source_key = serializers.CharField(source="entry.source_key", read_only=True)
 
     class Meta:
         model = PracticeProgress
-        fields = ("id", "year", "short_name", "status", "updated_at")
+        fields = ("id", "source_key", "year", "short_name", "status", "updated_at")
         read_only_fields = ("updated_at",)
 
 
 class GuestProgressSerializer(serializers.Serializer):
     id = serializers.IntegerField(min_value=1, max_value=2**53 - 1)
+    source_key = serializers.CharField(max_length=200)
     status = serializers.ChoiceField(choices=PracticeProgress.Status.choices)
 
 
@@ -69,7 +71,7 @@ class PracticeProgressList(APIView):
         rows = (
             PracticeProgress.objects.filter(user=request.user)
             .select_related("entry")
-            .only("entry__year", "entry__short_name", "status", "updated_at")
+            .only("entry__year", "entry__short_name", "entry__source_key", "status", "updated_at")
             .order_by("-updated_at", "-pk")
         )
         return Response(ProgressSerializer(rows, many=True).data, headers={"Cache-Control": "private, no-store"})
@@ -81,10 +83,11 @@ class PracticeProgressList(APIView):
         rows.is_valid(raise_exception=True)
         requested = {}
         for item in rows.validated_data:
-            requested.setdefault(item["id"], item["status"])
-        valid = set(CompetitionPracticeLink.objects.filter(pk__in=requested).values_list("pk", flat=True))
+            requested.setdefault(item["id"], item)
+        pairs = CompetitionPracticeLink.objects.filter(pk__in=requested).values_list("pk", "source_key")
+        valid = {pk for pk, key in pairs if key == requested[pk]["source_key"]}
         PracticeProgress.objects.bulk_create([
-            PracticeProgress(user=request.user, entry_id=pk, status=requested[pk])
+            PracticeProgress(user=request.user, entry_id=pk, status=requested[pk]["status"])
             for pk in reversed(requested) if pk in valid
         ], ignore_conflicts=True)
         confirmed = PracticeProgress.objects.filter(user=request.user, entry_id__in=valid)
@@ -99,6 +102,8 @@ class PracticeProgressUpdate(APIView):
         serializer = ProgressSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         entry = get_object_or_404(CompetitionPracticeLink, pk=pk)
+        if "source_key" in request.data and request.data["source_key"] != entry.source_key:
+            return Response({"detail": "这场比赛已更新，请刷新后重新选择。"}, status=409)
         progress, _ = PracticeProgress.objects.update_or_create(
             user=request.user,
             entry=entry,

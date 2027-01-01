@@ -1297,7 +1297,9 @@ def search_public_corpus(query: str, *, limit: int = 6, current_path: str = "", 
         if normalized_current_path and item_url:
             current_path_only = normalized_current_path.split("?", 1)[0]
             item_path_only = item_url.split("?", 1)[0]
-            if item_url == normalized_current_path and current_path_only.startswith("/wiki/"):
+            if item_url == normalized_current_path and (
+                current_path_only.startswith("/wiki/") or item["source_type"] == "practice_link"
+            ):
                 score += 260
                 has_signal = True
             elif current_path_only == "/competitions" and item_path_only == "/competitions":

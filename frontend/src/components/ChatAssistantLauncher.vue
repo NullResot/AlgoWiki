@@ -490,6 +490,13 @@ function buildPageContextPayload() {
   }
   if (route.name === "competitions") {
     const section = competitionZoneNav.value.find((item) => item.key === route.query.tab && item.target_type === "builtin");
+    const detail = document.querySelector("main .round[data-practice-id]");
+    if (section?.builtin_view === "practice" && detail && detail.dataset.practiceId === route.query.practice) {
+      return {
+        current_path: "/competitions?tab=" + encodeURIComponent(section.key) + "&practice=" + detail.dataset.practiceId,
+        current_title: String(detail.dataset.practiceTitle || section.title).slice(0, 120),
+      };
+    }
     if (section) return {
       current_path: "/competitions?tab=" + encodeURIComponent(section.key),
       current_title: String(section.title).slice(0, 120),

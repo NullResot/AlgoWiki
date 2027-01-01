@@ -197,7 +197,11 @@ export const useAuthStore = defineStore("auth", {
         return pendingSessionVerification;
       }
       pendingSessionToken = tokenSnapshot;
-      pendingSessionVerification = this.fetchMe().finally(() => {
+      pendingSessionVerification = this.fetchMe().catch((error) => {
+        // A response from an old login must not clear a newer session.
+        if (this.token !== tokenSnapshot || readStoredToken() !== tokenSnapshot) return null;
+        throw error;
+      }).finally(() => {
         if (pendingSessionToken === tokenSnapshot) {
           pendingSessionVerification = null;
           pendingSessionToken = "";
@@ -206,12 +210,13 @@ export const useAuthStore = defineStore("auth", {
       return pendingSessionVerification;
     },
     async logout() {
+      const token = this.token;
       try {
         if (this.token) {
           await api.post("/auth/logout/");
         }
       } finally {
-        this.clearAuth();
+        if (this.token === token) this.clearAuth();
       }
     },
   },

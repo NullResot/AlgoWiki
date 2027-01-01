@@ -1,5 +1,13 @@
 <template>
   <section class="practice-page">
+    <details v-if="localItems.length" class="local-records">
+      <summary>管理本机游客记录（{{ localItems.length }} 场）</summary>
+      <p>仅移除本机记录，不更改账号进度。若场次下架，也可以在此移除。</p>
+      <div v-for="item in localItems" :key="item.id">
+        <span>{{ item.year }} {{ item.short_name }} · {{ progressLabels[item.status] }}</span>
+        <button type="button" class="text-btn" :disabled="Boolean(saving)" @click="removeLocal(item)">移除本机记录</button>
+      </div>
+    </details>
     <div v-if="focusedPracticeId" class="practice-actions">
       <RouterLink class="back-link" :to="{ name: 'competitions', query: { tab: route.query.tab } }">‹ 全部补题场次</RouterLink>
     </div>
@@ -119,7 +127,11 @@
         <div class="row-head" aria-hidden="true">
           <span>年份 / 赛事</span><span>赛站与场次</span><span>外部题库 ↗</span><span>我的进度</span>
         </div>
-        <article v-for="row in rows" :key="row.id" class="round">
+        <article
+          v-for="row in rows" :key="row.id" class="round"
+          :data-practice-id="focusedPracticeId || undefined"
+          :data-practice-title="focusedPracticeId ? row.year + ' ' + row.short_name : undefined"
+        >
           <div class="round-info">
             <strong>{{ row.year }}</strong>
             <span>{{ labelOf(seriesOptions, row.series) }} · {{ labelOf(stageOptions, row.stage) }}</span>
@@ -136,7 +148,7 @@
               <p>资料来源 {{ formatSource(row) }}</p>
               <div class="editor-actions">
                 <a v-if="safeExternalHref(row.official_url)" :href="safeExternalHref(row.official_url)" target="_blank" rel="noopener noreferrer">赛事官网 ↗</a>
-                <RouterLink v-if="!focusedPracticeId" :to="{ name: 'competitions', query: { tab: route.query.tab, practice: row.id } }">单场链接</RouterLink>
+                <RouterLink v-if="!focusedPracticeId" :to="{ name: 'competitions', query: { tab: route.query.tab, practice: row.id, source: row.source_key } }">单场链接</RouterLink>
                 <button v-if="auth.isAuthenticated" type="button" class="text-btn" @click="startProposal(row)">提交修改</button>
                 <button v-if="auth.isManager" type="button" class="text-btn remove" :disabled="removingRowId === row.id" @click="removePracticeRow(row)">
                   {{ removingRowId === row.id ? "删除中…" : "删除" }}
@@ -154,7 +166,7 @@
           </div>
           <div class="progress-cell">
             <button
-              v-if="!lookup.has(row.id)"
+              v-if="!statusFor(row)"
               class="add-round" type="button"
               :disabled="Boolean(saving) || loadingProgress || Boolean(progressError)"
               :aria-label="row.short_name + '，加入待补'"
@@ -162,7 +174,7 @@
             >{{ saving === row.id ? "保存中…" : "＋ 加入待补" }}</button>
             <select
               v-else :aria-label="row.short_name + '，我的进度'" class="progress-select"
-              :class="'is-' + lookup.get(row.id)" :value="lookup.get(row.id)"
+              :class="'is-' + statusFor(row)" :value="statusFor(row)"
               :disabled="Boolean(saving) || loadingProgress || Boolean(progressError)"
               @change="updateStatus(row, $event)"
             >
@@ -261,7 +273,7 @@ const resultArea = ref(null);
 const credits = ref(null);
 const loadingCredits = ref(false);
 const {
-  items, active, lookup, loading: loadingProgress, error: progressError,
+  items, active, statusFor, localItems, removeLocal, loading: loadingProgress, error: progressError,
   saving, refresh: refreshProgress, change, guestCount, importGuest,
 } = usePracticeProgress();
 const tabs = computed(() => [
@@ -306,7 +318,7 @@ async function importGuestProgress() {
 async function updateStatus(row, event) {
   const select = event.target;
   const status = select.value;
-  select.value = lookup.value.get(row.id);
+  select.value = statusFor(row);
   await mark(row, status);
 }
 
@@ -415,13 +427,18 @@ async function loadRows() {
       : await api.get("/competition-practice-links/", { params, signal: controller.signal });
     if (!requests.isCurrent("rows", controller)) return;
     const results = Array.isArray(data) ? data : data?.results || [];
-    rows.value = results.map((row) => ({
+    const matching = params.ids != null
+      ? results.filter((row) => statusFor(row))
+      : focusedPracticeId.value && route.query.source
+        ? results.filter((row) => row.source_key === route.query.source)
+        : results;
+    rows.value = matching.map((row) => ({
       ...row,
       safeLinks: (Array.isArray(row.practice_links) ? row.practice_links : [])
         .map((link) => ({ label: link?.label || "打开题库", url: safeExternalHref(link?.url) }))
         .filter((link) => link.url),
     }));
-    total.value = Number(data?.count ?? results.length);
+    total.value = Number(data?.count ?? results.length) - (results.length - matching.length);
     hasNext.value = Boolean(data?.next);
   } catch (error) {
     if (isRequestCanceled(error) || !requests.isCurrent("rows", controller)) return;
@@ -637,7 +654,7 @@ async function removePracticeRow(row) {
 watch(() => filters.value.search, (value) => { keyword.value = value; });
 
 watch(
-  [() => JSON.stringify(listParams.value), () => auth.user?.id],
+  [() => JSON.stringify(listParams.value), () => route.query.source, () => auth.user?.id],
   () => {
     if (route.name === "competitions") loadRows();
   },
@@ -658,6 +675,9 @@ onMounted(async () => {
 <style scoped>
 .practice-page, .practice-editor, .practice-review { display: grid; gap: 14px; min-width: 0; }
 .practice-editor, .practice-review { padding: 16px; scroll-margin-top: 90px; }
+.local-records { font-size: 14px; color: var(--text-soft); }
+.local-records summary { cursor: pointer; width: fit-content; color: var(--accent); }
+.local-records > div { display: flex; align-items: center; justify-content: space-between; padding: 6px 0; gap: 10px; border-bottom: 1px solid var(--hairline); }
 .editor-actions, .practice-actions { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
 .practice-actions { justify-content: space-between; }
 .practice-source { display: grid; gap: 5px; justify-items: start; font-size: 13px; color: var(--muted); }

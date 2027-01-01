@@ -1,6 +1,7 @@
 from datetime import timedelta
 
 from django.db import connection
+from django.db.migrations.executor import MigrationExecutor
 from django.test.utils import CaptureQueriesContext
 from django.utils import timezone
 from rest_framework.test import APITestCase
@@ -53,6 +54,42 @@ class TrainingTests(APITestCase):
             self.assertEqual(response.status_code, 200)
             self.assertEqual([x["id"] for x in response.data["guides"]], [self.guide.pk])
             self.assertEqual([x["title"] for x in response.data["upcoming"]], ["1", "2", "3"])
+
+    def test_overview_includes_live_events_before_upcoming(self):
+        now = timezone.now()
+        CompetitionCalendarEvent.objects.create(
+            source_site="atcoder", source_id="live", title="正在比赛", url="https://example.com",
+            start_time=now - timedelta(minutes=5), end_time=now + timedelta(minutes=25), duration_seconds=1800,
+        )
+        data = self.client.get("/api/training/overview/").data
+        self.assertEqual(data["upcoming"][0]["status"], "ongoing")
+
+    def test_progress_foreign_keys_support_older_application_versions(self):
+        with connection.cursor() as cursor:
+            if connection.vendor == "sqlite":
+                cursor.execute("PRAGMA foreign_key_list(wiki_practiceprogress)")
+                rules = {row[3]: row[6] for row in cursor.fetchall()}
+                self.assertEqual(rules, {"user_id": "CASCADE", "entry_id": "CASCADE"})
+            elif connection.vendor == "mysql":
+                cursor.execute(
+                    "SELECT DELETE_RULE FROM information_schema.REFERENTIAL_CONSTRAINTS "
+                    "WHERE CONSTRAINT_SCHEMA = DATABASE() AND TABLE_NAME = %s",
+                    [PracticeProgress._meta.db_table],
+                )
+                self.assertEqual([row[0] for row in cursor.fetchall()], ["CASCADE", "CASCADE"])
+
+    def test_pre_progress_models_can_remove_parents_after_rollback(self):
+        # Rehearse the previous ORM's delete collector only in the disposable test database.
+        apps = MigrationExecutor(connection).loader.project_state(
+            [("wiki", "0080_track_replay_page_views")]
+        ).apps
+        temporary_owner = User.objects.create_user(username="rollback_fixture")
+        PracticeProgress.objects.create(user=temporary_owner, entry=self.entry, status="planned")
+        PracticeProgress.objects.create(user=self.student, entry=self.empty, status="reviewed")
+        apps.get_model("wiki", "User").objects.get(pk=temporary_owner.pk).delete()
+        self.assertEqual(PracticeProgress.objects.count(), 1)
+        apps.get_model("wiki", "CompetitionPracticeLink").objects.get(pk=self.empty.pk).delete()
+        self.assertEqual(PracticeProgress.objects.count(), 0)
 
     def test_progress_is_private_reversible_and_does_not_change_contest_or_score(self):
         endpoint = "/api/training/progress/"
@@ -110,14 +147,18 @@ class TrainingTests(APITestCase):
     def test_guest_transfer_is_explicit_bounded_and_keeps_existing_status(self):
         url = "/api/training/progress/"
         rows = [
-            {"id": self.entry.pk, "status": "reviewing", "user": self.teammate.pk},
-            {"id": self.empty.pk, "status": "planned"},
-            {"id": self.empty.pk, "status": "reviewed"},
-            {"id": 9999, "status": "planned"},
+            {"id": self.entry.pk, "source_key": self.entry.source_key, "status": "reviewing", "user": self.teammate.pk},
+            {"id": self.empty.pk, "source_key": self.empty.source_key, "status": "planned"},
+            {"id": self.empty.pk, "source_key": self.empty.source_key, "status": "reviewed"},
+            {"id": 9999, "source_key": "stale", "status": "planned"},
         ]
         self.assertIn(self.client.post(url, rows, format="json").status_code, (401, 403))
         self.client.force_authenticate(self.student)
         PracticeProgress.objects.create(user=self.student, entry=self.entry, status="reviewed")
+        mismatch = self.client.post(url, [
+            {"id": self.empty.pk, "status": "planned", "source_key": "old-event"}
+        ], format="json")
+        self.assertEqual(mismatch.data["confirmed"], [])
         for _ in range(2):
             response = self.client.post(url, rows, format="json")
             self.assertEqual(response.status_code, 200, response.data)

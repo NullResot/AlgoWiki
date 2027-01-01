@@ -38,8 +38,8 @@
         <ul v-else-if="events.length" class="agenda">
           <li v-for="event in events" :key="event.id">
             <time :datetime="event.start_time">
-              <strong>{{ shanghaiDate(event.start_time).day }}</strong>
-              <span>{{ shanghaiDate(event.start_time).clock }}</span>
+              <strong :class="{ live: event.status === 'ongoing' }">{{ event.status === "ongoing" ? "进行中" : shanghaiDate(event.start_time).day }}</strong>
+              <span>{{ event.status === "ongoing" ? shanghaiDate(event.end_time).clock + " 结束" : shanghaiDate(event.start_time).clock }}</span>
             </time>
             <div class="event-title">
               <a
@@ -68,7 +68,7 @@
       </div>
       <div v-if="pending" class="resume-line">
         <span>{{ progressLabels[pending.status] }}</span>
-        <RouterLink :to="zoneRoute(competitionZoneNav, 'practice', { practice: pending.id })">{{ pending.year }} {{ pending.short_name }}</RouterLink>
+        <RouterLink :to="zoneRoute(competitionZoneNav, 'practice', { practice: pending.id, source: pending.source_key })">{{ pending.year }} {{ pending.short_name }}</RouterLink>
         <RouterLink class="queue" :to="zoneRoute(competitionZoneNav, 'practice', { progress: 'active' })">共 {{ active.length }} 场</RouterLink>
       </div>
       <button v-else-if="progressError" type="button" class="retry" @click="refresh">补题进度未同步，点此重试</button>
@@ -95,10 +95,9 @@ import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from "vu
 import { RouterLink } from "vue-router";
 import { useAuthStore } from "../../stores/auth";
 import { useCompetitionZoneNav } from "../../composables/useCompetitionZoneNav";
-import { useSectionNav } from "../../composables/useSectionNav";
 import { usePracticeProgress } from "../../composables/usePracticeProgress";
 import { contestUrl } from "../../utils/contestCalendar";
-import { lastReading, readingKey, readingRoute, progressLabels, zoneRoute } from "../../utils/training";
+import { lastReading, readingKey, readingRoute, progressLabels, stageRoute, zoneRoute } from "../../utils/training";
 import api from "../../services/api";
 import ContestDesk from "./ContestDesk.vue";
 import CalendarDownload from "./CalendarDownload.vue";
@@ -106,11 +105,10 @@ import CalendarDownload from "./CalendarDownload.vue";
 type Guide = { id: number; title: string; category: string };
 type Contest = {
   id: number; title: string; source_site_label: string; duration_label: string;
-  start_time: string; end_time: string;
+  start_time: string; end_time: string; status: string;
 };
 const auth = useAuthStore();
 const { competitionZoneNav } = useCompetitionZoneNav();
-const { sectionNav } = useSectionNav();
 const { active, error: progressError, refresh, guestCount } = usePracticeProgress();
 const calendar = computed(() => zoneRoute(competitionZoneNav.value, "calendar"));
 const practice = computed(() => zoneRoute(competitionZoneNav.value, "practice"));
@@ -125,29 +123,22 @@ const preferenceKey = computed(() => auth.user?.id ? "algowiki_stage_user_" + au
 let controller: AbortController | undefined;
 let clock: number | undefined;
 
-function guide(keyword: string) {
-  const match = guides.value.find((row) => row.title.includes(keyword));
-  if (match) return readingRoute(match);
-  const category = sectionNav.value.find((item) => item.label.includes("阶段任务"));
-  return category ? { name: "wiki", query: { category: category.slug } } : { name: "wiki" };
-}
-
 const choices = computed(() => [
   {
     key: "start", label: "刚入门", title: "从第一道题开始",
     description: "先练输入输出和条件判断。再从题单里挑一道题，提交第一份代码。",
-    action: "看入门题单", to: guide("完全小白"),
+    action: "看入门题单", to: stageRoute(guides.value, "start"),
   },
   {
     key: "basics", label: "会写代码", title: "把学过的语法用起来",
     description: "从简单模拟开始，先自己写一遍。卡住时看一个提示，再关掉题解重做。",
-    action: "看基础训练路线", to: guide("有语法基础"),
+    action: "看基础训练路线", to: stageRoute(guides.value, "basics"),
   },
   {
     key: "team", label: "组队备赛", title: "挑一场真题，和队友一起练",
     description: "按赛站选题，记录卡住的地方。赛后各自重写一道没做出的题。",
     action: practice.value ? "选一场比赛补题" : "看组队训练建议",
-    to: practice.value || guide("有一定题量"),
+    to: practice.value || stageRoute(guides.value, "team"),
   },
 ]);
 const current = computed(() => choices.value.find((item) => item.key === selected.value) || choices.value[0]);
@@ -201,7 +192,7 @@ async function loadOverview() {
     if (task.signal.aborted) return;
     guides.value = Array.isArray(data?.guides) ? data.guides : [];
     events.value = (Array.isArray(data?.upcoming) ? data.upcoming : [])
-      .filter((item: Contest) => Date.parse(item.start_time) > Date.now()).slice(0, 3);
+      .filter((item: Contest) => Date.parse(item.end_time) > Date.now() && Number.isFinite(Date.parse(item.start_time))).slice(0, 3);
   } catch {
     if (!task.signal.aborted) failure.value = true;
   } finally {
@@ -212,7 +203,10 @@ async function loadOverview() {
 onMounted(() => {
   loadOverview();
   clock = window.setInterval(() => {
-    if (!document.hidden && !failure.value && events.value.some((item) => Date.parse(item.start_time) <= Date.now())) loadOverview();
+    const changed = events.value.some((item) =>
+      Date.parse(item.end_time) <= Date.now() || (item.status === "upcoming" && Date.parse(item.start_time) <= Date.now())
+    );
+    if (!document.hidden && !failure.value && changed) loadOverview();
   }, 60000);
 });
 onBeforeUnmount(() => {
@@ -265,6 +259,7 @@ onBeforeUnmount(() => {
 .agenda li + li { border-top: 1px solid var(--hairline); }
 .agenda time, .event-title { display: grid; gap: 3px; }
 .agenda time { font-variant-numeric: tabular-nums; font-size: 14px; text-align: center; color: var(--text-strong); }
+.agenda time .live { color: var(--accent); }
 .agenda time span, .event-title span, .timezone { font-size: 13px; color: var(--muted); }
 .event-title a, .event-title strong { color: var(--text-strong); font-size: 15px; line-height: 1.45; font-weight: 650; overflow-wrap: anywhere; }
 .event-title a:hover { color: var(--accent); text-decoration: underline; }

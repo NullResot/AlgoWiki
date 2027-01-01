@@ -4,14 +4,14 @@ import { calendarFile, contestUrl } from "../src/utils/contestCalendar.js";
 import { matchesProgress, practiceParams, readPracticeFilters } from "../src/utils/practiceFilters.js";
 import {
   lastReading, readGuestProgress, readingKey, readingRoute, rememberArticle,
-  sectionTitle, updateGuestProgress, validProgress, zoneRoute,
+  resolveZoneTab, sectionTitle, stageRoute, updateGuestProgress, validProgress, zoneRoute,
 } from "../src/utils/training.js";
 
-const practice = { id: 7, year: 2026, short_name: "西安", unrelated: "ignore", user: { id: 99 } };
+const practice = { id: 7, source_key: "xian-26", year: 2026, short_name: "西安", unrelated: "ignore", user: { id: 99 } };
 
 test("saving a round never records a verdict, another user or an external link", () => {
   const planned = updateGuestProgress([], practice, "planned");
-  assert.deepEqual(planned, [{ id: 7, year: 2026, short_name: "西安", status: "planned" }]);
+  assert.deepEqual(planned, [{ id: 7, source_key: "xian-26", year: 2026, short_name: "西安", status: "planned" }]);
   const active = updateGuestProgress(planned, practice, "reviewing");
   assert.equal(active.length, 1);
   assert.equal(matchesProgress(active[0], "active"), true);
@@ -88,4 +88,19 @@ test("Codeforces opens registration before start and the contest once live", () 
   assert.equal(contestUrl(event, 0), "https://codeforces.com/contests/123");
   assert.equal(contestUrl(event, Date.parse(event.start_time)), "https://codeforces.com/contest/123");
   assert.equal(contestUrl({ ...event, source_id: "bad", url: "//external.invalid" }), "");
+});
+
+test("links preserve the requested level and competition during loading or renames", () => {
+  assert.deepEqual(stageRoute([], "start").query, { level: "start" });
+  assert.deepEqual(stageRoute([], "basics").query, { level: "basics" });
+  assert.deepEqual(stageRoute([{ id: 9, title: "有语法基础", category: "stages" }], "basics").query,
+    { category: "stages", article: "9" });
+  const sections = [
+    { target_type: "builtin", builtin_view: "calendar", key: "calendar" },
+    { target_type: "builtin", builtin_view: "practice", key: "exercises" },
+  ];
+  assert.equal(resolveZoneTab(sections, "archive", { practice: "52" }), "exercises");
+  sections[1].is_visible = false;
+  assert.equal(resolveZoneTab(sections, "archive", { practice: "52" }), "");
+  assert.equal(resolveZoneTab(sections, "practice"), "");
 });
