@@ -11,6 +11,7 @@ from urllib.parse import urlencode
 from django.utils import timezone
 
 from .models import Article, CompetitionPracticeLink, CompetitionZoneSection
+from .practice_display import practice_display
 
 
 @dataclass(frozen=True, slots=True)
@@ -140,9 +141,9 @@ def _practice_guide(text):
         if "昨天" in text:
             matches = matches.filter(event_date=timezone.localdate() - timedelta(days=1))
         rows = list(
-            matches.order_by("-year", "-id").values("id", "year", "series", "short_name", "practice_links")[
-                :2
-            ]
+            matches.order_by("-year", "-id").values(
+                "id", "year", "series", "short_name", "practice_links", "practice_links_note"
+            )[:2]
         )
         if not rows:
             return _section(
@@ -154,9 +155,10 @@ def _practice_guide(text):
         if len(rows) == 1 and len(years) <= 1 and len(series) <= 1:
             row = rows[0]
             label = f"{row['year']} {row['series'].upper()} {row['short_name']}"
+            links, _ = practice_display(row["practice_links"], row["practice_links_note"])
             note = (
                 "打开场次后选择题库，也可以先记为「待补」。"
-                if row["practice_links"]
+                if links
                 else "这场还没有题库链接。可在场次详情查看官网或提交补充。"
             )
             return _section("practice", "历年补题", f"找到「{label}」。{note}", practice=row["id"])

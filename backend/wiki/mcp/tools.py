@@ -20,6 +20,7 @@ from ..models import (
     TrickEntry,
     TrickTerm,
 )
+from ..practice_display import practice_display, with_practice_links
 from ..trick_terms import (
     FIXED_TRICK_TERM_SLUG_TO_ORDER,
     FIXED_TRICK_TERM_SLUGS,
@@ -518,6 +519,7 @@ def _serialize_practice_link(
     ctx: McpContext,
 ) -> dict[str, Any]:
     path = f"/competitions?tab=practice&practice={item.id}"
+    links, note = practice_display(item.practice_links, item.practice_links_note)
     return {
         "id": item.id,
         "year": item.year,
@@ -531,8 +533,8 @@ def _serialize_practice_link(
         "event_date": _iso_date(item.event_date),
         "event_date_text": item.event_date_text,
         "organizer": item.organizer,
-        "practice_links": item.practice_links or [],
-        "practice_links_note": item.practice_links_note,
+        "practice_links": links,
+        "practice_links_note": note,
         "source_section": item.source_section,
         "path": path,
         "url": ctx.build_url(path),
@@ -943,7 +945,7 @@ def tool_list_practice_links(
             )
         )
     if has_links_only:
-        queryset = queryset.exclude(practice_links=[]).exclude(practice_links__isnull=True)
+        queryset = with_practice_links(queryset)
 
     if order == "year_asc":
         queryset = queryset.order_by("year", "display_order", "id")
