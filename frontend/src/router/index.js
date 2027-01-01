@@ -348,6 +348,9 @@ router.afterEach((to, from, failure) => {
   const title = titles[to.name] || (to.meta.requiresManager ? "管理与审核" : "算法竞赛训练");
   document.title = title + " · AlgoWiki";
   const isInitialNavigation = !from.name;
+  // Vue Router resolves the first component asynchronously. It should be
+  // readable as soon as it is available, even on a slow first visit.
+  to.meta.animateRoute = !isInitialNavigation;
   if (!isInitialNavigation && to.path === from.path &&
       (!from.query.tab || to.query.tab === from.query.tab) &&
       (!from.query.article || to.query.article === from.query.article) &&

@@ -37,7 +37,7 @@
         <a href="/">返回首页</a>
       </section>
       <RouterView v-else v-slot="{ Component, route: viewRoute }">
-        <Transition name="aw-route" mode="out-in">
+        <Transition name="aw-route" mode="out-in" :css="viewRoute.meta.animateRoute === true">
           <component :is="Component" :key="resolveRouteViewKey(viewRoute) + '-' + (auth.user?.id || 'guest')" />
         </Transition>
       </RouterView>
