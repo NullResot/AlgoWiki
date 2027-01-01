@@ -3,7 +3,7 @@
     class="pulse-header-entry"
     :class="{ 'pulse-header-entry--complete': pulse.isComplete }"
     :to="{ name: 'pulse' }"
-    :aria-label="pulse.isComplete ? '今日脉冲已完成，打开算法星图' : `打开今日脉冲，已完成 ${pulse.progressCount}/3`"
+    :aria-label="pulse.isComplete ? '今日完成，打开算法星图' : `今日脉冲 ${pulse.progressCount}/3，打开每日挑战`"
   >
     <PulseStar
       :progress="pulse.progressCount"

@@ -50,6 +50,9 @@ export const usePulseStore = defineStore("pulse", () => {
   let initializePromise = null;
   let pendingInitializeKey = "";
   let rankingRequestId = 0;
+  let atlasRequestId = 0;
+  let todayRequestId = 0;
+  let sessionVersion = 0;
 
   const progressCount = computed(() => state.value.progress);
   const isComplete = computed(() => progressCount.value === 3);
@@ -83,7 +86,11 @@ export const usePulseStore = defineStore("pulse", () => {
       firstVisitSeen.value = true;
       return;
     }
-    firstVisitSeen.value = window.localStorage.getItem(`${FIRST_VISIT_PREFIX}:${date}`) === "1";
+    try {
+      firstVisitSeen.value = window.localStorage.getItem(`${FIRST_VISIT_PREFIX}:${date}`) === "1";
+    } catch {
+      firstVisitSeen.value = true;
+    }
   }
 
   function syncTickTimer() {
@@ -125,23 +132,39 @@ export const usePulseStore = defineStore("pulse", () => {
   }
 
   async function fetchToday() {
+    const requestId = ++todayRequestId;
     loading.value = true;
     error.value = null;
     try {
-      state.value = normalizePulsePayload(await pulseApi.today());
+      const payload = await pulseApi.today();
+      if (requestId !== todayRequestId) return state.value;
+      state.value = normalizePulsePayload(payload);
       syncFirstVisit();
       syncTickTimer();
       return state.value;
     } catch (requestError) {
+      if (requestId !== todayRequestId) return state.value;
       error.value = getPulseError(requestError);
       throw requestError;
     } finally {
-      loading.value = false;
+      if (requestId === todayRequestId) loading.value = false;
     }
   }
 
   async function initialize(sessionKey = "anonymous") {
     const normalizedKey = String(sessionKey || "").trim() || "anonymous";
+    if (initializePromise && pendingInitializeKey === normalizedKey) return initializePromise;
+    if ((pendingInitializeKey || loadedSessionKey) !== normalizedKey) {
+      sessionVersion += 1;
+      rankingRequestId += 1;
+      atlasRequestId += 1;
+      state.value = createEmptyPulseState();
+      atlas.value = { current: 0, longest: 0, signed_dates: [] };
+      rankings.value = [];
+      rankingPage.value = { count: 0, page: 1, page_size: 20, total_pages: 1 };
+      initialized.value = false;
+      activeAction.value = "";
+    }
     if (
       !shouldRefreshPulseSession({
         initialized: initialized.value,
@@ -151,14 +174,12 @@ export const usePulseStore = defineStore("pulse", () => {
     ) {
       return state.value;
     }
-    if (initializePromise && pendingInitializeKey === normalizedKey) {
-      return initializePromise;
-    }
+    const version = sessionVersion;
     pendingInitializeKey = normalizedKey;
     const currentPromise = (async () => {
       try {
         await fetchToday();
-        if (!pendingInitializeKey || pendingInitializeKey === normalizedKey) {
+        if (version === sessionVersion && pendingInitializeKey === normalizedKey) {
           initialized.value = true;
           loadedSessionKey = normalizedKey;
           startTimers();
@@ -177,20 +198,29 @@ export const usePulseStore = defineStore("pulse", () => {
   }
 
   async function runAction(name, callback, { refresh = true } = {}) {
+    const version = sessionVersion;
     activeAction.value = name;
     error.value = null;
     try {
       const result = await callback();
-      if (refresh) await fetchToday();
+      // A successful write must not be repeated if only the follow-up read failed.
+      if (refresh && version === sessionVersion) {
+        await fetchToday().catch(() => {
+          if (version === sessionVersion) {
+            error.value = { message: "操作已完成，最新进度暂时无法读取。请刷新查看。", retryable: true };
+          }
+        });
+      }
       return result;
     } catch (requestError) {
+      if (version !== sessionVersion) throw requestError;
       error.value = getPulseError(requestError);
       if (error.value.refreshRequired) {
         await fetchToday().catch(() => {});
       }
       throw requestError;
     } finally {
-      activeAction.value = "";
+      if (version === sessionVersion && activeAction.value === name) activeAction.value = "";
     }
   }
 
@@ -220,7 +250,9 @@ export const usePulseStore = defineStore("pulse", () => {
     runAction("redeem", () => pulseApi.redeem(code, idempotencyKey("pulse-redeem")));
 
   async function loadAtlas() {
-    atlas.value = await pulseApi.atlas();
+    const requestId = ++atlasRequestId;
+    const payload = await pulseApi.atlas();
+    if (requestId === atlasRequestId) atlas.value = payload;
     return atlas.value;
   }
 
@@ -242,7 +274,7 @@ export const usePulseStore = defineStore("pulse", () => {
     const date = state.value.edition?.date;
     firstVisitSeen.value = true;
     if (date && typeof window !== "undefined") {
-      window.localStorage.setItem(`${FIRST_VISIT_PREFIX}:${date}`, "1");
+      try { window.localStorage.setItem(`${FIRST_VISIT_PREFIX}:${date}`, "1"); } catch { /* Session only */ }
     }
   }
 

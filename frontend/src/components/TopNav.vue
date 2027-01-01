@@ -2,7 +2,7 @@
   <div class="topbar-shell">
     <header class="topbar">
       <div class="topbar-inner">
-        <button type="button" class="menu-toggle" @click="toggleMobileMenu" aria-label="菜单">
+        <button type="button" class="menu-toggle" @click="toggleMobileMenu" aria-label="菜单" :aria-expanded="showMobileMenu" aria-controls="mobile-menu">
         <span></span>
         <span></span>
         <span></span>
@@ -15,7 +15,7 @@
         <span class="brand-wordmark">AlgoWiki</span>
       </RouterLink>
 
-      <nav class="desktop-nav" @mouseleave="handleDesktopNavLeave">
+      <nav class="desktop-nav" aria-label="主导航" @mouseleave="handleDesktopNavLeave">
         <template v-for="item in primaryNav" :key="item.key">
           <div
             v-if="item.kind === 'dropdown'"
@@ -24,7 +24,6 @@
             :data-dropdown-key="item.key"
             @mouseenter="openDropdown(item.key)"
             @mouseleave="scheduleCloseDropdown(item.key)"
-            @focusin="openDropdown(item.key)"
             @focusout="handleDropdownFocusout(item.key, $event)"
           >
             <RouterLink :to="item.to" custom v-slot="{ href, navigate }">
@@ -33,15 +32,28 @@
                 class="nav-link nav-link--dropdown"
                 :class="{ 'nav-link--active': isNavActive(item) }"
                 @mouseenter="openDropdown(item.key)"
-                @click="handleDropdownTriggerClick(item.key, navigate, $event)"
+                @click="handleDropdownNavigate(navigate, $event)"
               >
                 {{ item.name }}
               </a>
             </RouterLink>
 
+            <button
+              type="button"
+              class="dropdown-switch"
+              :aria-label="'展开' + item.name + '菜单'"
+              :aria-expanded="openDropdownKey === item.key"
+              :aria-controls="'menu-' + item.key"
+              @click="toggleDropdown(item.key)"
+              @keydown.down.prevent="focusFirstItem(item.key)"
+            >
+              <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="m4 6 4 4 4-4" /></svg>
+            </button>
             <div
+              :id="'menu-' + item.key"
               class="nav-dropdown-panel"
               :class="{ 'nav-dropdown-panel--open': openDropdownKey === item.key }"
+              @keydown="moveInDropdown"
               @mouseenter="openDropdown(item.key)"
             >
               <RouterLink
@@ -84,15 +96,17 @@
             class="top-search-input"
             type="search"
             autocomplete="off"
-            placeholder="搜索全站内容"
+            placeholder="搜全站"
             aria-label="搜索全站内容"
           />
           <kbd v-if="!searchKeyword" class="top-search-kbd" aria-hidden="true">/</kbd>
           <button type="submit" class="top-search-submit">搜索</button>
         </form>
+        <ChatAssistantLauncher @opened="closeHeaderPanels" />
         <div class="theme-anchor">
           <button
             class="theme-toggle"
+            :aria-label="'切换主题，当前为 ' + activeThemeLabel"
             :aria-expanded="showThemePanel"
             type="button"
             @click="toggleThemePanel"
@@ -128,10 +142,14 @@
           <button
             type="button"
             class="notify-toggle"
+            :aria-label="unreadCount ? '通知，' + unreadCount + ' 条未读' : '通知'"
             :aria-expanded="showNoticePanel"
             @click="toggleNoticePanel"
           >
-            通知
+            <svg class="notify-bell" aria-hidden="true" viewBox="0 0 24 24" width="19" height="19" stroke="currentColor" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8">
+              <path d="M6 9a6 6 0 0 1 12 0v4l2 4H4l2-4ZM10 20c1 2 3 2 4 0" />
+            </svg>
+            <span class="notify-label">通知</span>
             <span v-if="unreadCount" class="notify-count tabular-nums">{{ unreadCount > 99 ? "99+" : unreadCount }}</span>
           </button>
           <Transition name="aw-popover">
@@ -204,9 +222,13 @@
           <button
             type="button"
             class="auth-pill user-trigger"
+            :aria-label="'账户菜单，' + (auth.user?.username || '个人中心')"
             :aria-expanded="showUserPanel"
             @click="toggleUserPanel"
-          >{{ auth.user?.username }}</button>
+          >
+            <span class="user-full">{{ auth.user?.username }}</span>
+            <span class="user-initial" aria-hidden="true">{{ Array.from(auth.user?.username || "我")[0].toUpperCase() }}</span>
+          </button>
           <Transition name="aw-popover">
             <div v-if="showUserPanel" class="user-panel">
               <p class="user-name">{{ auth.user?.username || "-" }}</p>
@@ -216,6 +238,10 @@
               <div class="user-actions">
                 <RouterLink class="btn btn-mini" :to="{ name: 'profile' }" @click="closeUserPanel">个人中心</RouterLink>
                 <button type="button" class="btn btn-mini" @click="logout">退出</button>
+              </div>
+              <div class="user-admin-links">
+                <RouterLink class="btn btn-mini" to="/profile/stars">我的收藏</RouterLink>
+                <RouterLink class="btn btn-mini" to="/profile/learning">学习记录</RouterLink>
               </div>
               <div v-if="auth.isManager" class="user-admin-links">
                 <RouterLink
@@ -254,34 +280,23 @@
     <Transition name="aw-sheet">
       <div
         v-if="showMobileMenu"
+        id="mobile-menu"
+        ref="mobilePanelRef"
         class="mobile-panel"
         role="dialog"
         aria-modal="true"
         aria-label="移动端菜单"
       >
-        <div class="mobile-theme-group">
-          <span class="mobile-theme-label">切换主题</span>
-          <span v-if="theme.isTemporary" class="mobile-theme-note">
-            当前仅作用于脉冲剧场，离开后恢复
-          </span>
-          <div class="mobile-theme-options">
-            <button
-              v-for="item in themeOptions"
-              :key="`mobile-theme-${item.id}`"
-              type="button"
-              class="mobile-theme-btn"
-              :class="{ 'mobile-theme-btn--active': item.id === theme.currentTheme }"
-              @click="applyTheme(item.id)"
-            >
-              {{ item.label }}
-            </button>
-          </div>
+        <div class="drawer-head">
+          <strong>站点导航</strong>
+          <button type="button" @click="closeMobileMenu" aria-label="收起站点导航">×</button>
         </div>
         <form class="mobile-search-form" role="search" @submit.prevent="submitTopSearch">
           <span class="mobile-search-label">全站搜索</span>
           <div class="mobile-search-row">
             <input
               v-model.trim="searchKeyword"
+              ref="mobileSearchRef"
               class="input mobile-search-input"
               type="search"
               autocomplete="off"
@@ -291,9 +306,11 @@
             <button type="submit" class="btn btn-mini btn-accent">搜索</button>
           </div>
         </form>
-        <a class="mobile-link annual-tab" href="/replay/" target="_blank" rel="noopener noreferrer">
-          <img src="/replay/trophy.svg" width="17" height="17" alt="" />2026 年度回顾
-        </a>
+        <div class="mobile-shortcuts">
+          <RouterLink to="/pulse?focus=challenge">每日挑战</RouterLink>
+          <RouterLink to="/profile/learning">学习记录</RouterLink>
+          <RouterLink to="/profile/stars">我的收藏</RouterLink>
+        </div>
         <template v-for="item in primaryNav" :key="`mobile-${item.key}`">
           <div v-if="item.kind === 'dropdown'" class="mobile-group">
             <span class="mobile-group-title">{{ item.name }}</span>
@@ -336,6 +353,27 @@
         >
           登录 / 注册
         </button>
+        <a class="mobile-link annual-tab" href="/replay/" target="_blank" rel="noopener noreferrer">
+          <img src="/replay/trophy.svg" width="17" height="17" alt="" />2026 年度回顾
+        </a>
+        <div class="mobile-theme-group">
+          <span class="mobile-theme-label">切换主题</span>
+          <span v-if="theme.isTemporary" class="mobile-theme-note">
+            当前仅作用于脉冲剧场，离开后恢复
+          </span>
+          <div class="mobile-theme-options">
+            <button
+              v-for="item in themeOptions"
+              :key="`mobile-theme-${item.id}`"
+              type="button"
+              class="mobile-theme-btn"
+              :class="{ 'mobile-theme-btn--active': item.id === theme.currentTheme }"
+              @click="applyTheme(item.id)"
+            >
+              {{ item.label }}
+            </button>
+          </div>
+        </div>
       </div>
     </Transition>
     </header>
@@ -343,13 +381,15 @@
 </template>
 
 <script setup>
-import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { RouterLink, useRoute, useRouter } from "vue-router";
 
 import api from "../services/api";
+import ChatAssistantLauncher from "./ChatAssistantLauncher.vue";
+import { sectionTitle } from "../utils/training";
 import { useCompetitionZoneNav } from "../composables/useCompetitionZoneNav";
 import { useHeaderNav } from "../composables/useHeaderNav";
-import { useOverlayA11y } from "../composables/useOverlayA11y";
+import { hasActiveOverlay, useOverlayA11y } from "../composables/useOverlayA11y";
 import { useSectionNav } from "../composables/useSectionNav";
 import SiteLogo from "./SiteLogo.vue";
 import PulseHeaderEntry from "./pulse-demo/PulseHeaderEntry.vue";
@@ -376,13 +416,14 @@ const showUserPanel = ref(false);
 const showThemePanel = ref(false);
 const searchKeyword = ref("");
 const topSearchInputRef = ref(null);
+const mobileSearchRef = ref(null);
+const mobilePanelRef = ref(null);
 const openDropdownKey = ref("");
 const pinnedDropdownKey = ref("");
 const suppressDropdownHover = ref(false);
 let unreadTimer = null;
 let dropdownCloseTimer = null;
-let previousDocumentOverflow = "";
-let previousBodyOverflow = "";
+
 
 const themeOptions = computed(() => theme.options);
 const activeThemeLabel = computed(() => theme.activeTheme?.label || "Theme");
@@ -398,6 +439,7 @@ const notificationDetailLink = computed(() => {
 });
 
 useOverlayA11y(() => Boolean(selectedNotification.value), closeNotificationDetail);
+useOverlayA11y({ isOpen: showMobileMenu, onClose: closeMobileMenu, containerRef: mobilePanelRef });
 
 watch(
   () => [route.name, route.query.q],
@@ -409,13 +451,7 @@ watch(
   { immediate: true }
 );
 const preferredCompetitionWikiOrder = [
-  "关键网站",
-  "竞赛概念",
-  "比赛介绍",
-  "常见术语",
-  "代码工具",
-  "阶段任务",
-  "关于训练",
+  "阶段任务", "关于训练", "常见术语", "竞赛概念", "比赛介绍", "关键网站", "代码工具",
 ];
 
 function normalizeNavLabel(value) {
@@ -457,7 +493,7 @@ const headerSectionNav = computed(() => {
 const preferredCompetitionWikiEntry = computed(
   () =>
     headerSectionNav.value.find(
-      (item) => item.normalizedName === "关键网站" || String(item.category || "") === "key-sites"
+      (item) => item.normalizedName === "阶段任务" || item.category === "xcpc-stages"
     ) ||
     headerSectionNav.value.find((item) => item.category) ||
     null
@@ -476,7 +512,7 @@ const competitionSectionNav = computed(() =>
   (competitionZoneNav.value || [])
     .map((item) => ({
       key: `competition-section-${item.key}`,
-      name: item.title,
+      name: sectionTitle(item),
       to: { name: "competitions", query: { tab: item.key } },
       kind: "route",
       routeNames: ["competitions", "competition-calendar"],
@@ -495,7 +531,7 @@ const preferredCompetitionSectionEntry = computed(
 
 const schoolSurveyNavEntry = {
   key: "school-surveys",
-  name: "高校调研",
+  name: "高校校队调研",
   to: { name: "school-surveys" },
   kind: "route",
   routeNames: ["school-surveys"],
@@ -508,6 +544,13 @@ const headerNavConfigMap = computed(() => {
   }
   return map;
 });
+
+function friendlyNavTitle(key, title) {
+  if (key === "competition-wiki" && /^竞赛\s*wiki$/i.test(title)) return "竞赛 Wiki";
+  if (key === "competitions" && title === "赛事专区") return "比赛与补题";
+  if (key === "moments" && title === "动态") return "社区";
+  return title;
+}
 
 const primaryNav = computed(() => {
   const configuredItems = [
@@ -536,11 +579,15 @@ const primaryNav = computed(() => {
     },
     {
       key: "moments",
-      defaultName: "动态",
+      defaultName: "社区",
       defaultDisplayOrder: 34,
-      to: { name: "moments" },
-      kind: "route",
-      routeNames: ["moments"],
+      to: { name: auth.isAuthenticated ? "moments" : "pulse-discussions" },
+      kind: "dropdown",
+      routeNames: ["moments", "pulse-discussions", "pulse-discussion-detail"],
+      children: [
+        { key: "discussions", kind: "route", name: "每日讨论", to: { name: "pulse-discussions" }, routeNames: ["pulse-discussions", "pulse-discussion-detail"] },
+        { key: "feed", kind: "route", name: "社区动态", to: { name: "moments" } },
+      ],
     },
     {
       key: "contributions",
@@ -574,7 +621,7 @@ const primaryNav = computed(() => {
           : configuredTitle || item.defaultName || item.name || "";
       return {
         ...item,
-        name: String(resolvedTitle).trim(),
+        name: friendlyNavTitle(item.key, String(resolvedTitle).trim()),
         display_order: Number(config?.display_order ?? item.defaultDisplayOrder ?? 0),
         is_visible: config?.is_visible !== false,
       };
@@ -660,7 +707,7 @@ function clearDropdownCloseTimer() {
 
 function openDropdown(key) {
   if (suppressDropdownHover.value) return;
-  if (pinnedDropdownKey.value && pinnedDropdownKey.value !== String(key || "")) return;
+  if (pinnedDropdownKey.value !== key) pinnedDropdownKey.value = "";
   clearDropdownCloseTimer();
   openDropdownKey.value = String(key || "");
 }
@@ -683,9 +730,6 @@ function scheduleCloseDropdown(key) {
 }
 
 function handleDropdownFocusout(key, event) {
-  if (pinnedDropdownKey.value === String(key || "")) {
-    return;
-  }
   const nextTarget = event.relatedTarget;
   if (
     nextTarget instanceof Element &&
@@ -693,6 +737,7 @@ function handleDropdownFocusout(key, event) {
   ) {
     return;
   }
+  pinnedDropdownKey.value = "";
   closeDropdowns();
 }
 
@@ -708,17 +753,41 @@ function handleDropdownNavigate(navigate, event) {
   }, 0);
 }
 
-function handleDropdownTriggerClick(key, navigate, event) {
-  const dropdownKey = String(key || "");
+function toggleDropdown(key) {
   clearDropdownCloseTimer();
-  if (pinnedDropdownKey.value !== dropdownKey) {
-    event.preventDefault();
-    suppressDropdownHover.value = false;
-    pinnedDropdownKey.value = dropdownKey;
-    openDropdownKey.value = dropdownKey;
-    return;
-  }
-  handleDropdownNavigate(navigate, event);
+  suppressDropdownHover.value = false;
+  const next = pinnedDropdownKey.value === key ? "" : key;
+  pinnedDropdownKey.value = next;
+  openDropdownKey.value = next;
+}
+
+async function focusFirstItem(key) {
+  clearDropdownCloseTimer();
+  pinnedDropdownKey.value = key;
+  openDropdownKey.value = key;
+  await nextTick();
+  document.getElementById("menu-" + key)?.querySelector("a")?.focus();
+}
+
+function moveInDropdown(event) {
+  if (!["ArrowDown", "ArrowUp", "Home", "End"].includes(event.key)) return;
+  const links = Array.from(event.currentTarget.querySelectorAll("a"));
+  if (!links.length) return;
+  event.preventDefault();
+  const index = links.indexOf(document.activeElement);
+  const offset = event.key === "ArrowDown" ? 1 : -1;
+  const target = event.key === "Home" ? 0 : event.key === "End" ? links.length - 1
+    : (index + offset + links.length) % links.length;
+  links[target].focus();
+}
+
+function closeHeaderPanels() {
+  pinnedDropdownKey.value = "";
+  closeDropdowns();
+  closeMobileMenu();
+  closeNoticePanel();
+  closeUserPanel();
+  closeThemePanel();
 }
 
 function handleDesktopNavLeave() {
@@ -762,28 +831,31 @@ async function submitTopSearch() {
 }
 
 async function refreshUnreadCount() {
-  if (!auth.isAuthenticated) {
+  const session = auth.token;
+  if (!session) {
     unreadCount.value = 0;
     return;
   }
   try {
     const { data } = await api.get("/notifications/unread-count/");
-    unreadCount.value = Number(data?.count || 0);
+    if (session === auth.token) unreadCount.value = Number(data?.count || 0);
   } catch {
-    unreadCount.value = 0;
+    // Preserve the last confirmed badge on transient network errors.
   }
 }
 
 async function loadNotifications() {
   if (!auth.isAuthenticated) return;
+  const session = auth.token;
   loadingNotifications.value = true;
   try {
     const { data } = await api.get("/notifications/", { params: { page: 1 } });
+    if (auth.token !== session) return;
     notifications.value = Array.isArray(data?.results) ? data.results : Array.isArray(data) ? data : [];
   } catch {
-    notifications.value = [];
+    if (auth.token === session) ui.error("通知加载失败，请稍后重试。");
   } finally {
-    loadingNotifications.value = false;
+    if (auth.token === session) loadingNotifications.value = false;
   }
 }
 
@@ -796,6 +868,7 @@ function formatNotificationTime(value) {
 
 async function openNotification(item) {
   if (!item?.id) return;
+  const session = auth.token;
   if (!item.is_read) {
     try {
       await api.post(`/notifications/${item.id}/mark-read/`);
@@ -805,7 +878,8 @@ async function openNotification(item) {
       // Keep navigation flow non-blocking.
     }
   }
-  await refreshUnreadCount();
+  if (session !== auth.token) return;
+  refreshUnreadCount();
   closeNoticePanel();
   selectedNotification.value = { ...item };
 }
@@ -855,10 +929,18 @@ async function toggleNoticePanel() {
 
 function startUnreadPolling() {
   stopUnreadPolling();
-  if (!auth.isAuthenticated) return;
+  if (!auth.isAuthenticated || document.hidden) return;
   unreadTimer = window.setInterval(() => {
     refreshUnreadCount();
   }, 30000);
+}
+
+function handleVisibilityChange() {
+  if (document.hidden) stopUnreadPolling();
+  else {
+    refreshUnreadCount();
+    startUnreadPolling();
+  }
 }
 
 function stopUnreadPolling() {
@@ -909,30 +991,8 @@ function handleDocumentClick(event) {
   }
 }
 
-function syncMobileMenuScrollLock(isOpen) {
-  if (typeof document === "undefined" || typeof window === "undefined") return;
-
-  const root = document.documentElement;
-  const body = document.body;
-  const isDrawerLayout = window.matchMedia("(max-width: 1100px)").matches;
-
-  if (isOpen && isDrawerLayout) {
-    previousDocumentOverflow = root.style.overflow;
-    previousBodyOverflow = body.style.overflow;
-    root.style.overflow = "hidden";
-    body.style.overflow = "hidden";
-    return;
-  }
-
-  root.style.overflow = previousDocumentOverflow;
-  body.style.overflow = previousBodyOverflow;
-}
-
 function handleViewportResize() {
-  if (showMobileMenu.value && window.innerWidth > 1320) {
-    showMobileMenu.value = false;
-  }
-  syncMobileMenuScrollLock(showMobileMenu.value);
+  if (showMobileMenu.value && window.innerWidth > 1100) closeMobileMenu();
 }
 
 watch(
@@ -949,13 +1009,12 @@ watch(
   }
 );
 
-watch(showMobileMenu, (value) => {
-  syncMobileMenuScrollLock(value);
-});
-
 watch(
-  () => auth.isAuthenticated,
+  () => auth.token,
   () => {
+    closeNotificationDetail();
+    unreadCount.value = 0;
+    loadingNotifications.value = false;
     pinnedDropdownKey.value = "";
     closeDropdowns();
     suppressDropdownHover.value = false;
@@ -969,12 +1028,14 @@ watch(
 );
 
 function handleGlobalShortcut(event) {
+  if (hasActiveOverlay() || event.isComposing) return;
   if (event.key === "Escape") {
     if (showMobileMenu.value) {
       closeMobileMenu();
       return;
     }
     if (showNoticePanel.value || showUserPanel.value || showThemePanel.value || openDropdownKey.value) {
+      document.activeElement?.closest?.(".nav-dropdown")?.querySelector(".dropdown-switch")?.focus();
       pinnedDropdownKey.value = "";
       closeDropdowns();
       closeNoticePanel();
@@ -1003,6 +1064,7 @@ function handleGlobalShortcut(event) {
     topSearchInputRef.value.select?.();
   } else {
     showMobileMenu.value = true;
+    nextTick(() => mobileSearchRef.value?.focus());
   }
 }
 
@@ -1010,8 +1072,7 @@ onMounted(() => {
   loadHeaderNav();
   loadSectionNav();
   loadCompetitionZoneNav();
-  refreshUnreadCount();
-  startUnreadPolling();
+  document.addEventListener("visibilitychange", handleVisibilityChange);
   document.addEventListener("click", handleDocumentClick);
   document.addEventListener("keydown", handleGlobalShortcut);
   window.addEventListener("resize", handleViewportResize);
@@ -1020,7 +1081,7 @@ onMounted(() => {
 onBeforeUnmount(() => {
   stopUnreadPolling();
   clearDropdownCloseTimer();
-  syncMobileMenuScrollLock(false);
+  document.removeEventListener("visibilitychange", handleVisibilityChange);
   document.removeEventListener("click", handleDocumentClick);
   document.removeEventListener("keydown", handleGlobalShortcut);
   window.removeEventListener("resize", handleViewportResize);
@@ -1237,7 +1298,7 @@ onBeforeUnmount(() => {
 }
 
 .nav-dropdown {
-  --nav-dropdown-hover-pad: 14px;
+  --nav-dropdown-hover-pad: 0px;
   position: relative;
   display: flex;
   align-items: stretch;
@@ -1252,29 +1313,30 @@ onBeforeUnmount(() => {
   position: absolute;
   left: calc(var(--nav-dropdown-hover-pad) - 18px);
   top: 100%;
-  width: 228px;
-  height: 16px;
+  width: 100%;
+  height: 10px;
 }
 
-.nav-link--dropdown::after {
-  content: "▾";
-  display: inline-block;
-  margin-left: 6px;
-  font-size: 11px;
-  transform: translateY(-1px) rotate(0deg);
-  transition: transform var(--dur-fast, 150ms) var(--ease-out, ease);
+.nav-link--dropdown { padding-right: 0; }
+.dropdown-switch {
+  display: grid;
+  place-items: center;
+  padding: 0;
+  min-width: 24px;
+  background: none;
+  border: 0;
+  color: var(--nav-link);
+  cursor: pointer;
 }
-
-.nav-dropdown:hover .nav-link--dropdown::after,
-.nav-dropdown:focus-within .nav-link--dropdown::after {
-  transform: translateY(-1px) rotate(180deg);
-}
+.dropdown-switch[aria-expanded="true"] svg { transform: rotate(180deg); }
 
 .nav-dropdown-panel {
   position: absolute;
   left: var(--nav-dropdown-hover-pad);
   top: calc(100% + 6px);
   min-width: 188px;
+  max-height: calc(100dvh - 100px);
+  overflow-y: auto;
   padding: 10px;
   border: 1px solid var(--panel-border);
   border-radius: 14px;
@@ -1306,6 +1368,7 @@ onBeforeUnmount(() => {
 .nav-dropdown-panel--open {
   opacity: 1;
   visibility: visible;
+  transition-property: opacity, transform;
   pointer-events: auto;
   transform: translate3d(0, 0, 0) scale(1);
 }
@@ -1618,6 +1681,13 @@ onBeforeUnmount(() => {
   text-overflow: ellipsis;
 }
 
+.notify-bell, .user-initial { display: none; }
+.user-full, .user-name { white-space: nowrap; text-overflow: ellipsis; overflow: hidden; }
+.mobile-shortcuts {
+  display: flex; justify-content: space-between; gap: 5px; margin-bottom: 5px;
+}
+.mobile-shortcuts a { color: var(--accent); font-size: 14px; font-weight: 600; padding: 6px 0; }
+
 .notify-toggle {
   flex: 0 0 auto;
   white-space: nowrap;
@@ -1865,6 +1935,13 @@ onBeforeUnmount(() => {
   padding: 4px 2px 0;
 }
 
+.drawer-head {
+  display: flex; align-items: center; justify-content: space-between;
+}
+.drawer-head button {
+  display: grid; place-items: center; color: var(--text-soft); background: none;
+  font-size: 24px; border: 0; width: 38px; height: 38px; cursor: pointer;
+}
 .mobile-theme-group {
   display: grid;
   gap: 8px;
@@ -1905,6 +1982,7 @@ onBeforeUnmount(() => {
   color: var(--text-quiet);
 }
 
+.mobile-search-row .btn { flex: none; white-space: nowrap; min-height: 40px; }
 .mobile-search-row {
   display: flex;
   align-items: center;
@@ -1947,53 +2025,6 @@ onBeforeUnmount(() => {
 @media (max-width: 1180px) {
   .topbar-inner {
     grid-template-columns: auto auto minmax(0, 1fr) auto;
-  }
-}
-
-@media (min-width: 1101px) and (max-width: 1320px) {
-  .topbar-inner {
-    padding-inline: 18px;
-    grid-template-columns: auto auto minmax(0, 1fr) auto;
-    gap: 10px;
-  }
-
-  .menu-toggle { display: block; }
-  .desktop-nav,
-  .top-search { display: none; }
-  .actions { justify-self: end; }
-
-  .mobile-panel {
-    display: grid;
-    gap: 6px;
-    position: fixed;
-    left: 0;
-    top: var(--mobile-panel-top);
-    width: min(380px, calc(100vw - 56px));
-    max-width: calc(100vw - 56px);
-    height: calc(100dvh - var(--mobile-panel-top));
-    padding: 10px 25px 12px;
-    background: var(--surface-overlay);
-    box-shadow: var(--shadow-sm);
-    border-top: 1px solid var(--hairline);
-    border-right: 1px solid var(--hairline);
-    overflow: auto;
-    overscroll-behavior: contain;
-    -webkit-overflow-scrolling: touch;
-    z-index: 34;
-  }
-
-  .mobile-backdrop {
-    display: block;
-    position: fixed;
-    left: 0;
-    right: 0;
-    top: var(--mobile-panel-top);
-    bottom: 0;
-    border: 0;
-    margin: 0;
-    padding: 0;
-    background: color-mix(in srgb, var(--surface) 55%, transparent);
-    z-index: 33;
   }
 }
 
@@ -2069,7 +2100,8 @@ onBeforeUnmount(() => {
     width: min(380px, calc(100vw - 56px));
     max-width: calc(100vw - 56px);
     height: calc(100dvh - var(--mobile-panel-top));
-    padding: 10px 25px 12px;
+    padding: 12px 16px 28px;
+    align-content: start;
     background: var(--surface-overlay);
     box-shadow: var(--shadow-sm);
     border-top: 1px solid var(--hairline);
@@ -2275,5 +2307,77 @@ onBeforeUnmount(() => {
 @media (min-width: 1321px) and (max-width: 1550px) {
   .top-search { width: 154px; min-width: 115px; }
   .top-search-kbd { display: none; }
+}
+
+.topbar-inner { max-width: 1500px; margin-inline: auto; }
+.nav-dropdown .nav-link--dropdown { padding-right: 0; }
+.nav-link:hover, .dropdown-switch:hover { color: var(--accent); }
+.top-search, .theme-toggle, .auth-pill, .notify-toggle { box-shadow: none; }
+.top-search { padding: 5px 7px 5px 11px; }
+.top-search-input { min-width: 0; }
+.top-search-submit { padding: 7px 10px; }
+.theme-toggle-swatch--modern, .theme-option-swatch--modern { background: #066954; }
+.mobile-group {
+  grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px;
+  padding: 6px 0 10px; border-bottom: 1px solid var(--hairline);
+}
+.mobile-group-title { grid-column: 1 / -1; font-size: 14px; letter-spacing: 0; }
+.mobile-panel .mobile-link--child { padding: 9px 8px; font-size: 14px; text-align: left; min-height: 42px; }
+.mobile-panel .mobile-link--active { color: var(--accent); background: var(--accent-soft); }
+@media (min-width: 1101px) {
+  .brand { font-size: 26px; gap: 7px; }
+  .brand-mark { width: 30px; height: 30px; }
+  .topbar-inner { grid-template-columns: auto auto minmax(0, 1fr); }
+  .actions { width: 100%; justify-content: flex-end; }
+  .user-trigger { max-width: 110px; }
+  .top-search { max-width: 208px; }
+  .nav-link--active { position: relative; }
+  .nav-link--active::before {
+    content: ""; position: absolute; bottom: 0; left: 10px; right: 8px;
+    height: 3px; background: var(--accent); border-radius: 4px 4px 0 0;
+  }
+}
+@media (min-width: 1101px) and (max-width: 1640px) {
+  .theme-toggle-label { display: none; }
+  .theme-toggle { padding-inline: 10px; }
+  .top-search { width: 180px; }
+  .top-search-kbd { display: none; }
+  .nav-link { font-size: 14px; padding-inline: 8px; }
+}
+@media (min-width: 1101px) and (max-width: 1350px) {
+  .topbar-inner { gap: 8px; padding: 0 14px; }
+  .top-search { width: 155px; min-width: 112px; }
+  .top-search-submit { display: none; }
+  .top-search { padding: 8px 10px; }
+  .desktop-nav { gap: 0; }
+  .nav-link { padding-inline: 6px; }
+  .topbar-shell .annual-tab { font-size: 12px; padding-inline: 6px; }
+  .actions { gap: 5px; }
+  .actions :deep(.pulse-header-copy) { display: none; }
+  .actions :deep(.pulse-header-entry) { padding: 4px; }
+}
+@media (min-width: 1101px) and (max-width: 1160px) {
+  .topbar-inner .brand { font-size: 21px; }
+  .topbar-inner .user-trigger { max-width: 82px; }
+  .topbar-inner .nav-link { font-size: 13px; }
+}
+@media (max-width: 850px) {
+  .theme-anchor { display: none; }
+}
+@media (max-width: 375px) {
+  .brand { font-size: 17px; }
+  .user-trigger { max-width: 56px; }
+  .actions :deep(.pulse-header-entry) { display: none; }
+}
+@media (max-width: 1460px) {
+  .notify-bell { display: block; }
+  .notify-label, .user-full { display: none; }
+  .user-initial { display: inline; }
+  .actions .user-trigger, .actions .notify-toggle {
+    position: relative; display: grid; place-items: center; width: 36px; height: 36px;
+    min-width: 36px; border-radius: 50%; padding: 0;
+  }
+  .actions .user-trigger { background: var(--accent-soft); color: var(--accent); font-weight: 700; font-size: 15px; }
+  .notify-count { position: absolute; top: -5px; right: -5px; }
 }
 </style>

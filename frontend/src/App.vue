@@ -1,12 +1,20 @@
 <template>
   <div class="app-shell" :class="`app-shell--${theme.currentTheme}`">
+    <a class="skip-content" href="#main-content">跳到正文</a>
     <TopNav />
-    <AnnouncementBanner />
+    <AnnouncementBanner
+      ref="bannerRef"
+      v-if="route.name && !isPulseLayout && route.name !== 'auth'"
+      :candidate="inlineAnnouncement"
+      @open="showAnnouncement = true"
+      @acknowledge="dismissAnnouncement"
+    />
     <ToastStack />
     <ConfirmDialog />
     <CaptchaDialog />
-    <ChatAssistantLauncher />
     <main
+      id="main-content"
+      tabindex="-1"
       class="page-shell"
       :class="{
         'page-shell--flush': isHomeLayout,
@@ -15,7 +23,7 @@
     >
       <RouterView v-slot="{ Component, route: viewRoute }">
         <Transition name="aw-route" mode="out-in">
-          <component :is="Component" :key="resolveRouteViewKey(viewRoute)" />
+          <component :is="Component" :key="resolveRouteViewKey(viewRoute) + '-' + (auth.user?.id || 'guest')" />
         </Transition>
       </RouterView>
     </main>
@@ -31,31 +39,30 @@
       </a>
     </footer>
     <AnnouncementModal
+      v-if="showAnnouncement"
       :visible="showAnnouncement"
       :announcement="activeAnnouncement"
-      @close="dismissAnnouncement"
+      @close="closeAnnouncement"
     />
   </div>
 </template>
 
 <script setup>
-import { computed, onBeforeUnmount, onMounted, watch } from "vue";
+import { computed, defineAsyncComponent, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { RouterView, useRoute, useRouter } from "vue-router";
 import AnnouncementBanner from "./components/AnnouncementBanner.vue";
-import AnnouncementModal from "./components/AnnouncementModal.vue";
 import BackToTop from "./components/BackToTop.vue";
 import CaptchaDialog from "./components/captcha/CaptchaDialog.vue";
-import ChatAssistantLauncher from "./components/ChatAssistantLauncher.vue";
 import ConfirmDialog from "./components/ConfirmDialog.vue";
 import TopNav from "./components/TopNav.vue";
 import ToastStack from "./components/ToastStack.vue";
 import { useAnnouncementPopup } from "./composables/useAnnouncementPopup";
-import { useScrollGradientTheme } from "./composables/useScrollGradientTheme";
 import { useAuthStore } from "./stores/auth";
 import { useThemeStore } from "./stores/theme";
 import { useUiStore } from "./stores/ui";
 import { resolveSafeRedirect } from "./utils/format";
 
+const AnnouncementModal = defineAsyncComponent(() => import("./components/AnnouncementModal.vue"));
 const route = useRoute();
 const router = useRouter();
 const auth = useAuthStore();
@@ -63,7 +70,13 @@ const theme = useThemeStore();
 const ui = useUiStore();
 const isHomeLayout = computed(() => route.name === "home");
 const isPulseLayout = computed(() => route.name === "pulse");
-const { showAnnouncement, activeAnnouncement, dismissAnnouncement } = useAnnouncementPopup(auth);
+const { showAnnouncement, activeAnnouncement, inlineAnnouncement, dismissAnnouncement } = useAnnouncementPopup(auth);
+
+const bannerRef = ref(null);
+function closeAnnouncement() {
+  if (inlineAnnouncement.value) bannerRef.value?.dismissBanner(false);
+  dismissAnnouncement();
+}
 
 function resolveRouteViewKey(viewRoute) {
   const name = String(viewRoute?.name || viewRoute?.path || "view");
@@ -86,7 +99,6 @@ const stopPulseThemeWatch = watch(
   },
   { immediate: true, flush: "sync" }
 );
-useScrollGradientTheme();
 
 function handleInvalidToken() {
   const wasAuthenticated = auth.isAuthenticated;
@@ -112,6 +124,19 @@ onBeforeUnmount(() => {
 </script>
 
 <style scoped>
+.skip-content {
+  position: fixed;
+  top: 8px;
+  left: 12px;
+  z-index: 3000;
+  padding: 8px 12px;
+  color: var(--text);
+  background: var(--surface-strong);
+  transform: translateY(-160%);
+}
+.skip-content:focus { transform: none; }
+.page-shell:focus { outline: none; }
+
 .app-shell {
   display: flex;
   min-height: 100vh;

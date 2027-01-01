@@ -34,12 +34,34 @@ function unlockBodyScroll() {
   }
 }
 
+export function hasActiveOverlay() {
+  return overlayStack.length > 0;
+}
+
 function handleGlobalKeydown(event) {
-  if (event.key !== "Escape") return;
   const top = overlayStack[overlayStack.length - 1];
-  if (!top) return;
-  event.preventDefault();
-  top.onClose?.();
+  if (!top || event.defaultPrevented) return;
+  if (event.key === "Escape") {
+    event.preventDefault();
+    top.onClose?.();
+    return;
+  }
+  const container = top.containerRef?.value;
+  if (event.key !== "Tab" || !container) return;
+  const targets = Array.from(container.querySelectorAll(FOCUSABLE_SELECTOR))
+    .filter((node) => node.tabIndex >= 0 && node.getClientRects().length && getComputedStyle(node).visibility !== "hidden");
+  if (!targets.length) {
+    event.preventDefault();
+    container.focus({ preventScroll: true });
+    return;
+  }
+  const first = targets[0];
+  const last = targets[targets.length - 1];
+  const focused = document.activeElement;
+  if (!container.contains(focused) || focused === container || (event.shiftKey ? focused === first : focused === last)) {
+    event.preventDefault();
+    (event.shiftKey ? last : first).focus();
+  }
 }
 
 function syncKeyListener() {
@@ -66,6 +88,7 @@ export function useOverlayA11y(isOpenOrOptions, onCloseArg, optionsArg = {}) {
   let active = false;
   let previousFocus = null;
   const entry = {
+    containerRef,
     onClose: () => {
       if (closeOnEscape && typeof onClose === "function") {
         onClose();
@@ -103,7 +126,7 @@ export function useOverlayA11y(isOpenOrOptions, onCloseArg, optionsArg = {}) {
       previousFocus = null;
     }
     if (lockScroll) lockBodyScroll();
-    if (closeOnEscape) {
+    if (closeOnEscape || containerRef) {
       overlayStack.push(entry);
       syncKeyListener();
     }

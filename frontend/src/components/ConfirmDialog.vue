@@ -7,6 +7,7 @@
         @click.self="handleCancel"
       >
         <section
+          ref="dialogRef"
           class="confirm-dialog card aw-modal-panel"
           role="alertdialog"
           aria-modal="true"
@@ -164,7 +165,8 @@ function handleSubmit() {
   ui.resolveConfirmDialog(true);
 }
 
-useOverlayA11y(() => Boolean(dialog.value), handleCancel);
+const dialogRef = ref(null);
+useOverlayA11y(() => Boolean(dialog.value), handleCancel, { containerRef: dialogRef });
 
 watch(
   dialog,

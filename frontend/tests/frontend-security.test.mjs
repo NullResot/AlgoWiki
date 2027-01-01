@@ -232,6 +232,32 @@ test("auth clearAuth removes user-scoped storage and initAuthStorageSync syncs l
   }
 });
 
+test("a delayed session check cannot sign out the account that replaced it", async () => {
+  localStorage.clear();
+  setActivePinia(createPinia());
+  const auth = useAuthStore();
+  auth.applyAuth("prior-session", { id: 3, username: "previous" });
+  auth.sessionVerified = false;
+  const adapter = api.defaults.adapter;
+  try {
+    api.defaults.adapter = async (config) => {
+      assert.equal(config.params.view, "session");
+      auth.applyAuth("current-session", { id: 4, username: "current" });
+      const error = new Error("Session expired");
+      error.config = config;
+      error.response = { status: 401, headers: {}, data: {} };
+      throw error;
+    };
+    await auth.verifySession().catch(() => auth.clearAuth());
+    assert.equal(auth.user?.id, 4);
+    assert.equal(auth.token, "current-session");
+    assert.equal(localStorage.getItem("algowiki_token"), "current-session");
+  } finally {
+    api.defaults.adapter = adapter;
+    auth.clearAuth();
+  }
+});
+
 test("api 401 interceptor handles AxiosHeaders and dispatches auth-invalid even if localStorage was cleared", async () => {
   localStorage.clear();
   const seenConfigs = [];

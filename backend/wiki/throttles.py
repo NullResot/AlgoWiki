@@ -67,6 +67,22 @@ class ContentCreateRateThrottle(TrustedUserRateThrottle):
     scope = "content_create"
 
 
+class CommunityReactionRateThrottle(TrustedUserRateThrottle):
+    scope = "community_reaction"
+
+
+class PracticeProgressRateThrottle(TrustedUserRateThrottle):
+    scope = "practice_progress"
+
+
+class SurveyOpenRateThrottle(TrustedUserRateThrottle):
+    scope = "survey_open"
+
+
+class SurveyAutosaveRateThrottle(TrustedUserRateThrottle):
+    scope = "survey_autosave"
+
+
 class ContentUpdateRateThrottle(TrustedUserRateThrottle):
     scope = "content_update"
 

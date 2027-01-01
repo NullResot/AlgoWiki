@@ -5,6 +5,7 @@ from .replay import replay
 from .views import (
     AnnouncementViewSet,
     AdminOverviewView,
+    ReviewCountsView,
     AnswerViewSet,
     AIModerationConfigViewSet,
     AIModerationRecordViewSet,
@@ -116,6 +117,7 @@ from .pulse.views import (
     PulseVoteView,
 )
 from .mcp.views import McpEndpointView
+from .training import CompetitionHistory, PracticeProgressList, PracticeProgressUpdate, TrainingOverview
 
 router = DefaultRouter()
 router.register(r"categories", CategoryViewSet, basename="category")
@@ -229,6 +231,10 @@ router.register(
 )
 
 urlpatterns = [
+    path("me/competition-history/", CompetitionHistory.as_view(), name="me-competition-history"),
+    path("training/overview/", TrainingOverview.as_view(), name="training-overview"),
+    path("training/progress/", PracticeProgressList.as_view(), name="training-progress"),
+    path("training/progress/<int:pk>/", PracticeProgressUpdate.as_view(), name="training-progress-update"),
     path("replay/", replay, name="annual-replay"),
     path("pulse/today/", PulseTodayView.as_view(), name="pulse-today"),
     path("pulse/answers/", PulseAnswerView.as_view(), name="pulse-answers"),
@@ -435,6 +441,7 @@ urlpatterns = [
     path(
         "me/change-password/", ChangePasswordView.as_view(), name="me-change-password"
     ),
+    path("admin/review-counts/", ReviewCountsView.as_view(), name="admin-review-counts"),
     path("admin/overview/", AdminOverviewView.as_view(), name="admin-overview"),
     path("home/summary/", HomeSummaryView.as_view(), name="home-summary"),
     path("", include(router.urls)),

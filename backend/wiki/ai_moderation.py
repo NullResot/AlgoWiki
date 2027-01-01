@@ -9,7 +9,7 @@ from datetime import datetime, time as datetime_time, timedelta
 from urllib.parse import urlparse
 
 from django.db import connection, transaction
-from django.db.models import F, Sum
+from django.db.models import Count, F, Q, Sum
 from django.utils import timezone
 
 from .models import (
@@ -114,13 +114,17 @@ def _is_manager_user(user):
 def _target_link(instance, target_type):
     if target_type == AIModerationRecord.TargetType.COMMENT:
         return f"/wiki/{instance.article_id}"
+    if target_type == AIModerationRecord.TargetType.ANSWER:
+        edition = getattr(instance.question, "pulse_edition", None)
+        if edition:
+            return f"/moments/discussions/{edition.date.isoformat()}"
     if target_type in {
         AIModerationRecord.TargetType.QUESTION,
         AIModerationRecord.TargetType.ANSWER,
     }:
         return "/questions"
     if target_type == AIModerationRecord.TargetType.TICKET:
-        return "/profile"
+        return "/profile/feedback"
     if target_type in {
         AIModerationRecord.TargetType.MOMENT,
         AIModerationRecord.TargetType.MOMENT_COMMENT,
@@ -205,7 +209,6 @@ def _target_instance(target_type, target_id):
 def _target_context(instance, target_type):
     if target_type == AIModerationRecord.TargetType.COMMENT:
         return {
-            "article_id": instance.article_id,
             "article_title": getattr(instance.article, "title", ""),
         }
     if target_type == AIModerationRecord.TargetType.QUESTION:
@@ -214,14 +217,12 @@ def _target_context(instance, target_type):
         }
     if target_type == AIModerationRecord.TargetType.ANSWER:
         return {
-            "question_id": instance.question_id,
             "question_title": getattr(instance.question, "title", ""),
         }
     if target_type == AIModerationRecord.TargetType.TICKET:
         return {
             "kind": instance.kind,
             "visibility": instance.visibility,
-            "related_article_id": instance.related_article_id,
         }
     if target_type == AIModerationRecord.TargetType.MOMENT:
         return {
@@ -229,28 +230,10 @@ def _target_context(instance, target_type):
             "status": instance.status,
         }
     if target_type == AIModerationRecord.TargetType.MOMENT_COMMENT:
-        return {
-            "moment_id": instance.moment_id,
-            "moment_author_id": getattr(instance.moment, "author_id", None),
-        }
+        return {"reply_to": "社区动态"}
     if target_type == AIModerationRecord.TargetType.PULSE_TOPIC_PROPOSAL:
         return {"tags": instance.tags, "status": instance.status}
     return {}
-
-
-def _author_payload(author):
-    if not author:
-        return {}
-    now = timezone.now()
-    joined_days = 0
-    if getattr(author, "date_joined", None):
-        joined_days = max(0, (now - author.date_joined).days)
-    return {
-        "id": author.id,
-        "username": author.username,
-        "role": author.role,
-        "joined_days": joined_days,
-    }
 
 
 def _is_strict_new_user(config, author):
@@ -260,21 +243,18 @@ def _is_strict_new_user(config, author):
     item_limit = int(config.new_user_strict_max_items or 0)
     if days_limit <= 0 and item_limit <= 0:
         return False
-    joined_days = 999999
-    if getattr(author, "date_joined", None):
-        joined_days = max(0, (timezone.now() - author.date_joined).days)
-    item_count = (
-        ArticleComment.objects.filter(author=author).count()
-        + Question.objects.filter(author=author).count()
-        + Answer.objects.filter(author=author).count()
-        + IssueTicket.objects.filter(author=author).count()
-        + Moment.objects.filter(author=author).count()
-        + MomentComment.objects.filter(author=author).count()
-        + PulseTopicProposal.objects.filter(author=author).count()
-    )
-    return (days_limit > 0 and joined_days <= days_limit) or (
-        item_limit > 0 and item_count <= item_limit
-    )
+    if days_limit > 0 and getattr(author, "date_joined", None):
+        if (timezone.now() - author.date_joined).days <= days_limit:
+            return True
+    if item_limit <= 0:
+        return False
+    # Once the threshold is exceeded, no other content tables need to be read.
+    remaining = item_limit
+    for model in (ArticleComment, Question, Answer, IssueTicket, Moment, MomentComment, PulseTopicProposal):
+        remaining -= model.objects.filter(author=author).order_by()[:remaining + 1].count()
+        if remaining < 0:
+            return False
+    return True
 
 
 def _build_target_payload(config, instance, target_type):
@@ -282,11 +262,13 @@ def _build_target_payload(config, instance, target_type):
     return {
         "target_type": target_type,
         "target_label": TARGET_LABELS.get(target_type, target_type),
-        "target_id": instance.pk,
-        "title": _target_title(instance, target_type),
+        "title": (
+            TARGET_LABELS[target_type] if target_type in {
+                AIModerationRecord.TargetType.MOMENT, AIModerationRecord.TargetType.MOMENT_COMMENT,
+            } else _target_title(instance, target_type)
+        ),
         "content": _trim_text(_target_content(instance, target_type), config.max_input_chars),
         "context": _target_context(instance, target_type),
-        "author": _author_payload(author),
         "strict_new_user": _is_strict_new_user(config, author),
     }
 
@@ -425,10 +407,10 @@ def _today_start():
 
 def _daily_usage(config):
     queryset = AIModerationRecord.objects.filter(config=config, created_at__gte=_today_start())
-    return {
-        "request_count": queryset.exclude(decision=AIModerationRecord.Decision.SKIPPED).count(),
-        "token_total": int(queryset.aggregate(total=Sum("total_tokens")).get("total") or 0),
-    }
+    return queryset.aggregate(
+        request_count=Count("pk", filter=~Q(decision=AIModerationRecord.Decision.SKIPPED)),
+        token_total=Sum("total_tokens", default=0),
+    )
 
 
 def _check_daily_limits(config):
@@ -552,12 +534,14 @@ def _parse_moderation_json(text):
 
 def _normalize_ai_result(config, payload):
     risk_level = str(payload.get("risk_level") or "").strip().lower()
+    invalid_risk = False
     if risk_level not in {
         AIModerationRecord.RiskLevel.SAFE,
         AIModerationRecord.RiskLevel.SUSPICIOUS,
         AIModerationRecord.RiskLevel.REJECT,
     }:
         risk_level = AIModerationRecord.RiskLevel.SUSPICIOUS
+        invalid_risk = True
 
     suggested_action = str(payload.get("suggested_action") or "").strip().lower()
     if risk_level == AIModerationRecord.RiskLevel.SAFE:
@@ -582,13 +566,15 @@ def _normalize_ai_result(config, payload):
     else:
         decision = AIModerationRecord.Decision.MANUAL
 
-    if risk_level != AIModerationRecord.RiskLevel.SUSPICIOUS:
-        if suggested_action == "manual":
-            decision = AIModerationRecord.Decision.MANUAL
-        elif suggested_action == "reject" and risk_level != AIModerationRecord.RiskLevel.SAFE:
-            decision = AIModerationRecord.Decision.REJECT if config.auto_reject_unsafe else AIModerationRecord.Decision.MANUAL
-        elif suggested_action == "approve" and risk_level == AIModerationRecord.RiskLevel.SAFE:
-            decision = AIModerationRecord.Decision.APPROVE if config.auto_approve_safe else AIModerationRecord.Decision.MANUAL
+    # Contradictory or incomplete provider output should not publish or reject
+    # content. A valid suspicious result still follows the moderator's policy.
+    if (
+        invalid_risk
+        or suggested_action not in {"approve", "reject", "manual"}
+        or (risk_level == AIModerationRecord.RiskLevel.SAFE and suggested_action != "approve")
+        or (risk_level == AIModerationRecord.RiskLevel.REJECT and suggested_action != "reject")
+    ):
+        decision = AIModerationRecord.Decision.MANUAL
 
     categories = payload.get("categories")
     if not isinstance(categories, list):
@@ -682,15 +668,26 @@ def _create_ai_notification(*, user, target, target_type, approved, content):
     )
 
 
+@transaction.atomic
 def _apply_record_decision(record, instance, target_type):
     if record.decision not in {
         AIModerationRecord.Decision.APPROVE,
         AIModerationRecord.Decision.REJECT,
     }:
         return record
-    if not _is_pending_target(instance, target_type):
+    # Do not hold a row lock during a provider request. Recheck the exact
+    # pending submission once the response arrives, before applying it.
+    model = type(instance)
+    try:
+        instance.refresh_from_db(from_queryset=model.objects.select_for_update())
+        current = _is_pending_target(instance, target_type)
+    except model.DoesNotExist:
+        current = False
+    if not current or record.content_fingerprint != content_fingerprint(instance, target_type):
         record.status = AIModerationRecord.Status.SKIPPED
-        record.error_message = "Target is no longer pending review."
+        record.error_message = (
+            "Target changed during moderation." if current else "Target is no longer pending review."
+        )
         record.save(update_fields=["status", "error_message"])
         return record
 
@@ -874,7 +871,8 @@ def retry_ai_moderation_record(record):
         return record
 
     config = record.config or AIModerationConfig.objects.order_by("id").first()
-    if not config or not config.is_enabled or not config.has_api_key:
+    if (not config or not config.is_enabled or not config.has_api_key
+            or not getattr(config, TARGET_TYPE_ENABLED_FIELD.get(record.target_type, ""), False)):
         record.retry_state = AIModerationRecord.RetryState.QUEUED
         record.next_retry_at = timezone.now() + _retry_delay(record.attempt_count + 1)
         record.save(update_fields=["retry_state", "next_retry_at"])

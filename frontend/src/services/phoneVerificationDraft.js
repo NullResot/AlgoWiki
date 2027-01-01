@@ -7,8 +7,10 @@ const legacyStorageKeys = [
   "algowiki_phone_verification_expires",
 ];
 
-if (typeof sessionStorage !== "undefined") {
+try {
   legacyStorageKeys.forEach((key) => sessionStorage.removeItem(key));
+} catch {
+  // Drafts already use memory only, including when storage is disabled.
 }
 
 const draft = reactive({

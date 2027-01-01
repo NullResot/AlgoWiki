@@ -1,10 +1,12 @@
 import mimetypes
+import re
 from pathlib import Path
 from urllib.parse import urlparse
 
 from django.conf import settings
 from django.http import FileResponse, Http404, HttpResponseForbidden
 from django.views import View
+from django.utils.cache import patch_vary_headers
 
 
 class SafeFileView(View):
@@ -38,6 +40,47 @@ class SafeFileView(View):
 class FrontendDistView(SafeFileView):
     index_name = "index.html"
 
+    @staticmethod
+    def _accepted_encodings(header):
+        weights = {}
+        for part in header.lower().split(","):
+            name, _, params = part.strip().partition(";")
+            name = name.strip()
+            if name not in ("br", "gzip", "identity", "*"):
+                continue
+            if not params:
+                weights[name] = 1.0
+            else:
+                match = re.fullmatch(r"q\s*=\s*(0(?:\.\d{0,3})?|1(?:\.0{0,3})?)", params.strip())
+                weights[name] = float(match.group(1)) if match else 0
+        candidates = [
+            (weights.get(name, weights.get("*", 0)), name)
+            for name in ("br", "gzip")
+        ]
+        return [
+            name for weight, name in sorted(candidates, key=lambda pair: -pair[0])
+            if weight > 0 and weight >= weights.get("identity", 0)
+        ]
+
+    def _serve_asset(self, request, dist_root, candidate):
+        # Only build outputs have sidecars. Never compress API responses or user uploads.
+        for name in self._accepted_encodings(request.headers.get("Accept-Encoding", "")):
+            suffix = ".br" if name == "br" else ".gz"
+            file_path = self._safe_join(dist_root, str(candidate.relative_to(dist_root)) + suffix)
+            if file_path.is_file():
+                response = FileResponse(
+                    file_path.open("rb"),
+                    filename=candidate.name,
+                    content_type="text/javascript" if candidate.suffix == ".js" else "text/css",
+                )
+                response["Content-Encoding"] = name
+                response["Cache-Control"] = "public, max-age=31536000, immutable"
+                break
+        else:
+            response = self._build_response(candidate, cache_forever=True)
+        patch_vary_headers(response, ("Accept-Encoding",))
+        return response
+
     def get(self, request, path=""):
         if not getattr(settings, "SERVE_FRONTEND", False):
             raise Http404("Frontend hosting is disabled.")
@@ -52,6 +95,8 @@ class FrontendDistView(SafeFileView):
         if relative_path:
             candidate = self._safe_join(dist_root, relative_path)
             if candidate.is_file():
+                if candidate.parent == dist_root / "assets" and candidate.suffix in (".js", ".css"):
+                    return self._serve_asset(request, dist_root, candidate)
                 return self._build_response(candidate, cache_forever=relative_path != self.index_name)
             if Path(relative_path).suffix:
                 raise Http404("Frontend asset not found.")

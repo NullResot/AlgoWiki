@@ -1,127 +1,64 @@
 <template>
   <section class="practice-page">
-    <section class="card practice-toolbar">
-      <div class="practice-filter-block">
-        <label>年份</label>
-        <div class="chips">
-          <button
-            v-for="year in yearOptions"
-            :key="`practice-year-${year}`"
-            type="button"
-            class="btn btn-mini"
-            :class="{ 'btn-accent': String(year) === String(filters.year) }"
-            @click="filters.year = year"
-          >
-            {{ year === FILTER_ALL ? "全部" : year }}
-          </button>
-        </div>
+    <details v-if="localItems.length" class="local-records">
+      <summary>管理本机游客记录（{{ localItems.length }} 场）</summary>
+      <p>仅移除本机记录，不更改账号进度。若场次下架，也可以在此移除。</p>
+      <div v-for="item in localItems" :key="item.id">
+        <span>{{ item.year }} {{ item.short_name }} · {{ progressLabels[item.status] }}</span>
+        <button type="button" class="text-btn" :disabled="Boolean(saving)" @click="removeLocal(item)">移除本机记录</button>
       </div>
-      <div class="practice-filter-block">
-        <label>赛事体系</label>
-        <div class="chips">
-          <button
-            v-for="item in seriesOptions"
-            :key="`practice-series-${item.key}`"
-            type="button"
-            class="btn btn-mini"
-            :class="{ 'btn-accent': item.key === filters.series }"
-            @click="filters.series = item.key"
-          >
-            {{ item.name }}
-          </button>
+    </details>
+    <div v-if="focusedPracticeId" class="practice-actions">
+      <RouterLink class="back-link" :to="{ name: 'competitions', query: { tab: route.query.tab } }">‹ 全部补题场次</RouterLink>
+    </div>
+    <section v-else class="practice-toolbar" aria-label="查找补题场次">
+      <nav class="queues" aria-label="我的补题进度">
+        <button
+          v-for="tab in tabs" :key="tab.key" type="button" :aria-pressed="filters.progress === tab.key"
+          @click="apply({ progress: tab.key })"
+        >{{ tab.name }} <span v-if="tab.count != null">{{ tab.count }}</span></button>
+      </nav>
+      <form role="search" class="practice-search" @submit.prevent="apply({ search: keyword.trim() })">
+        <div class="keyword">
+          <input
+            v-model="keyword" class="input" type="search" placeholder="搜赛站、学校或场次，如 2024 西安"
+            aria-label="搜索补题场次" maxlength="120" @search="submitClearedSearch"
+          />
+          <button type="submit" class="btn btn-accent">搜索</button>
         </div>
-      </div>
-      <div class="practice-filter-block">
-        <label>赛事类型</label>
-        <div class="chips">
-          <button
-            v-for="item in stageOptions"
-            :key="`practice-stage-${item.key}`"
-            type="button"
-            class="btn btn-mini"
-            :class="{ 'btn-accent': item.key === filters.stage }"
-            @click="filters.stage = item.key"
-          >
-            {{ item.name }}
-          </button>
+        <div class="filter-selects">
+          <select class="select" aria-label="年份" :value="filters.year" @change="apply({ year: $event.target.value })">
+            <option value="all">全部年份</option>
+            <option v-for="year in taxonomy.years" :key="year" :value="String(year)">{{ year }}</option>
+          </select>
+          <select class="select" aria-label="赛事体系" :value="filters.series" @change="apply({ series: $event.target.value })">
+            <option v-for="item in seriesOptions" :key="item.key" :value="item.key">{{ item.name }}</option>
+          </select>
+          <select class="select" aria-label="赛事类型" :value="filters.stage" @change="apply({ stage: $event.target.value })">
+            <option v-for="item in stageOptions" :key="item.key" :value="item.key">{{ item.name }}</option>
+          </select>
         </div>
-      </div>
-      <div class="practice-actions">
-        <button type="button" class="btn" :disabled="loadingRows" @click="loadRows">
-          {{ loadingRows ? "刷新中..." : "刷新表格" }}
-        </button>
-        <button v-if="auth.isAuthenticated" type="button" class="btn btn-accent" @click="toggleNewProposal">
-          {{ showProposalForm && !proposalForm.target_entry ? "收起新增表单" : "提交新增条目" }}
+        <label class="has-links"><input type="checkbox" :checked="filters.has_links" @change="apply({ has_links: $event.target.checked })" />含补题链接</label>
+        <button v-if="filterActive" class="text-btn" type="button" @click="resetFilters">重置筛选</button>
+      </form>
+    </section>
+
+    <div class="practice-actions">
+      <div class="results-summary" role="status">
+        <strong>{{ loadingRows ? "查找中…" : rowsError ? "加载失败" : "找到 " + total + " 场" }}</strong>
+        <span v-if="progressError">{{ progressError }} <button class="text-btn" type="button" @click="refreshProgress">重试</button></span>
+        <span v-else>{{ auth.isAuthenticated ? "进度仅自己可见，可跨设备查看" : "游客进度仅存本机，登录后可导入账号" }}</span>
+        <button v-if="guestCount" type="button" class="text-btn" :disabled="loadingProgress || Boolean(saving)" @click="importGuestProgress">
+          导入游客进度（{{ guestCount }}）
         </button>
       </div>
-    </section>
-
-    <section v-if="focusedPracticeId" class="card practice-focus-banner">
-      <div class="practice-focus-copy">
-        <strong class="tabular-nums">当前聚焦单条补题记录 #{{ focusedPracticeId }}</strong>
-        <span class="meta">仅展示该指定条目，如需浏览全部筛选列表可一键切回。</span>
-      </div>
-      <button type="button" class="btn btn-sm" @click="clearFocusedPractice">查看全部</button>
-    </section>
-
-    <section class="card practice-meta">
-      <div>
-        <h2>补题链接总表</h2>
-        <p class="meta">共 {{ taxonomy.count || rows.length }} 条记录，任何登录用户均可提交修改申请，管理员审核后更新公开表格。</p>
-      </div>
-      <div class="practice-source">
-        <strong>数据源</strong>
-        <a
-          class="practice-source-link"
-          :href="safeExternalHref(practiceSourceUrl) || undefined"
-          target="_blank"
-          rel="noopener noreferrer"
-        >
-          hh2048 / 04 - 历年XCPC赛事补题链接整理
-        </a>
-        <p class="meta">当前页面数据整理与展示参考上述仓库内容。</p>
-      </div>
-    </section>
-
-    <section class="card practice-contributors-card">
-      <ContributorsPanel
-        :contributors="practicePageContributors"
-        title="本页录入者"
-        creator-badge-text="录入者"
-        empty-text="当前页面暂无录入者"
-      />
-    </section>
-
-    <section v-if="auth.isManager" class="card practice-review">
-      <header class="review-head">
-        <div>
-          <h3>待审核申请</h3>
-          <p class="meta">当前还有 {{ proposals.length }} 条补题链接申请等待处理。</p>
-        </div>
-        <button type="button" class="btn" :disabled="loadingProposals" @click="loadProposals">
-          {{ loadingProposals ? "刷新中..." : "刷新" }}
+      <div class="editor-actions">
+        <button type="button" class="text-btn" :disabled="loadingRows" @click="reload">刷新</button>
+        <button v-if="auth.isAuthenticated" type="button" class="text-btn" @click="toggleNewProposal">
+          {{ showProposalForm && !proposalForm.target_entry ? "收起新增表单" : "提交新场次" }}
         </button>
-      </header>
-      <p v-if="loadingProposals" class="meta state-line">审核列表加载中...</p>
-      <p v-else-if="proposals.length === 0" class="meta state-line">当前没有待审核的补题链接申请。</p>
-      <div v-else class="review-list">
-        <article v-for="item in proposals" :key="`proposal-${item.id}`" class="review-row">
-          <strong>{{ item.proposed_short_name }}</strong>
-          <p class="meta">{{ item.proposer?.username || "-" }} · {{ item.proposed_year }} · {{ labelOf(seriesOptions, item.proposed_series) }} · {{ labelOf(stageOptions, item.proposed_stage) }}</p>
-          <p class="meta" v-if="item.target_entry_summary">目标条目：{{ item.target_entry_summary }}</p>
-          <pre class="proposal-preview">{{ item.practice_links_text || "-" }}</pre>
-          <p class="meta">说明：{{ item.reason || "-" }}</p>
-          <textarea v-model="reviewNotes[item.id]" class="textarea" placeholder="审核备注（可选）"></textarea>
-          <div class="editor-actions">
-            <button type="button" class="btn btn-accent" :disabled="reviewingProposalId === item.id" @click="reviewProposal(item, 'approve')">
-              {{ reviewingProposalId === item.id ? "处理中..." : "通过" }}
-            </button>
-            <button type="button" class="btn" :disabled="reviewingProposalId === item.id" @click="reviewProposal(item, 'reject')">驳回</button>
-          </div>
-        </article>
       </div>
-    </section>
-
+    </div>
     <Transition name="aw-collapse">
       <form v-if="auth.isAuthenticated && showProposalForm" ref="proposalEditorRef" class="card practice-editor" @submit.prevent="submitProposal">
         <header class="practice-editor-head">
@@ -174,114 +111,130 @@
         </div>
       </form>
     </Transition>
-    <section v-if="!auth.isAuthenticated" class="card practice-login-note">
-      <p class="meta">登录后可点击上方“提交新增条目”或表格中的“提交修改”贡献补题链接。</p>
-    </section>
-
-    <section class="card practice-table-wrap" :class="{ 'is-loading': loadingRows && rows.length }">
-      <SkeletonBlock v-if="loadingRows && !rows.length" :lines="5" :line-height="18" label="正在加载补题链接总表" class="state-line" />
+    <section ref="resultArea" class="practice-results" aria-label="补题场次" :aria-busy="loadingRows">
+      <SkeletonBlock v-if="loadingRows" :lines="5" :line-height="35" label="正在查找补题场次" />
       <EmptyErrorState
-        v-else-if="rowsError && !rows.length"
-        tone="error"
-        title="补题链接加载失败"
-        :description="rowsError"
-        action-label="重新加载"
-        :busy="loadingRows"
-        class="state-line"
-        @action="loadRows"
+        v-else-if="rowsError" tone="error" title="补题场次暂时无法加载" :description="rowsError"
+        action-label="重新加载" @action="loadRows"
       />
       <EmptyErrorState
-        v-else-if="rows.length === 0"
-        title="当前筛选条件下暂无补题链接记录"
-        description="尝试切换年份、赛事体系或重置关注条件。"
-        :action-label="focusedPracticeId ? '查看全部' : ''"
-        class="state-line"
-        @action="clearFocusedPractice"
+        v-else-if="!rows.length"
+        :title="focusedPracticeId ? '这场比赛可能已移除' : filters.progress !== 'all' ? '这里还没有符合条件的比赛' : '没有匹配的比赛'"
+        :description="filters.progress !== 'all' ? '在全部场次中，点「加入待补」就能在这里找到比赛。' : '试试更短的赛站名，或清空筛选条件。'"
+        action-label="查看全部场次" @action="resetFilters"
       />
-      <table v-else class="practice-table">
-        <thead>
-          <tr>
-            <th>年份</th>
-            <th>赛事体系</th>
-            <th>赛事类型</th>
-            <th>简称</th>
-            <th>官方名称</th>
-            <th>举办时间</th>
-            <th>承办</th>
-            <th>补题链接</th>
-            <th>备注</th>
-            <th>来源</th>
-            <th v-if="auth.isAuthenticated">操作</th>
-          </tr>
-        </thead>
-        <tbody>
-          <tr
-            v-for="row in rows"
-            :key="`practice-${row.id}`"
-            :class="{ 'practice-row--focused': Number(row.id) === Number(focusedPracticeId) }"
-          >
-            <td class="tabular-nums" data-label="年份">{{ row.year }}</td>
-            <td data-label="赛事体系">{{ labelOf(seriesOptions, row.series) }}</td>
-            <td data-label="赛事类型">{{ labelOf(stageOptions, row.stage) }}</td>
-            <td class="practice-short-name-cell" data-label="简称">{{ row.short_name || "-" }}</td>
-            <td class="practice-official-cell" data-label="官方名称">
-              <a
-                v-if="safeExternalHref(row.official_url)"
-                :href="safeExternalHref(row.official_url)"
-                target="_blank"
-                rel="noopener noreferrer"
-                class="table-link"
-              >
-                {{ row.official_name || row.official_url }}
-              </a>
-              <span v-else>{{ row.official_name || "-" }}</span>
-            </td>
-            <td class="tabular-nums" data-label="举办时间">{{ row.event_date_text || formatDate(row.event_date) }}</td>
-            <td data-label="承办">{{ row.organizer || "-" }}</td>
-            <td data-label="补题链接">
-              <div v-if="Array.isArray(row.practice_links) && row.practice_links.length" class="practice-links">
-                <template v-for="(link, index) in row.practice_links" :key="`${row.id}-link-${index}`">
-                  <a
-                    v-if="safeExternalHref(link.url)"
-                    :href="safeExternalHref(link.url)"
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    class="table-link"
-                  >
-                    {{ link.label || link.url }}
-                  </a>
-                  <span v-else>{{ link.label || link.url }}</span>
-                </template>
-              </div>
-              <span v-else>-</span>
-            </td>
-            <td data-label="备注">{{ row.practice_links_note || "-" }}</td>
-            <td data-label="来源">{{ formatSource(row) }}</td>
-            <td v-if="auth.isAuthenticated" data-label="操作">
-              <div class="practice-row-actions">
-                <button type="button" class="btn btn-mini" @click="startProposal(row)">提交修改</button>
-                <button
-                  v-if="auth.isManager"
-                  type="button"
-                  class="btn btn-mini btn-danger"
-                  :disabled="removingRowId === row.id"
-                  @click="removePracticeRow(row)"
-                >
-                  {{ removingRowId === row.id ? "删除中..." : "删除" }}
+      <template v-else>
+        <div class="row-head" aria-hidden="true">
+          <span>年份 / 赛事</span><span>赛站与场次</span><span>外部题库 ↗</span><span>我的进度</span>
+        </div>
+        <article
+          v-for="row in rows" :key="row.id" class="round"
+          :data-practice-id="focusedPracticeId || undefined"
+          :data-practice-title="focusedPracticeId ? row.year + ' ' + row.short_name : undefined"
+        >
+          <div class="round-info">
+            <strong>{{ row.year }}</strong>
+            <span>{{ labelOf(seriesOptions, row.series) }} · {{ labelOf(stageOptions, row.stage) }}</span>
+          </div>
+          <details class="round-detail" :open="Boolean(focusedPracticeId)">
+            <summary>
+              <strong>{{ row.short_name || row.official_name }}</strong>
+              <span class="round-label">{{ row.official_name }}</span>
+            </summary>
+            <div class="round-extra">
+              <p v-if="row.event_date_text || row.event_date">{{ row.event_date_text || formatDate(row.event_date) }}</p>
+              <p v-if="row.organizer">承办单位 {{ row.organizer }}</p>
+              <p v-if="row.practice_links_note">原始备注 {{ row.practice_links_note }}</p>
+              <p>资料来源 {{ formatSource(row) }}</p>
+              <div class="editor-actions">
+                <a v-if="safeExternalHref(row.official_url)" :href="safeExternalHref(row.official_url)" target="_blank" rel="noopener noreferrer">赛事官网 ↗</a>
+                <RouterLink v-if="!focusedPracticeId" :to="{ name: 'competitions', query: { tab: route.query.tab, practice: row.id, source: row.source_key } }">单场链接</RouterLink>
+                <button v-if="auth.isAuthenticated" type="button" class="text-btn" @click="startProposal(row)">提交修改</button>
+                <button v-if="auth.isManager" type="button" class="text-btn remove" :disabled="removingRowId === row.id" @click="removePracticeRow(row)">
+                  {{ removingRowId === row.id ? "删除中…" : "删除" }}
                 </button>
               </div>
-            </td>
-          </tr>
-        </tbody>
-      </table>
+            </div>
+          </details>
+          <div class="round-links">
+            <a
+              v-for="(link, index) in row.safeLinks" :key="index" :href="link.url" target="_blank" rel="noopener noreferrer"
+              :aria-label="row.short_name + '，前往 ' + link.label + '（新标签页）'"
+            >{{ link.label }} <span aria-hidden="true">↗</span></a>
+            <span v-if="!row.safeLinks.length" class="no-links">暂无题目链接</span>
+            <small v-if="row.practice_links_note && row.practice_links_note !== '待补充'">{{ row.practice_links_note }}</small>
+          </div>
+          <div class="progress-cell">
+            <button
+              v-if="!statusFor(row)"
+              class="add-round" type="button"
+              :disabled="Boolean(saving) || loadingProgress || Boolean(progressError)"
+              :aria-label="row.short_name + '，加入待补'"
+              @click="mark(row, 'planned')"
+            >{{ saving === row.id ? "保存中…" : "＋ 加入待补" }}</button>
+            <select
+              v-else :aria-label="row.short_name + '，我的进度'" class="progress-select"
+              :class="'is-' + statusFor(row)" :value="statusFor(row)"
+              :disabled="Boolean(saving) || loadingProgress || Boolean(progressError)"
+              @change="updateStatus(row, $event)"
+            >
+              <option v-for="(label, status) in progressLabels" :key="status" :value="status">{{ label }}</option>
+              <option value="">移除记录</option>
+            </select>
+          </div>
+        </article>
+      </template>
+    </section>
+    <nav v-if="!focusedPracticeId && (filters.page > 1 || hasNext)" class="practice-pagination" aria-label="补题列表翻页">
+      <button type="button" class="btn" :disabled="loadingRows || filters.page <= 1" @click="turnPage(-1)">上一页</button>
+      <span>第 {{ filters.page }} 页</span>
+      <button type="button" class="btn" :disabled="loadingRows || !hasNext" @click="turnPage(1)">下一页</button>
+    </nav>
+    <section v-if="auth.isManager" class="card practice-review">
+      <header class="review-head">
+        <div>
+          <h3>待审核申请</h3>
+          <p class="meta">当前还有 {{ proposals.length }} 条补题链接申请等待处理。</p>
+        </div>
+        <button type="button" class="btn" :disabled="loadingProposals" @click="loadProposals">
+          {{ loadingProposals ? "刷新中..." : "刷新" }}
+        </button>
+      </header>
+      <p v-if="loadingProposals" class="meta state-line">审核列表加载中...</p>
+      <p v-else-if="proposals.length === 0" class="meta state-line">当前没有待审核的补题链接申请。</p>
+      <div v-else class="review-list">
+        <article v-for="item in proposals" :key="`proposal-${item.id}`" class="review-row">
+          <strong>{{ item.proposed_short_name }}</strong>
+          <p class="meta">{{ item.proposer?.username || "-" }} · {{ item.proposed_year }} · {{ labelOf(seriesOptions, item.proposed_series) }} · {{ labelOf(stageOptions, item.proposed_stage) }}</p>
+          <p class="meta" v-if="item.target_entry_summary">目标条目：{{ item.target_entry_summary }}</p>
+          <pre class="proposal-preview">{{ item.practice_links_text || "-" }}</pre>
+          <p class="meta">说明：{{ item.reason || "-" }}</p>
+          <textarea v-model="reviewNotes[item.id]" class="textarea" placeholder="审核备注（可选）"></textarea>
+          <div class="editor-actions">
+            <button type="button" class="btn btn-accent" :disabled="reviewingProposalId === item.id" @click="reviewProposal(item, 'approve')">
+              {{ reviewingProposalId === item.id ? "处理中..." : "通过" }}
+            </button>
+            <button type="button" class="btn" :disabled="reviewingProposalId === item.id" @click="reviewProposal(item, 'reject')">驳回</button>
+          </div>
+        </article>
+      </div>
     </section>
 
+    <div v-if="!loadingRows" class="practice-source">
+      <p>进度按场次自记，不代表已通过评测。不同题库的题序可能不同，请核对题名。</p>
+      <p>资料来自 <a :href="practiceSourceUrl" target="_blank" rel="noopener noreferrer">hh2048 / 历年 XCPC 赛事补题链接整理 ↗</a> 和社区补充。</p>
+      <RouterLink v-if="!auth.isAuthenticated" :to="{ name: 'auth', query: { redirect: route.fullPath } }">登录后可补充或修正链接</RouterLink>
+      <button v-if="!credits" type="button" class="text-btn" :disabled="loadingCredits" @click="showCredits">
+        {{ loadingCredits ? "加载中…" : "查看本页录入者" }}
+      </button>
+      <ContributorsPanel v-else :contributors="credits" title="本页录入者" creator-badge-text="录入者" empty-text="当前页面暂无录入者" default-expanded />
+    </div>
   </section>
 </template>
 
 <script setup>
 import { computed, nextTick, onMounted, reactive, ref, watch } from "vue";
-import { useRoute, useRouter } from "vue-router";
+import { RouterLink, useRoute, useRouter } from "vue-router";
 
 import ContributorsPanel from "./ContributorsPanel.vue";
 import EmptyErrorState from "./EmptyErrorState.vue";
@@ -290,7 +243,9 @@ import { useRequestControllers } from "../composables/useRequestControllers";
 import api, { isRequestCanceled } from "../services/api";
 import { useAuthStore } from "../stores/auth";
 import { useUiStore } from "../stores/ui";
-import { aggregateCreatorContributors } from "../utils/contributors";
+import { usePracticeProgress } from "../composables/usePracticeProgress";
+import { progressLabels } from "../utils/training";
+import { matchesProgress, practiceParams, readPracticeFilters, seriesOptions, stageOptions } from "../utils/practiceFilters";
 import { extractApiError, formatDate } from "../utils/format";
 import { safeScrollIntoView } from "../utils/motion";
 import { sanitizeHref } from "../utils/url";
@@ -304,27 +259,69 @@ const ui = useUiStore();
 const route = useRoute();
 const router = useRouter();
 const requests = useRequestControllers();
-const FILTER_ALL = "all";
 const practiceSourceUrl =
   "https://github.com/hh2048/XCPC/tree/main/04%20-%20%E5%8E%86%E5%B9%B4XCPC%E8%B5%9B%E4%BA%8B%E8%A1%A5%E9%A2%98%E9%93%BE%E6%8E%A5%E6%95%B4%E7%90%86";
-const seriesOptions = [
-  { key: FILTER_ALL, name: "全部" },
-  { key: "icpc", name: "ICPC" },
-  { key: "ccpc", name: "CCPC" },
-];
-const stageOptions = [
-  { key: FILTER_ALL, name: "全部" },
-  { key: "network", name: "网络赛" },
-  { key: "regional", name: "区域赛" },
-  { key: "invitational", name: "邀请赛" },
-  { key: "provincial", name: "省赛" },
-];
-
 const taxonomy = reactive({ count: 0, years: [], sources: [] });
-const filters = reactive({ year: FILTER_ALL, series: FILTER_ALL, stage: FILTER_ALL });
+const filters = computed(() => readPracticeFilters(route.query));
+const focusedPracticeId = computed(() => filters.value.practice);
+const filterActive = computed(() => Object.keys(practiceParams(filters.value)).length > 0);
+const keyword = ref(filters.value.search);
 const rows = ref([]);
-const allPracticeRows = ref([]);
-const focusedPracticeId = ref("");
+const total = ref(0);
+const hasNext = ref(false);
+const resultArea = ref(null);
+const credits = ref(null);
+const loadingCredits = ref(false);
+const {
+  items, active, statusFor, localItems, removeLocal, loading: loadingProgress, error: progressError,
+  saving, refresh: refreshProgress, change, guestCount, importGuest,
+} = usePracticeProgress();
+const tabs = computed(() => [
+  { key: "all", name: "全部场次", count: taxonomy.count || null },
+  ...(filters.value.progress === "active" ? [{ key: "active", name: "待完成", count: active.value.length }] : []),
+  ...Object.entries(progressLabels).map(([key, name]) => ({
+    key, name, count: items.value.filter((item) => item.status === key).length,
+  })),
+]);
+
+function apply(changes) {
+  const filtersToApply = { ...filters.value, page: 1, practice: "", ...changes };
+  return router.replace({ query: { tab: route.query.tab, ...practiceParams(filtersToApply) } });
+}
+
+function submitClearedSearch() {
+  if (!keyword.value) apply({ search: "" });
+}
+
+function resetFilters() {
+  keyword.value = "";
+  return router.replace({ query: { tab: route.query.tab } });
+}
+
+async function turnPage(offset) {
+  await apply({ page: filters.value.page + offset });
+  await nextTick();
+  safeScrollIntoView(resultArea.value, { block: "start" });
+}
+
+async function mark(row, status) {
+  if (!await change(row, status)) return;
+  ui.success(status ? "已标记为「" + progressLabels[status] + "」" : "已移除补题记录");
+  if (filters.value.progress !== "all" && auth.isAuthenticated) await loadRows();
+}
+
+async function importGuestProgress() {
+  await importGuest();
+  if (filters.value.progress !== "all") await loadRows();
+}
+
+async function updateStatus(row, event) {
+  const select = event.target;
+  const status = select.value;
+  select.value = statusFor(row);
+  await mark(row, status);
+}
+
 const proposals = ref([]);
 const loadingRows = ref(false);
 const rowsError = ref("");
@@ -349,11 +346,6 @@ const proposalForm = reactive({
   proposed_practice_links_text: "",
   reason: "",
 });
-
-const yearOptions = computed(() => [FILTER_ALL, ...taxonomy.years]);
-const practicePageContributors = computed(() =>
-  aggregateCreatorContributors(allPracticeRows.value, { userKey: "created_by" }),
-);
 
 function labelOf(options, key) {
   return options.find((item) => item.key === key)?.name || key || "-";
@@ -396,16 +388,15 @@ function getErrorText(error, fallback) {
   return fallback;
 }
 
-function buildParams() {
-  if (focusedPracticeId.value) {
-    return { practice: focusedPracticeId.value };
+const listParams = computed(() => {
+  const params = practiceParams(filters.value);
+  if (params.progress && !auth.isAuthenticated) {
+    const ids = items.value.filter((item) => matchesProgress(item, params.progress)).map((item) => item.id);
+    delete params.progress;
+    params.ids = ids.join(",");
   }
-  const params = {};
-  if (filters.year !== FILTER_ALL) params.year = Number(filters.year);
-  if (filters.series !== FILTER_ALL) params.series = filters.series;
-  if (filters.stage !== FILTER_ALL) params.stage = filters.stage;
   return params;
-}
+});
 
 async function loadTaxonomy() {
   const controller = requests.replace("taxonomy");
@@ -430,24 +421,34 @@ async function loadRows() {
   loadingRows.value = true;
   rowsError.value = "";
   try {
-    const nextRows = await fetchAll("/competition-practice-links/", buildParams(), controller.signal);
+    const params = listParams.value;
+    const { data } = params.ids === ""
+      ? { data: [] }
+      : await api.get("/competition-practice-links/", { params, signal: controller.signal });
     if (!requests.isCurrent("rows", controller)) return;
-    rows.value = nextRows;
-    if (
-      !focusedPracticeId.value &&
-      filters.year === FILTER_ALL &&
-      filters.series === FILTER_ALL &&
-      filters.stage === FILTER_ALL
-    ) {
-      allPracticeRows.value = nextRows;
-    }
+    const results = Array.isArray(data) ? data : data?.results || [];
+    const matching = params.ids != null
+      ? results.filter((row) => statusFor(row))
+      : focusedPracticeId.value && route.query.source
+        ? results.filter((row) => row.source_key === route.query.source)
+        : results;
+    rows.value = matching.map((row) => ({
+      ...row,
+      safeLinks: (Array.isArray(row.practice_links) ? row.practice_links : [])
+        .map((link) => ({ label: link?.label || "打开题库", url: safeExternalHref(link?.url) }))
+        .filter((link) => link.url),
+    }));
+    total.value = Number(data?.count ?? results.length) - (results.length - matching.length);
+    hasNext.value = Boolean(data?.next);
   } catch (error) {
     if (isRequestCanceled(error) || !requests.isCurrent("rows", controller)) return;
-    const msg = extractApiError(error, "补题链接加载失败");
-    rowsError.value = msg;
-    if (!rows.value.length) {
-      ui.error(msg);
+    if (error?.response?.status === 404 && filters.value.page > 1) {
+      await apply({ page: 1 });
+      return;
     }
+    hasNext.value = false;
+    rows.value = [];
+    rowsError.value = extractApiError(error, "请检查网络后重试。");
   } finally {
     if (requests.release("rows", controller)) {
       loadingRows.value = false;
@@ -455,34 +456,28 @@ async function loadRows() {
   }
 }
 
-async function loadAllPracticeContributorRows() {
-  const controller = requests.replace("all-practice-contributors");
+async function showCredits() {
+  const controller = requests.replace("credits");
+  loadingCredits.value = true;
   try {
-    const nextRows = await fetchAll(
-      "/competition-practice-links/",
-      {},
-      controller.signal,
-    );
-    if (!requests.isCurrent("all-practice-contributors", controller)) return;
-    allPracticeRows.value = nextRows;
+    const { data } = await api.get("/competition-practice-links/contributors/", { signal: controller.signal });
+    if (requests.isCurrent("credits", controller)) credits.value = data;
   } catch (error) {
-    if (
-      isRequestCanceled(error) ||
-      !requests.isCurrent("all-practice-contributors", controller)
-    ) {
-      return;
-    }
-    allPracticeRows.value = [];
+    if (!isRequestCanceled(error)) ui.error(extractApiError(error, "录入者暂时无法加载"));
   } finally {
-    requests.release("all-practice-contributors", controller);
+    if (requests.release("credits", controller)) loadingCredits.value = false;
   }
+}
+
+async function reload() {
+  await Promise.allSettled([loadRows(), loadTaxonomy(), refreshProgress(), ...(credits.value ? [showCredits()] : [])]);
 }
 
 function resetProposalForm() {
   proposalForm.target_entry = "";
-  proposalForm.proposed_year = Number(filters.year) || taxonomy.years[0] || new Date().getFullYear();
-  proposalForm.proposed_series = filters.series !== FILTER_ALL ? filters.series : "icpc";
-  proposalForm.proposed_stage = filters.stage !== FILTER_ALL ? filters.stage : "regional";
+  proposalForm.proposed_year = Number(filters.value.year) || taxonomy.years[0] || new Date().getFullYear();
+  proposalForm.proposed_series = filters.value.series !== "all" ? filters.value.series : "icpc";
+  proposalForm.proposed_stage = filters.value.stage !== "all" ? filters.value.stage : "regional";
   proposalForm.proposed_short_name = "";
   proposalForm.proposed_official_name = "";
   proposalForm.proposed_official_url = "";
@@ -551,13 +546,6 @@ function startProposal(row) {
   nextTick(() => safeScrollIntoView(proposalEditorRef.value, { behavior: "smooth", block: "start" }));
 }
 
-async function clearFocusedPractice() {
-  if (!focusedPracticeId.value) return;
-  const nextQuery = { ...route.query };
-  delete nextQuery.practice;
-  await router.replace({ query: nextQuery });
-}
-
 async function submitProposal() {
   if (!proposalForm.proposed_short_name.trim() || !proposalForm.proposed_official_name.trim()) {
     ui.info("请填写简称和官方名称。");
@@ -619,7 +607,7 @@ async function reviewProposal(item, action) {
     await Promise.all([
       loadTaxonomy(),
       loadRows(),
-      ...(focusedPracticeId.value ? [loadAllPracticeContributorRows()] : []),
+      ...(credits.value ? [showCredits()] : []),
       loadProposals(),
     ]);
   } catch (error) {
@@ -645,7 +633,7 @@ async function removePracticeRow(row) {
   try {
     await api.delete(`/competition-practice-links/${row.id}/remove/`);
     rows.value = rows.value.filter((item) => item.id !== row.id);
-    allPracticeRows.value = allPracticeRows.value.filter((item) => item.id !== row.id);
+    await refreshProgress();
     if (String(proposalForm.target_entry || "") === String(row.id)) {
       resetProposalForm();
     }
@@ -653,7 +641,7 @@ async function removePracticeRow(row) {
     await Promise.all([
       loadTaxonomy(),
       loadRows(),
-      ...(focusedPracticeId.value ? [loadAllPracticeContributorRows()] : []),
+      ...(credits.value ? [showCredits()] : []),
       auth.isManager ? loadProposals() : Promise.resolve(),
     ]);
   } catch (error) {
@@ -663,101 +651,122 @@ async function removePracticeRow(row) {
   }
 }
 
-function syncFocusedPracticeFromRoute() {
-  const value = String(route.query.practice || "").trim();
-  focusedPracticeId.value = /^\d+$/.test(value) ? value : "";
-}
-
-watch(() => [filters.year, filters.series, filters.stage], () => loadRows());
+watch(() => filters.value.search, (value) => { keyword.value = value; });
 
 watch(
-  () => route.query.practice,
+  [() => JSON.stringify(listParams.value), () => route.query.source, () => auth.user?.id],
   () => {
-    syncFocusedPracticeFromRoute();
-    loadRows();
+    if (route.name === "competitions") loadRows();
   },
+  { immediate: true }
 );
 
 onMounted(async () => {
-  syncFocusedPracticeFromRoute();
   try {
-    await Promise.all([
-      loadTaxonomy(),
-      loadRows(),
-      ...(focusedPracticeId.value ? [loadAllPracticeContributorRows()] : []),
-    ]);
-    resetProposalForm();
-    if (auth.isManager) await loadProposals();
+    await loadTaxonomy();
   } catch (error) {
-    ui.error(extractApiError(error, "补题链接页面加载失败"));
+    ui.error(extractApiError(error, "年份筛选加载失败，请点击刷新"));
   }
+  if (!showProposalForm.value) resetProposalForm();
+  if (auth.isManager) await loadProposals();
 });
 </script>
 
 <style scoped>
-.practice-page,
-.practice-toolbar,
-.practice-meta,
-.practice-contributors-card,
-.practice-editor,
-.practice-review {
-  display: grid;
-  gap: 12px;
+.practice-page, .practice-editor, .practice-review { display: grid; gap: 14px; min-width: 0; }
+.practice-editor, .practice-review { padding: 16px; scroll-margin-top: 90px; }
+.local-records { font-size: 14px; color: var(--text-soft); }
+.local-records summary { cursor: pointer; width: fit-content; color: var(--accent); }
+.local-records > div { display: flex; align-items: center; justify-content: space-between; padding: 6px 0; gap: 10px; border-bottom: 1px solid var(--hairline); }
+.editor-actions, .practice-actions { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.practice-actions { justify-content: space-between; }
+.practice-source { display: grid; gap: 5px; justify-items: start; font-size: 13px; color: var(--muted); }
+.practice-source p { margin: 0; }
+.practice-source a, .round-extra a, .back-link, .text-btn { color: var(--link); font-weight: 600; }
+.practice-source a:hover, .round-extra a:hover, .back-link:hover, .text-btn:hover { text-decoration: underline; }
+.text-btn { cursor: pointer; padding: 4px 0; border: 0; background: none; font-size: 14px; white-space: nowrap; }
+.text-btn.remove { color: var(--danger); }
+.practice-toolbar { display: grid; gap: 14px; min-width: 0; }
+.queues { display: flex; gap: 20px; flex-wrap: wrap; border-bottom: 1px solid var(--hairline-strong); }
+.queues button {
+  background: none; cursor: pointer; padding: 8px 0; color: var(--text-soft);
+  border: 0; margin-bottom: -1px; border-bottom: 3px solid transparent; font-weight: 600; font-size: 15px;
 }
-
-.practice-toolbar,
-.practice-meta,
-.practice-contributors-card,
-.practice-login-note,
-.practice-review,
-.practice-editor {
-  padding: 14px;
+.queues button[aria-pressed=true] { color: var(--accent); border-color: currentColor; }
+.queues span { font-size: 13px; font-variant-numeric: tabular-nums; }
+.practice-search, .keyword, .filter-selects, .has-links { display: flex; align-items: center; gap: 10px; }
+.practice-search { flex-wrap: wrap; }
+.keyword { flex: 1 1 300px; min-width: 0; max-width: 500px; }
+.keyword input { flex: 1; min-width: 0; width: auto; }
+.keyword button { flex: none; min-height: 42px; }
+.filter-selects select { width: auto; min-width: 0; font-size: 14px; min-height: 42px; }
+.has-links { cursor: pointer; color: var(--text-soft); font-size: 14px; gap: 6px; min-height: 36px; }
+.has-links input { accent-color: var(--accent); width: 16px; height: 16px; }
+.results-summary { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 16px; }
+.results-summary span { font-size: 13px; color: var(--muted); }
+.practice-results { min-width: 0; scroll-margin-top: 90px; border: 1px solid var(--panel-border); background: var(--surface); border-radius: var(--radius-md); }
+.practice-results[aria-busy="true"] { min-height: 52vh; padding: 20px; }
+.row-head, .round {
+  display: grid; grid-template-columns: 134px minmax(0,1.6fr) minmax(180px,1fr) 116px;
+  gap: 20px; align-items: center; padding: 16px 22px;
 }
-
-.practice-filter-block,
-.practice-source {
-  display: grid;
-  gap: 6px;
+.row-head { font-size: 13px; font-weight: 600; color: var(--text-soft); background: var(--surface-soft); padding-block: 12px; border-radius: var(--radius-md) var(--radius-md) 0 0; }
+.round { border-top: 1px solid var(--hairline); }
+.round-info { display: grid; gap: 3px; }
+.round-info span, .no-links, .round-label { font-size: 13px; color: var(--muted); }
+.round-detail { min-width: 0; overflow-wrap: anywhere; }
+.round-detail summary { cursor: pointer; color: var(--text-strong); }
+.round-detail summary:hover { color: var(--accent); }
+.round-detail summary::marker { color: var(--text-quiet); font-size: .76em; }
+.round-label { display: block; margin-top: 3px; }
+.round-detail:not([open]) .round-label { text-overflow: ellipsis; overflow: hidden; white-space: nowrap; }
+.round-extra { padding-top: 8px; color: var(--text-soft); font-size: 14px; }
+.round-extra p { margin: 4px 0; }
+.round-links { min-width: 0; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.round-links a {
+  display: inline-flex; align-items: center; gap: 5px; border-radius: 8px;
+  color: var(--accent); background: var(--accent-soft); padding: 7px 12px; font-size: 14px;
+  font-weight: 600; overflow-wrap: anywhere; min-height: 36px;
 }
-
-.practice-filter-block label {
-  font-size: 13px;
-  color: var(--text-quiet);
+.round-links a:hover { text-decoration: underline; }
+.round-links small { flex: 1 1 100%; color: var(--text-soft); font-size: 13px; overflow-wrap: anywhere; }
+.progress-select, .add-round {
+  background: var(--button-bg); color: var(--text-soft); border: 1px solid var(--button-border);
+  font-weight: 600; min-height: 38px; padding: 7px 10px; font-size: 14px; border-radius: 9px; width: 100%; cursor: pointer;
 }
-
-.chips,
-.practice-actions,
-.editor-actions {
-  display: flex;
-  gap: 8px;
-  flex-wrap: wrap;
+.add-round:hover { color: var(--accent); border-color: var(--accent); }
+.progress-select.is-planned { background: var(--surface-warning); color: var(--surface-warning-text); }
+.progress-select.is-reviewing { color: var(--link); }
+.progress-select.is-reviewed { color: var(--accent); background: var(--accent-soft); }
+.practice-page :disabled { cursor: not-allowed; opacity: .6; }
+.practice-pagination { display: flex; align-items: center; justify-content: center; gap: 18px; font-size: 14px; }
+@media (max-width: 850px) {
+  .row-head { display: none; }
+  .round { grid-template-columns: minmax(0,1fr) 112px; gap: 10px; padding: 15px 16px; }
+  .round:nth-child(2) { border-top: 0; }
+  .round-info { display: flex; align-items: center; gap: 8px; }
+  .round-info strong { font-size: 14px; }
+  .round-detail { grid-column: 1 / -1; grid-row: 2; }
+  .round-links { grid-column: 1 / -1; grid-row: 3; }
+  .progress-cell { grid-column: 2; grid-row: 1; }
+  .keyword { max-width: none; }
 }
-
-.practice-source-link {
-  color: var(--link);
-  text-decoration: underline;
-  text-underline-offset: 2px;
-  word-break: break-word;
+@media (max-width: 620px) {
+  .practice-page, .practice-toolbar { gap: 10px; }
+  .queues { gap: 5px 14px; }
+  .queues button { font-size: 14px; }
+  .queues button:not([aria-pressed="true"]) span { display: none; }
+  .practice-search { gap: 7px; }
+  .keyword { gap: 7px; flex-basis: 100%; }
+  .keyword input { font-size: 14px; }
+  .filter-selects { width: 100%; gap: 6px; }
+  .filter-selects select { flex: 1 1 0; padding: 6px; font-size: 13px; }
+  .results-summary { display: grid; gap: 2px; }
+  .practice-actions { gap: 6px; }
+  .round { padding: 12px; }
+  .round-info { flex-wrap: wrap; gap: 2px 8px; }
+  .round-links a { min-height: 40px; }
 }
-
-.practice-source-link:visited,
-.table-link:visited {
-  color: var(--link-visited);
-}
-
-.practice-row-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-}
-
-.table-link {
-  color: var(--link);
-  text-decoration: underline;
-  text-underline-offset: 2px;
-  word-break: break-word;
-}
-
 .practice-editor-head,
 .review-head {
   display: flex;
@@ -780,78 +789,6 @@ onMounted(async () => {
   min-height: 150px;
 }
 
-.practice-table-wrap {
-  padding: 8px 12px 12px;
-  overflow-x: auto;
-  transition: opacity var(--dur-fast, 150ms) var(--ease-standard, ease);
-}
-
-.practice-table-wrap.is-loading {
-  opacity: 0.56;
-  pointer-events: none;
-}
-
-.practice-focus-banner {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 12px 16px;
-  border-color: color-mix(in srgb, var(--accent) 36%, var(--hairline));
-  background: color-mix(in srgb, var(--accent) 8%, var(--surface-strong));
-}
-
-.practice-focus-copy {
-  display: grid;
-  gap: 2px;
-}
-
-.practice-table {
-  width: 100%;
-  min-width: 1180px;
-  border-collapse: collapse;
-}
-
-.practice-table th,
-.practice-table td {
-  border: 1px solid var(--hairline-strong);
-  padding: 8px 10px;
-  vertical-align: top;
-}
-
-.practice-table thead th {
-  text-align: left;
-  background: var(--table-head-bg);
-}
-
-.practice-table tbody tr:nth-child(odd) {
-  background: var(--content-table-row);
-}
-
-.practice-table tbody tr:nth-child(even) {
-  background: var(--content-table-row-alt);
-}
-
-.practice-table tbody tr:hover {
-  background: color-mix(in srgb, var(--accent) 6%, transparent);
-}
-
-.practice-table tbody tr.practice-row--focused {
-  background: color-mix(in srgb, var(--accent) 12%, transparent);
-  outline: 2px solid color-mix(in srgb, var(--accent) 42%, transparent);
-  outline-offset: -2px;
-}
-
-.practice-official-cell {
-  min-width: 240px;
-  white-space: pre-wrap;
-}
-
-.practice-short-name-cell {
-  min-width: 180px;
-}
-
-.practice-links,
 .review-list {
   display: grid;
   gap: 6px;
@@ -886,17 +823,10 @@ onMounted(async () => {
 }
 
 @media (max-width: 640px) {
-  .practice-toolbar,
-  .practice-meta {
-    padding: 12px;
-  }
+  .practice-toolbar { padding: 0; }
 
   .practice-actions {
     width: 100%;
-  }
-
-  .practice-actions .btn {
-    flex: 1 1 100%;
   }
 
   .practice-editor-grid {
@@ -912,50 +842,5 @@ onMounted(async () => {
     flex-direction: column;
   }
 
-  .practice-table {
-    min-width: 0;
-  }
-
-  .practice-table thead {
-    display: none;
-  }
-
-  .practice-table,
-  .practice-table tbody {
-    display: grid;
-    gap: 10px;
-  }
-
-  .practice-table tr {
-    display: grid;
-    gap: 8px;
-    padding: 12px;
-    border: 1px solid var(--panel-border);
-    border-radius: 14px;
-    background: var(--surface-strong);
-  }
-
-  .practice-table td {
-    display: grid;
-    grid-template-columns: minmax(82px, 96px) minmax(0, 1fr);
-    gap: 10px;
-    border: 0;
-    padding: 0;
-  }
-
-  .practice-table td::before {
-    content: attr(data-label);
-    font-size: 12px;
-    font-weight: 600;
-    color: var(--text-quiet);
-  }
-
-  .practice-official-cell {
-    min-width: 0;
-  }
-
-  .review-row {
-    padding: 10px;
-  }
 }
 </style>

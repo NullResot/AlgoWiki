@@ -2,138 +2,19 @@
   <section class="extra-layout">
     <article class="trick-space" v-if="isTricksPanel">
       <header class="trick-hero trick-hero--single-action">
+        <div class="trick-guide-links">
+          <RouterLink to="/extra/about?doc=trick-guide">投稿规范</RouterLink>
+          <RouterLink to="/extra/about?doc=trick-regulation">贡献与投票规则</RouterLink>
+        </div>
         <button
           type="button"
           class="trick-hero-action"
           @click="toggleTrickComposer"
         >
           <span aria-hidden="true">{{ auth.isAuthenticated ? (showTrickForm ? "×" : "＋") : "→" }}</span>
-          <span>{{ auth.isAuthenticated ? (showTrickForm ? "收起发布表单" : "提交 Trick") : "登录后提交 Trick" }}</span>
+          <span>{{ auth.isAuthenticated ? (showTrickForm ? "收起发布表单" : "提交 Trick") : "登录后分享技巧" }}</span>
         </button>
       </header>
-
-      <section class="section-contributors-card">
-        <ContributorsPanel
-          :contributors="trickPageContributors"
-          title="本页录入者"
-          creator-badge-text="录入者"
-          empty-text="当前页面暂无录入者"
-        />
-      </section>
-
-      <section
-        v-if="auth.isAuthenticated && trickContributionSummary"
-        class="trick-contribution-card card"
-      >
-        <div class="trick-contribution-head">
-          <div>
-            <p class="trick-contribution-kicker">我的 Trick 贡献值</p>
-            <strong class="trick-contribution-score">{{
-              trickContributionSummary.score ?? 0
-            }}</strong>
-          </div>
-          <button
-            type="button"
-            class="btn btn-mini"
-            :disabled="loadingTrickContribution"
-            @click="toggleTrickContributionDetails"
-          >
-            {{
-              showTrickContributionDetails ? "收起明细" : "查看贡献值明细"
-            }}
-          </button>
-        </div>
-        <div class="trick-contribution-meta">
-          <span>
-            点赞权限：
-            {{
-              trickContributionSummary.can_like
-                ? "已开启"
-                : `贡献值达到 ${trickContributionSummary.like_threshold} 后开启`
-            }}
-          </span>
-          <span>
-            点踩权限：
-            {{
-              trickContributionSummary.can_downvote
-                ? "已开启"
-                : `贡献值达到 ${trickContributionSummary.downvote_threshold} 后开启`
-            }}
-          </span>
-          <span>
-            删除审核阈值：{{ trickContributionSummary.delete_review_threshold }} 个点踩
-          </span>
-        </div>
-
-        <Transition name="trick-form-reveal">
-          <div
-            v-if="showTrickContributionDetails"
-            class="trick-contribution-detail"
-          >
-            <div
-              v-for="item in trickContributionSummary.results || []"
-              :key="`trick-contribution-${item.id}`"
-              class="trick-contribution-row"
-            >
-              <div class="trick-contribution-row-main">
-                <strong>{{ item.action_label || item.action_type }}</strong>
-                <p class="meta">
-                  {{ item.trick_title || "未关联 Trick" }} ·
-                  {{ formatTime(item.created_at) }}
-                </p>
-              </div>
-              <div class="trick-contribution-row-side">
-                <span
-                  class="trick-contribution-delta"
-                  :class="{
-                    'is-positive': Number(item.delta) > 0,
-                    'is-negative': Number(item.delta) < 0,
-                  }"
-                >
-                  {{ Number(item.delta) > 0 ? "+" : "" }}{{ item.delta }}
-                </span>
-                <span class="meta">变动后 {{ item.balance_after }}</span>
-                <span v-if="item.is_rollback" class="trick-contribution-rollback"
-                  >回滚 / 修正</span
-                >
-              </div>
-            </div>
-            <p
-              v-if="!(trickContributionSummary.results || []).length"
-              class="meta"
-            >
-              暂无贡献值明细。
-            </p>
-            <div
-              v-if="trickContributionTotalPages > 1"
-              class="trick-contribution-pagination"
-            >
-              <button
-                type="button"
-                class="btn btn-mini"
-                :disabled="loadingTrickContribution || trickContributionPage <= 1"
-                @click="loadTrickContributionPage(trickContributionPage - 1)"
-              >
-                上一页
-              </button>
-              <span class="meta">
-                第 {{ trickContributionPage }} / {{ trickContributionTotalPages }} 页
-              </span>
-              <button
-                type="button"
-                class="btn btn-mini"
-                :disabled="
-                  loadingTrickContribution ||
-                  trickContributionPage >= trickContributionTotalPages
-                "
-                @click="loadTrickContributionPage(trickContributionPage + 1)"
-              >
-                下一页
-              </button>
-            </div>
-          </div>
-        </Transition>
-      </section>
 
       <Transition name="trick-form-reveal">
         <section v-if="showTrickForm" class="trick-submit card trick-submit-panel">
@@ -254,7 +135,7 @@
           <input
             class="trick-search-input"
             v-model="trickFilters.search"
-            placeholder="搜索 trick 标题、关键词或内容"
+            placeholder="搜索技巧名称、关键词或内容"
             aria-label="搜索 trick"
             @keyup.enter="loadTricks(1)"
           />
@@ -319,10 +200,11 @@
             type="button"
             class="btn trick-master-filter-btn"
             :class="{ 'is-active': showMasteredTricks }"
+            :aria-pressed="showMasteredTricks"
             :disabled="trickMeta.loading"
             @click="toggleShowMasteredTricks"
           >
-            {{ showMasteredTricks ? "隐藏已掌握的 trick" : "显示掌握的 trick" }}
+            {{ showMasteredTricks ? "隐藏已掌握" : "包含已掌握" }}
           </button>
           <button
             v-if="hasActiveTrickFilters"
@@ -385,6 +267,7 @@
                 v-if="deleteVoteStatusText(item)"
                 >{{ deleteVoteStatusText(item) }}</span
               >
+              <span class="trick-status-badge" v-if="item.is_mastered">已掌握</span>
               <span class="trick-status-badge" v-if="showStatus(item)">{{
                 statusText(item.status)
               }}</span>
@@ -501,6 +384,134 @@
           下一页
         </button>
       </div>
+
+      <section class="section-contributors-card">
+        <button v-if="!trickContributorsLoaded" type="button" class="btn btn-mini" :disabled="loadingCredits" @click="loadTrickPageContributors()">
+          {{ loadingCredits ? "加载中…" : "查看本页录入者" }}
+        </button>
+        <ContributorsPanel
+          v-if="trickContributorsLoaded"
+          :contributors="trickPageContributors"
+          default-expanded
+          title="本页录入者"
+          creator-badge-text="录入者"
+          empty-text="当前页面暂无录入者"
+        />
+      </section>
+
+      <section
+        v-if="auth.isAuthenticated && trickContributionSummary"
+        class="trick-contribution-card card"
+      >
+        <div class="trick-contribution-head">
+          <div>
+            <p class="trick-contribution-kicker">我的 Trick 贡献值</p>
+            <strong class="trick-contribution-score">{{
+              trickContributionSummary.score ?? 0
+            }}</strong>
+          </div>
+          <button
+            type="button"
+            class="btn btn-mini"
+            :disabled="loadingTrickContribution"
+            @click="toggleTrickContributionDetails"
+          >
+            {{
+              showTrickContributionDetails ? "收起明细" : "查看贡献值明细"
+            }}
+          </button>
+        </div>
+        <div class="trick-contribution-meta">
+          <span>
+            点赞权限：
+            {{
+              trickContributionSummary.can_like
+                ? "已开启"
+                : `贡献值达到 ${trickContributionSummary.like_threshold} 后开启`
+            }}
+          </span>
+          <span>
+            点踩权限：
+            {{
+              trickContributionSummary.can_downvote
+                ? "已开启"
+                : `贡献值达到 ${trickContributionSummary.downvote_threshold} 后开启`
+            }}
+          </span>
+          <span>
+            删除审核阈值：{{ trickContributionSummary.delete_review_threshold }} 个点踩
+          </span>
+        </div>
+
+        <Transition name="trick-form-reveal">
+          <div
+            v-if="showTrickContributionDetails"
+            class="trick-contribution-detail"
+          >
+            <div
+              v-for="item in trickContributionSummary.results || []"
+              :key="`trick-contribution-${item.id}`"
+              class="trick-contribution-row"
+            >
+              <div class="trick-contribution-row-main">
+                <strong>{{ item.action_label || item.action_type }}</strong>
+                <p class="meta">
+                  {{ item.trick_title || "未关联 Trick" }} ·
+                  {{ formatTime(item.created_at) }}
+                </p>
+              </div>
+              <div class="trick-contribution-row-side">
+                <span
+                  class="trick-contribution-delta"
+                  :class="{
+                    'is-positive': Number(item.delta) > 0,
+                    'is-negative': Number(item.delta) < 0,
+                  }"
+                >
+                  {{ Number(item.delta) > 0 ? "+" : "" }}{{ item.delta }}
+                </span>
+                <span class="meta">变动后 {{ item.balance_after }}</span>
+                <span v-if="item.is_rollback" class="trick-contribution-rollback"
+                  >回滚 / 修正</span
+                >
+              </div>
+            </div>
+            <p
+              v-if="!(trickContributionSummary.results || []).length"
+              class="meta"
+            >
+              暂无贡献值明细。
+            </p>
+            <div
+              v-if="trickContributionTotalPages > 1"
+              class="trick-contribution-pagination"
+            >
+              <button
+                type="button"
+                class="btn btn-mini"
+                :disabled="loadingTrickContribution || trickContributionPage <= 1"
+                @click="loadTrickContributionPage(trickContributionPage - 1)"
+              >
+                上一页
+              </button>
+              <span class="meta">
+                第 {{ trickContributionPage }} / {{ trickContributionTotalPages }} 页
+              </span>
+              <button
+                type="button"
+                class="btn btn-mini"
+                :disabled="
+                  loadingTrickContribution ||
+                  trickContributionPage >= trickContributionTotalPages
+                "
+                @click="loadTrickContributionPage(trickContributionPage + 1)"
+              >
+                下一页
+              </button>
+            </div>
+          </div>
+        </Transition>
+      </section>
 
       <Teleport to="body">
         <Transition name="aw-modal">
@@ -769,14 +780,12 @@
                 type="button"
                 class="trick-like-pill trick-like-pill--mastery"
                 :class="{ 'is-mastered': Boolean(selectedTrick.is_mastered) }"
-                :disabled="
-                  Boolean(selectedTrick.is_mastered) ||
-                  isTrickMasteryBusy(selectedTrick.id)
-                "
+                :aria-pressed="Boolean(selectedTrick.is_mastered)"
+                :disabled="isTrickMasteryBusy(selectedTrick.id)"
                 @click.stop="masterTrick(selectedTrick)"
               >
                 <span aria-hidden="true">✓</span>
-                <span>{{ selectedTrick.is_mastered ? "已掌握" : "掌握" }}</span>
+                <span>{{ selectedTrick.is_mastered ? "撤销掌握" : "标为掌握" }}</span>
               </button>
               <button
                 type="button"
@@ -899,17 +908,23 @@
       </Teleport>
     </article>
 
-    <div v-else class="extra-docs-layout">
+    <div v-else class="extra-docs-layout" :class="{ 'extra-docs-layout--single': !isDocsPanel }">
+      <label v-if="isDocsPanel" class="docs-picker">
+        <span>文档目录</span>
+        <select class="select" :value="activeDocKey" @change="selectDocPage($event.target.value)">
+          <option v-for="doc in resolvedDocPages" :key="doc.key" :value="doc.key">{{ doc.label }}</option>
+        </select>
+      </label>
       <aside v-if="isDocsPanel" class="extra-doc-sidebar">
         <div class="extra-doc-sidebar-head">
-          <span class="extra-doc-sidebar-kicker">文档</span>
-          <strong>子页面</strong>
+          <strong>文档目录</strong>
         </div>
         <button
           v-for="doc in resolvedDocPages"
           :key="doc.key"
           type="button"
           class="extra-doc-link"
+          :aria-current="doc.key === activeDocKey ? 'page' : null"
           :class="{ 'extra-doc-link--active': doc.key === activeDocKey }"
           @click="selectDocPage(doc.key)"
         >
@@ -1013,7 +1028,7 @@ import {
   ref,
   watch,
 } from "vue";
-import { useRoute, useRouter } from "vue-router";
+import { RouterLink, useRoute, useRouter } from "vue-router";
 
 import ContributorsPanel from "../components/ContributorsPanel.vue";
 import EmptyErrorState from "../components/EmptyErrorState.vue";
@@ -1036,7 +1051,6 @@ import api, { isRequestCanceled } from "../services/api";
 import { renderInlineMarkdown, renderMarkdown } from "../services/markdown";
 import { useAuthStore } from "../stores/auth";
 import { useUiStore } from "../stores/ui";
-import { aggregateCreatorContributors } from "../utils/contributors";
 import { extractApiError } from "../utils/format";
 import { getTrickTermToneClass, sortFixedTrickTerms } from "../utils/trickTerms";
 
@@ -1820,14 +1834,15 @@ async function masterTrick(item) {
     ui.info("登录后可标记已掌握");
     return;
   }
-  if (item?.is_mastered || isTrickMasteryBusy(trickId)) return;
+  if (isTrickMasteryBusy(trickId)) return;
 
   trickMasteryBusyIds.value = [...trickMasteryBusyIds.value, trickId];
   try {
-    const { data } = await api.post(`/tricks/${trickId}/master/`, {});
+    const endpoint = "/tricks/" + trickId + "/master/";
+    const { data } = item.is_mastered ? await api.delete(endpoint) : await api.post(endpoint, {});
     syncTrickRecord(data);
-    ui.success("已标记为掌握");
-    if (!showMasteredTricks.value) {
+    ui.success(data.is_mastered ? "已掌握。打开「包含已掌握」可查看或撤销。" : "已撤销掌握，技巧会重新出现在列表中。");
+    if (data.is_mastered && !showMasteredTricks.value) {
       closeTrickModal();
       await loadTricks(1);
     }
@@ -2021,28 +2036,20 @@ function buildTrickListParams(pageNo = 1) {
   return params;
 }
 
-function buildTrickContributorQuery() {
-  return "/tricks/?page_size=200&order=created_newest&include_mastered=1";
-}
-
-async function loadTrickPageContributors(force = false) {
-  if (trickContributorsLoaded.value && !force) return;
-  const rows = [];
-  let nextPath = buildTrickContributorQuery();
-
+const loadingCredits = ref(false);
+async function loadTrickPageContributors() {
+  if (loadingCredits.value) return;
+  const controller = requests.replace("trick-credits");
+  loadingCredits.value = true;
   try {
-    while (nextPath) {
-      const { data } = await api.get(nextPath);
-      const parsed = unpackListPayload(data, rows.length);
-      rows.push(...parsed.results);
-      nextPath = normalizeApiNextPath(parsed.next);
-    }
-    trickPageContributors.value = aggregateCreatorContributors(rows, {
-      userKey: "author",
-    });
+    const { data } = await api.get("/tricks/contributors/", { signal: controller.signal });
+    if (!requests.isCurrent("trick-credits", controller)) return;
+    trickPageContributors.value = Array.isArray(data) ? data : [];
     trickContributorsLoaded.value = true;
-  } catch {
-    trickPageContributors.value = [];
+  } catch (error) {
+    if (!isRequestCanceled(error)) ui.error(getErrorText(error, "录入者加载失败，请重试"));
+  } finally {
+    if (requests.release("trick-credits", controller)) loadingCredits.value = false;
   }
 }
 
@@ -2070,9 +2077,6 @@ async function loadTricks(pageNo = 1) {
       !tricks.value.some((item) => Number(item.id) === Number(selectedTrickId.value))
     ) {
       selectedTrickId.value = null;
-    }
-    if (targetPage === 1 && !trickContributorsLoaded.value) {
-      await loadTrickPageContributors();
     }
   } catch (error) {
     if (requestId !== trickListRequestId) return;
@@ -2534,6 +2538,7 @@ onMounted(async () => {
 <style scoped>
 .extra-layout {
   display: block;
+  min-width: 0;
 }
 
 .extra-docs-layout {
@@ -2543,6 +2548,12 @@ onMounted(async () => {
   align-items: start;
 }
 
+.extra-docs-layout--single {
+  grid-template-columns: minmax(0, 1fr);
+  max-width: 920px;
+  margin: 0 auto;
+}
+.docs-picker { display: none; }
 .extra-doc-sidebar {
   position: sticky;
   top: 92px;
@@ -2607,6 +2618,8 @@ onMounted(async () => {
 
 .extra-main--page {
   display: grid;
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
   gap: 14px;
 }
 
@@ -2784,7 +2797,7 @@ onMounted(async () => {
   padding: 3px 8px;
   font-size: 11px;
   font-weight: 700;
-  color: color-mix(in srgb, #d97706 82%, var(--text-strong));
+  color: color-mix(in srgb, #d97706 55%, var(--text-strong));
   background: color-mix(in srgb, #f59e0b 16%, var(--surface-strong));
 }
 
@@ -2985,37 +2998,37 @@ onMounted(async () => {
 }
 
 .trick-term-tone--default {
-  color: color-mix(in srgb, #0b84ff 80%, var(--text-strong));
+  color: color-mix(in srgb, #0b84ff 55%, var(--text-strong));
   background: color-mix(in srgb, #0b84ff 13%, var(--surface-strong));
 }
 
 .trick-term-tone--math {
-  color: color-mix(in srgb, #3b82f6 82%, var(--text-strong));
+  color: color-mix(in srgb, #3b82f6 55%, var(--text-strong));
   background: color-mix(in srgb, #3b82f6 14%, var(--surface-strong));
 }
 
 .trick-term-tone--dp {
-  color: color-mix(in srgb, #ea580c 82%, var(--text-strong));
+  color: color-mix(in srgb, #ea580c 55%, var(--text-strong));
   background: color-mix(in srgb, #fb923c 16%, var(--surface-strong));
 }
 
 .trick-term-tone--string {
-  color: color-mix(in srgb, #ef4444 82%, var(--text-strong));
+  color: color-mix(in srgb, #ef4444 55%, var(--text-strong));
   background: color-mix(in srgb, #f87171 15%, var(--surface-strong));
 }
 
 .trick-term-tone--geometry {
-  color: color-mix(in srgb, #6366f1 82%, var(--text-strong));
+  color: color-mix(in srgb, #6366f1 55%, var(--text-strong));
   background: color-mix(in srgb, #818cf8 16%, var(--surface-strong));
 }
 
 .trick-term-tone--ds {
-  color: color-mix(in srgb, #10b981 82%, var(--text-strong));
+  color: color-mix(in srgb, #10b981 55%, var(--text-strong));
   background: color-mix(in srgb, #34d399 15%, var(--surface-strong));
 }
 
 .trick-term-tone--graph {
-  color: color-mix(in srgb, #8b5cf6 82%, var(--text-strong));
+  color: color-mix(in srgb, #8b5cf6 55%, var(--text-strong));
   background: color-mix(in srgb, #c4b5fd 18%, var(--surface-strong));
 }
 
@@ -3030,7 +3043,7 @@ onMounted(async () => {
 }
 
 .trick-status-badge--warning {
-  color: color-mix(in srgb, #d97706 82%, var(--text-strong));
+  color: color-mix(in srgb, #d97706 55%, var(--text-strong));
   background: color-mix(in srgb, #fbbf24 18%, var(--surface-strong));
 }
 
@@ -3952,12 +3965,15 @@ onMounted(async () => {
   }
 
   .extra-docs-layout {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
 
   .extra-doc-sidebar {
-    position: static;
+    display: none;
   }
+  .docs-picker { display: flex; align-items: center; gap: 10px; }
+  .docs-picker span { font-size: 14px; white-space: nowrap; color: var(--muted); }
+  .docs-picker select { min-width: 0; flex: 1; min-height: 42px; }
 
   .extra-head {
     flex-direction: column;
@@ -4118,4 +4134,9 @@ onMounted(async () => {
 .page-markdown {
   padding-top: 12px;
 }
+.trick-guide-links { display: flex; gap: 16px; color: var(--link); font-size: 14px; }
+.trick-guide-links a:hover { text-decoration: underline; }
+.trick-space .trick-hero--single-action { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; }
+.trick-space .trick-hero-action { font-size: 14px; padding: 8px 14px; min-height: 38px; border-radius: 9px; }
+.trick-space .trick-toolbar { margin-top: 0; }
 </style>

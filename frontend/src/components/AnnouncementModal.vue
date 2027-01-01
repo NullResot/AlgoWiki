@@ -3,6 +3,7 @@
     <Transition name="aw-modal">
       <div v-if="visible && announcement" class="modal-wrap" @click.self="emit('close')">
         <article
+          ref="dialogRef"
           class="modal card aw-modal-panel"
           role="dialog"
           aria-modal="true"
@@ -57,7 +58,8 @@ const levelLabel = computed(() => {
   return labels[props.announcement?.level] || "站内公告";
 });
 
-useOverlayA11y(isOpen, () => emit("close"));
+const dialogRef = ref(null);
+useOverlayA11y(isOpen, () => emit("close"), { containerRef: dialogRef });
 useMarkdownCodeCopy(markdownRef, () => [props.visible, htmlContent.value]);
 </script>
 

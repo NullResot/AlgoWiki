@@ -948,6 +948,29 @@ class CompetitionPracticeLink(TimeStampedModel):
         return f"{self.year} {self.get_series_display()} {self.short_name}"
 
 
+class PracticeProgress(TimeStampedModel):
+    """Personal contest review state, independent of OJ submission verdicts."""
+
+    class Status(models.TextChoices):
+        PLANNED = "planned", "待补"
+        REVIEWING = "reviewing", "复盘中"
+        REVIEWED = "reviewed", "已复盘"
+
+    user = models.ForeignKey("User", on_delete=models.CASCADE, related_name="practice_progress")
+    entry = models.ForeignKey(
+        CompetitionPracticeLink, on_delete=models.CASCADE, related_name="progress_records"
+    )
+    status = models.CharField(max_length=12, choices=Status.choices)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=("user", "entry"), name="wiki_unique_practice_progress")
+        ]
+        indexes = [
+            models.Index(fields=("user", "-updated_at"), name="wiki_progress_recent")
+        ]
+
+
 class CompetitionPracticeLinkProposal(TimeStampedModel):
     class Status(models.TextChoices):
         PENDING = "pending", "Pending"

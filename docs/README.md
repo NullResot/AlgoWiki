@@ -17,6 +17,8 @@
 11. [GHCR 部署与一键更新](./GHCR部署与一键更新.md)：看镜像仓库与一键更新
 12. [补题链接与 Issue 可见性上线说明](./competition-practice-rollout.md)：看某次功能上线说明
 13. [MCP 接入指南](./MCP接入指南.md)：看远程无状态 MCP 端点 `/api/mcp` 的工具清单、客户端配置与自检命令
+14. [开源产品对照](./research/acm-product-benchmarks.md)汇总 13 个项目的一手资料和取舍
+15. [学生使用路径与验收](./research/student-journeys.md)记录浏览器实测、性能对照和上线边界
 
 ## 文档规范
 

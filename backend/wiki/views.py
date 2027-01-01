@@ -31,6 +31,7 @@ from django.db.models import (
     Prefetch,
     PROTECT,
     Q,
+    Subquery,
     Sum,
     Value,
     When,
@@ -43,6 +44,7 @@ from rest_framework import generics, mixins, status, viewsets
 from rest_framework.authtoken.models import Token
 from rest_framework.decorators import action
 from rest_framework.exceptions import NotFound, PermissionDenied
+from rest_framework.pagination import PageNumberPagination
 from rest_framework.parsers import FormParser, JSONParser, MultiPartParser
 from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
@@ -125,6 +127,9 @@ from .throttles import (
     AssistantAnonRateThrottle,
     AssistantUserRateThrottle,
     ContentCreateRateThrottle,
+    CommunityReactionRateThrottle,
+    SurveyAutosaveRateThrottle,
+    SurveyOpenRateThrottle,
     ContentDeleteRateThrottle,
     ContentUpdateRateThrottle,
     EmailChangeConfirmRateThrottle,
@@ -153,6 +158,8 @@ from .serializers import (
     CompetitionNoticeSerializer,
     CompetitionPracticeLinkProposalSerializer,
     CompetitionPracticeLinkSerializer,
+    practice_contributors,
+    trick_contributors,
     CompetitionScheduleEntrySerializer,
     CompetitionZoneSectionSerializer,
     ContributionEventSerializer,
@@ -230,8 +237,7 @@ from .visibility import (
 )
 from .assistant import (
     AssistantProviderError,
-    append_source_hint_to_answer,
-    apply_brattish_tone_to_answer,
+    build_training_digest,
     strip_assistant_self_reference,
     build_competition_format_digest,
     build_original_problem_site_digest,
@@ -2347,10 +2353,11 @@ def build_profile_summaries(user):
     moment_comment_counts = summarize_status_counts(MomentComment.objects.filter(author=user))
     trick_counts = summarize_status_counts(TrickEntry.objects.filter(author=user))
     revision_counts = summarize_status_counts(RevisionProposal.objects.filter(proposer=user))
-    question_counts = summarize_status_counts(Question.objects.filter(author=user))
-    answer_counts = summarize_status_counts(Answer.objects.filter(author=user))
+    question_counts = summarize_status_counts(Question.objects.filter(author=user)) if qa_enabled else {}
+    answer_counts = summarize_status_counts(Answer.objects.filter(author=user)) if qa_enabled else {}
     practice_counts = summarize_status_counts(CompetitionPracticeLinkProposal.objects.filter(proposer=user))
     notice_counts = summarize_status_counts(CompetitionNotice.objects.filter(created_by=user))
+    schedule_counts = summarize_status_counts(CompetitionScheduleEntry.objects.filter(created_by=user))
     article_count = Article.objects.filter(author=user).count()
     article_comment_count = ArticleComment.objects.filter(author=user).count()
     revision_count = sum(revision_counts.values())
@@ -2372,14 +2379,12 @@ def build_profile_summaries(user):
         + trick_counts.get(TrickEntry.Status.REJECTED, 0)
         + question_counts.get(Question.Status.HIDDEN, 0)
         + answer_counts.get(Answer.Status.HIDDEN, 0)
-        + practice_counts.get(CompetitionPracticeLinkProposal.Status.REJECTED, 0)
-        + notice_counts.get(CompetitionNotice.Status.REJECTED, 0)
     )
-    if not qa_enabled:
-        rejected_content -= (
-            question_counts.get(Question.Status.HIDDEN, 0)
-            + answer_counts.get(Answer.Status.HIDDEN, 0)
-        )
+    rejected_competition = (
+        practice_counts.get(CompetitionPracticeLinkProposal.Status.REJECTED, 0)
+        + notice_counts.get(CompetitionNotice.Status.REJECTED, 0)
+        + schedule_counts.get(CompetitionScheduleEntry.Status.REJECTED, 0)
+    )
 
     todo_items = [
         build_count_summary_item(
@@ -2405,7 +2410,7 @@ def build_profile_summaries(user):
             key="pending_revisions",
             label="待审核修订",
             count=pending_revisions,
-            url="/profile/published",
+            url="/profile/wiki",
         ),
         build_count_summary_item(
             key="pending_qa",
@@ -2416,8 +2421,17 @@ def build_profile_summaries(user):
         build_count_summary_item(
             key="pending_competition",
             label="待审核赛事协作",
-            count=pending_practice + pending_notices,
+            count=pending_practice + pending_notices + schedule_counts.get("pending", 0),
             url="/profile/learning",
+        ),
+        build_count_summary_item(
+            key="rejected_competition", label="未通过的赛事投稿", count=rejected_competition,
+            url="/profile/learning", severity="warning",
+        ),
+        build_count_summary_item(
+            key="rejected_revisions", label="未通过的修订",
+            count=revision_counts.get(RevisionProposal.Status.REJECTED, 0),
+            url="/profile/wiki", severity="warning",
         ),
         build_count_summary_item(
             key="rejected_content",
@@ -2443,12 +2457,12 @@ def build_profile_summaries(user):
             "key": "knowledge",
             "label": "知识贡献",
             "items": [
-                build_count_summary_item(key="articles", label="Wiki 文章", count=article_count, url="/profile/published"),
-                build_count_summary_item(key="article_comments", label="文章评论", count=article_comment_count, url="/profile/interaction"),
+                build_count_summary_item(key="articles", label="Wiki 文章", count=article_count, url="/profile/wiki"),
+                build_count_summary_item(key="article_comments", label="文章评论", count=article_comment_count, url="/profile/published"),
                 build_count_summary_item(key="tricks_approved", label="已通过 Trick", count=trick_counts.get(TrickEntry.Status.APPROVED, 0), url="/profile/published"),
                 build_count_summary_item(key="tricks_pending", label="待审核 Trick", count=pending_tricks, url="/profile/published"),
-                build_count_summary_item(key="revisions_total", label="提交修订", count=revision_count, url="/profile/published"),
-                build_count_summary_item(key="revisions_pending", label="待审核修订", count=pending_revisions, url="/profile/published"),
+                build_count_summary_item(key="revisions_total", label="提交修订", count=revision_count, url="/profile/wiki"),
+                build_count_summary_item(key="revisions_pending", label="待审核修订", count=pending_revisions, url="/profile/wiki"),
                 build_count_summary_item(key="trick_score", label="Trick 贡献值", count=get_trick_contribution_score(user), url="/profile/published"),
             ],
         },
@@ -2468,6 +2482,8 @@ def build_profile_summaries(user):
             "items": [
                 build_count_summary_item(key="practice_pending", label="待审补题申请", count=pending_practice, url="/profile/learning"),
                 build_count_summary_item(key="practice_approved", label="已通过补题申请", count=practice_counts.get(CompetitionPracticeLinkProposal.Status.APPROVED, 0), url="/profile/learning"),
+                build_count_summary_item(key="schedules_pending", label="待审赛程", count=schedule_counts.get("pending", 0), url="/profile/learning"),
+                build_count_summary_item(key="schedules_approved", label="已通过赛程", count=schedule_counts.get("approved", 0), url="/profile/learning"),
                 build_count_summary_item(key="notices_pending", label="待审公告", count=pending_notices, url="/profile/learning"),
                 build_count_summary_item(key="notices_approved", label="已通过公告", count=notice_counts.get(CompetitionNotice.Status.APPROVED, 0), url="/profile/learning"),
             ],
@@ -2477,7 +2493,7 @@ def build_profile_summaries(user):
             "label": "收藏与反馈",
             "items": [
                 build_count_summary_item(key="stars", label="收藏条目", count=star_count, url="/profile/stars"),
-                build_count_summary_item(key="issues", label="反馈工单", count=issue_count, url="/profile/interaction"),
+                build_count_summary_item(key="issues", label="反馈工单", count=issue_count, url="/profile/feedback"),
             ],
         },
     ]
@@ -2498,9 +2514,9 @@ def build_profile_summaries(user):
 
 def build_admin_pending_summary():
     qa_enabled = is_qa_module_enabled()
-    trick_pending = TrickEntry.objects.filter(status=TrickEntry.Status.PENDING).count()
-    trick_delete_pending = TrickEntry.objects.filter(
-        delete_vote_review_status=TrickEntry.DeleteVoteReviewStatus.PENDING
+    trick_pending = TrickEntry.objects.filter(
+        Q(status=TrickEntry.Status.PENDING)
+        | Q(delete_vote_review_status=TrickEntry.DeleteVoteReviewStatus.PENDING)
     ).count()
     items = [
         build_count_summary_item("revisions", "Wiki 修订", RevisionProposal.objects.filter(status=RevisionProposal.Status.PENDING).count(), "/review", "warning"),
@@ -2513,7 +2529,7 @@ def build_admin_pending_summary():
         build_count_summary_item("moment_comments", "动态评论", MomentComment.objects.filter(status=MomentComment.Status.PENDING).count(), "/review/moment-comments"),
         build_count_summary_item("moment_reports", "动态举报", MomentReport.objects.filter(status=MomentReport.Status.PENDING).count(), "/review/moment-reports", "danger"),
         build_count_summary_item("moment_images", "待审图片", MomentImage.objects.filter(status=MomentImage.Status.PENDING).count(), "/manage/moments", "warning"),
-        build_count_summary_item("tricks", "Trick 审核", trick_pending + trick_delete_pending, "/review/tricks", "warning"),
+        build_count_summary_item("tricks", "Trick 审核", trick_pending, "/review/tricks", "warning"),
         build_count_summary_item("questions", "问题", Question.objects.filter(status=Question.Status.PENDING).count(), "/review/questions"),
         build_count_summary_item("answers", "回答", Answer.objects.filter(status=Answer.Status.PENDING).count(), "/review/answers"),
         build_count_summary_item("phone", "手机号验证", PhoneVerification.objects.filter(status=PhoneVerification.Status.PENDING).count(), "/manage/moments"),
@@ -4250,8 +4266,8 @@ class MomentViewSet(ReviewNoteActionMixin, ActionThrottleMixin, viewsets.ModelVi
         "update": [ContentUpdateRateThrottle],
         "partial_update": [ContentUpdateRateThrottle],
         "destroy": [ContentDeleteRateThrottle],
-        "like": [ContentCreateRateThrottle],
-        "favorite": [ContentCreateRateThrottle],
+        "like": [CommunityReactionRateThrottle],
+        "favorite": [CommunityReactionRateThrottle],
         "report": [ContentCreateRateThrottle],
     }
 
@@ -4279,6 +4295,11 @@ class MomentViewSet(ReviewNoteActionMixin, ActionThrottleMixin, viewsets.ModelVi
     def get_queryset(self):
         queryset = super().get_queryset()
         user = self.request.user
+        if self.action == "list" and user.is_authenticated:
+            queryset = queryset.annotate(
+                liked_by_me=Exists(MomentLike.objects.filter(moment_id=OuterRef("pk"), user=user)),
+                saved_by_me=Exists(MomentFavorite.objects.filter(moment_id=OuterRef("pk"), user=user)),
+            )
         settings_obj = MomentSettings.get_solo()
         mine_only = self.request.query_params.get("mine") == "1"
         if mine_only:
@@ -4325,6 +4346,10 @@ class MomentViewSet(ReviewNoteActionMixin, ActionThrottleMixin, viewsets.ModelVi
                 queryset = queryset.filter(status=Moment.Status.PUBLISHED)
 
         feed = self.request.query_params.get("feed")
+        if feed == "favorites":
+            if not settings_obj.is_enabled or not settings_obj.favorites_enabled or not user.is_authenticated:
+                return queryset.none()
+            queryset = queryset.filter(status=Moment.Status.PUBLISHED, favorites__user=user)
         if feed == "hot":
             if not settings_obj.hot_list_enabled:
                 return queryset.none()
@@ -4362,6 +4387,8 @@ class MomentViewSet(ReviewNoteActionMixin, ActionThrottleMixin, viewsets.ModelVi
             if token.isdigit():
                 query |= Q(pk=int(token))
             queryset = queryset.filter(query)
+        if feed == "favorites":
+            return queryset.order_by("-favorites__created_at", "-id")
         return queryset.order_by("-published_at", "-created_at", "-id")
 
     def _daily_count_exceeded(self, user, settings_obj):
@@ -5612,6 +5639,25 @@ class MeView(APIView):
     def get(self, request):
         try:
             user = request.user
+            identity = UserPublicSerializer(
+                user, context={"request": request, "include_private_profile": True},
+            ).data
+            view = request.query_params.get("view")
+            headers = {"Cache-Control": "private, no-store"}
+            if view == "session":
+                return Response({"user": identity}, headers=headers)
+            profile = {
+                "user": identity,
+                "profile_settings": UserProfileSettingsSerializer(user).data,
+                "phone_verification": PhoneVerificationSerializer(
+                    get_phone_verification(user) or PhoneVerification(user=user),
+                    context={"request": request},
+                ).data,
+                **build_profile_summaries(user),
+            }
+            if view == "profile":
+                return Response(profile, headers=headers)
+
             qa_enabled = is_qa_module_enabled()
             stats = {
                 "star_count": ArticleStar.objects.filter(user=user).count(),
@@ -5632,25 +5678,14 @@ class MeView(APIView):
             recent_events = exclude_qa_module_events(
                 ContributionEvent.objects.filter(user=user)
             )[:20]
-            starred_articles = Article.objects.filter(
-                stargazers__user=user
+            starred_articles = filter_articles_visible_to(
+                Article.objects.filter(stargazers__user=user), user,
             ).select_related("category", "author")[:10]
-            profile_summaries = build_profile_summaries(user)
 
             return Response(
                 {
-                    "user": UserPublicSerializer(
-                        user,
-                        context={"request": request, "include_private_profile": True},
-                    ).data,
-                    "profile_settings": UserProfileSettingsSerializer(user).data,
-                    "phone_verification": PhoneVerificationSerializer(
-                        get_phone_verification(user) or PhoneVerification(user=user),
-                        context={"request": request},
-                    ).data,
+                    **profile,
                     "stats": stats,
-                    "todo_summary": profile_summaries["todo_summary"],
-                    "creation_summary": profile_summaries["creation_summary"],
                     "recent_events": ContributionEventSerializer(
                         recent_events, many=True
                     ).data,
@@ -5659,7 +5694,8 @@ class MeView(APIView):
                         many=True,
                         context={"request": request},
                     ).data,
-                }
+                },
+                headers=headers,
             )
         except DatabaseError as exc:
             return schema_outdated_response(exc)
@@ -6436,8 +6472,14 @@ class CategoryViewSet(viewsets.ModelViewSet):
         return Response(self.get_serializer(category).data)
 
 
+class CatalogPagination(PageNumberPagination):
+    page_size_query_param = "page_size"
+    max_page_size = 100
+
+
 class ArticleViewSet(ActionThrottleMixin, viewsets.ModelViewSet):
     serializer_class = ArticleSerializer
+    pagination_class = CatalogPagination
     queryset = Article.objects.select_related("category", "author", "last_editor").all()
     throttle_action_classes = {
         "create": [ContentCreateRateThrottle],
@@ -6474,6 +6516,28 @@ class ArticleViewSet(ActionThrottleMixin, viewsets.ModelViewSet):
 
     def get_queryset(self):
         queryset = super().get_queryset()
+        if self.action == "retrieve" or (
+            self.action in {"list", "mine", "starred"}
+            and self.request.query_params.get("view") != "outline"
+        ):
+            # Separate counts avoid a comments × stars join and keep the
+            # global star total intact when filtering to a user's bookmarks.
+            def article_count(model):
+                counts = (
+                    model.objects.filter(article_id=OuterRef("pk"))
+                    .order_by().values("article_id").annotate(total=Count("pk")).values("total")
+                )
+                return Coalesce(Subquery(counts, output_field=IntegerField()), 0)
+
+            user = self.request.user
+            queryset = queryset.annotate(
+                total_stars=article_count(ArticleStar),
+                total_comments=article_count(ArticleComment),
+                starred_by_me=(
+                    Exists(ArticleStar.objects.filter(article_id=OuterRef("pk"), user=user))
+                    if user.is_authenticated else Value(False)
+                ),
+            )
         if self.action == "retrieve":
             queryset = queryset.prefetch_related(
                 Prefetch(
@@ -6549,6 +6613,11 @@ class ArticleViewSet(ActionThrottleMixin, viewsets.ModelViewSet):
 
     def list(self, request, *args, **kwargs):
         try:
+            if request.query_params.get("view") == "outline":
+                rows = self.filter_queryset(self.get_queryset()).values(
+                    "id", "title", "category", "display_order"
+                )
+                return self.get_paginated_response(self.paginate_queryset(rows))
             return super().list(request, *args, **kwargs)
         except DatabaseError as exc:
             return schema_outdated_response(exc)
@@ -6572,8 +6641,8 @@ class ArticleViewSet(ActionThrottleMixin, viewsets.ModelViewSet):
                 {"detail": "Article is not visible."}, status=status.HTTP_404_NOT_FOUND
             )
 
-        Article.objects.filter(pk=article.pk).update(view_count=article.view_count + 1)
-        article.refresh_from_db()
+        Article.objects.filter(pk=article.pk).update(view_count=F("view_count") + 1)
+        article.refresh_from_db(fields=["view_count"])
         serializer = self.get_serializer(article)
         return Response(serializer.data)
 
@@ -7499,6 +7568,9 @@ class ArticleViewSet(ActionThrottleMixin, viewsets.ModelViewSet):
     )
     def mine(self, request):
         queryset = self.get_queryset().filter(author=request.user)
+        if request.query_params.get("view") == "outline":
+            rows = queryset.values("id", "title", "status", "updated_at")
+            return self.get_paginated_response(self.paginate_queryset(rows))
         page = self.paginate_queryset(queryset)
         if page is not None:
             serializer = self.get_serializer(page, many=True)
@@ -7515,6 +7587,8 @@ class ArticleViewSet(ActionThrottleMixin, viewsets.ModelViewSet):
             .filter(stargazers__user=request.user)
             .order_by("-stargazers__created_at", "-updated_at")
         )
+        if request.query_params.get("view") == "outline":
+            return self.get_paginated_response(self.paginate_queryset(queryset.values("id", "title")))
         page = self.paginate_queryset(queryset)
         if page is not None:
             serializer = self.get_serializer(page, many=True)
@@ -9077,7 +9151,7 @@ class IssueTicketViewSet(ReviewNoteActionMixin, ActionThrottleMixin, viewsets.Mo
                     approved_fallback=f"当前状态：{ticket.get_status_display()}",
                     rejected_fallback="你的工单已被驳回，请查看处理批注。",
                 ),
-                link="/profile",
+                link="/profile/feedback",
                 level=(
                     UserNotification.Level.WARNING
                     if ticket.status == IssueTicket.Status.REJECTED
@@ -9301,7 +9375,7 @@ class TrickEntryViewSet(ReviewNoteActionMixin, ActionThrottleMixin, viewsets.Mod
     }
 
     def get_permissions(self):
-        if self.action in {"list", "retrieve"}:
+        if self.action in {"list", "retrieve", "contributors"}:
             return [AllowAny()]
         if self.action == "create":
             return [AuthenticatedAndNotBanned()]
@@ -9425,9 +9499,13 @@ class TrickEntryViewSet(ReviewNoteActionMixin, ActionThrottleMixin, viewsets.Mod
         except DatabaseError as exc:
             return schema_outdated_response(exc)
 
+    @action(detail=False, methods=["get"], permission_classes=[AllowAny])
+    def contributors(self, request):
+        return Response(trick_contributors(self.get_serializer_context()))
+
     @action(
         detail=True,
-        methods=["post"],
+        methods=["post", "delete"],
         permission_classes=[AuthenticatedAndNotBanned],
         url_path="master",
     )
@@ -9438,11 +9516,12 @@ class TrickEntryViewSet(ReviewNoteActionMixin, ActionThrottleMixin, viewsets.Mod
                 {"detail": "Only approved tricks can be marked as mastered."},
                 status=status.HTTP_400_BAD_REQUEST,
             )
-        TrickEntryMastery.objects.get_or_create(
-            user=request.user,
-            trick_entry=entry,
-        )
-        entry.is_mastered = True
+        mastered = request.method != "DELETE"
+        if mastered:
+            TrickEntryMastery.objects.get_or_create(user=request.user, trick_entry=entry)
+        else:
+            TrickEntryMastery.objects.filter(user=request.user, trick_entry=entry).delete()
+        entry.is_mastered = mastered
         return Response(self.get_serializer(entry).data)
 
     def create(self, request, *args, **kwargs):
@@ -12119,7 +12198,8 @@ class SchoolSurveySubmissionViewSet(viewsets.ModelViewSet):
         "update": [ContentUpdateRateThrottle],
         "partial_update": [ContentUpdateRateThrottle],
         "destroy": [ContentDeleteRateThrottle],
-        "my_draft": [ContentCreateRateThrottle],
+        "my_draft": [SurveyOpenRateThrottle],
+        "save_draft": [SurveyAutosaveRateThrottle],
         "submit": [ContentUpdateRateThrottle],
     }
 
@@ -12144,7 +12224,7 @@ class SchoolSurveySubmissionViewSet(viewsets.ModelViewSet):
     def get_queryset(self):
         user = self.request.user
         queryset = SchoolSurveySubmission.objects.select_related("school", "author")
-        own_draft_actions = {"retrieve", "update", "partial_update", "destroy", "submit"}
+        own_draft_actions = {"retrieve", "update", "partial_update", "destroy", "submit", "save_draft"}
         if not is_manager(user):
             allowed_rows = Q(status=SchoolSurveySubmission.Status.SUBMITTED)
             if self.action in own_draft_actions:
@@ -12271,6 +12351,37 @@ class SchoolSurveySubmissionViewSet(viewsets.ModelViewSet):
             status=status.HTTP_201_CREATED if created else status.HTTP_200_OK,
         )
 
+    @action(detail=True, methods=["post"], url_path="save-draft")
+    def save_draft(self, request, pk=None):
+        """Only autosave the caller's current draft. Submission still requires its own checks."""
+        instance = self.get_object()
+        if instance.author_id != request.user.pk:
+            raise PermissionDenied("只能保存自己的草稿。")
+        if not isinstance(request.data, dict) or not isinstance(request.data.get("form_data"), dict):
+            return Response({"detail": "草稿内容格式不正确。"}, status=status.HTTP_400_BAD_REQUEST)
+        incoming = self.get_serializer(
+            instance, data={"form_data": request.data["form_data"]}, partial=True,
+        )
+        incoming.is_valid(raise_exception=True)
+        try:
+            version = parse_datetime(str(request.data.get("updated_at") or ""))
+        except (ValueError, OverflowError):
+            version = None
+        if version is None or timezone.is_naive(version):
+            return Response({"detail": "缺少有效的草稿版本。"}, status=status.HTTP_400_BAD_REQUEST)
+        instance.form_data = incoming.validated_data["form_data"]
+        instance.updated_at = timezone.now()
+        saved = SchoolSurveySubmission.objects.filter(
+            pk=instance.pk, author=request.user, updated_at=version,
+            status=SchoolSurveySubmission.Status.DRAFT,
+        ).update(form_data=instance.form_data, updated_at=instance.updated_at)
+        if not saved:
+            return Response(
+                {"detail": "这份草稿已在其他页面更新或提交。请先复制本页修改，再重新打开问卷。"},
+                status=status.HTTP_409_CONFLICT,
+            )
+        return Response(self.get_serializer(instance).data)
+
     @action(
         detail=True,
         methods=["post"],
@@ -12305,11 +12416,31 @@ class SchoolSurveySubmissionViewSet(viewsets.ModelViewSet):
                 partial=True,
             )
             serializer.is_valid(raise_exception=True)
-            serializer.save()
+            instance.form_data = serializer.validated_data["form_data"]
 
-        instance.status = SchoolSurveySubmission.Status.SUBMITTED
-        instance.submitted_at = instance.submitted_at or timezone.now()
-        instance.save(update_fields=["status", "submitted_at", "updated_at"])
+        # An autosave or another tab may have changed the draft while captcha was open.
+        raw_version = request.data.get("updated_at") if isinstance(request.data, dict) else None
+        try:
+            version = parse_datetime(str(raw_version)) if raw_version else instance.updated_at
+        except (ValueError, OverflowError):
+            version = None
+        submitted_at = timezone.now()
+        saved = (
+            version == instance.updated_at
+            and SchoolSurveySubmission.objects.filter(
+                pk=instance.pk, author_id=instance.author_id, status=instance.status,
+                updated_at=instance.updated_at,
+            ).update(
+                form_data=instance.form_data, status=SchoolSurveySubmission.Status.SUBMITTED,
+                submitted_at=instance.submitted_at or submitted_at, updated_at=submitted_at,
+                draft_identity=None,
+            )
+        )
+        if not saved:
+            return Response(
+                {"detail": "问卷已更新，请先复制修改内容，再重新打开问卷。"},
+                status=status.HTTP_409_CONFLICT,
+            )
         instance.refresh_from_db()
         return Response(self.get_serializer(instance).data)
 
@@ -12890,9 +13021,10 @@ class AssistantChatView(APIView):
 
         started_at = timezone.now()
         reservation = None
+        sources = []
         try:
             reservation = reserve_daily_budget(config, estimated_tokens=0)
-            special = build_recent_competition_digest(message)
+            special = build_training_digest(message) or build_recent_competition_digest(message)
             if not special:
                 special = build_competition_format_digest(
                     message,
@@ -12916,12 +13048,7 @@ class AssistantChatView(APIView):
                     special["answer"],
                     assistant_name=config.assistant_name,
                 )
-                answer = apply_brattish_tone_to_answer(
-                    answer,
-                    seed_text=f"{message}\n{special['model']}",
-                )
                 sources = special["sources"]
-                answer = append_source_hint_to_answer(answer, sources)
                 usage = special["usage"]
                 reconcile_daily_budget(reservation, actual_tokens=0)
                 reservation = None
@@ -12957,10 +13084,7 @@ class AssistantChatView(APIView):
                 current_title=current_title,
             )
             if not sources:
-                answer = apply_brattish_tone_to_answer(
-                    "站内当前没有足够信息回答这个问题。你可以换个更具体的问法。",
-                    seed_text=message,
-                )
+                answer = "站内还没有足够资料。请补充题名、算法关键词或比赛的年份和赛站，我可以再帮你找。"
                 reconcile_daily_budget(reservation, actual_tokens=0)
                 reservation = None
                 create_interaction_log(
@@ -13014,14 +13138,13 @@ class AssistantChatView(APIView):
             raw_answer = strip_assistant_self_reference(
                 raw_answer, assistant_name=config.assistant_name
             )
-            answer = apply_brattish_tone_to_answer(raw_answer, seed_text=message)
+            answer = raw_answer
             usage = result.get("usage") or {}
             reconcile_daily_budget(
                 reservation,
                 actual_tokens=usage.get("total_tokens", 0),
             )
             reservation = None
-            answer = append_source_hint_to_answer(answer, sources)
             create_interaction_log(
                 request=request,
                 config=config,
@@ -13061,7 +13184,7 @@ class AssistantChatView(APIView):
                 config=config,
                 success=False,
                 prompt_chars=len(message),
-                source_count=0,
+                source_count=len(sources),
                 response_ms=int((timezone.now() - started_at).total_seconds() * 1000),
                 session_id=session_id,
                 error_message=exc.public_detail,
@@ -13072,7 +13195,13 @@ class AssistantChatView(APIView):
                 exc.upstream_status_code,
                 exc.public_detail,
             )
-            return Response({"detail": exc.public_detail}, status=exc.status_code)
+            payload = {"detail": exc.public_detail}
+            if sources:
+                payload["sources"] = [
+                    {"title": item["title"], "url": item["url"]}
+                    for item in sources
+                ]
+            return Response(payload, status=exc.status_code)
 
 
 class FriendlyLinkViewSet(viewsets.ModelViewSet):
@@ -14003,7 +14132,7 @@ class CompetitionPracticeLinkViewSet(viewsets.ReadOnlyModelViewSet):
     permission_classes = [AllowAny]
 
     def get_permissions(self):
-        if self.action in {"list", "retrieve", "taxonomy"}:
+        if self.action in {"list", "retrieve", "taxonomy", "contributors"}:
             return [AllowAny()]
         return [AdminOrSuperAdmin()]
 
@@ -14011,8 +14140,28 @@ class CompetitionPracticeLinkViewSet(viewsets.ReadOnlyModelViewSet):
         queryset = super().get_queryset()
 
         practice_id = self.request.query_params.get("id") or self.request.query_params.get("practice")
-        if practice_id and str(practice_id).isdigit():
+        if practice_id:
+            if not re.fullmatch(r"[0-9]{1,18}", str(practice_id)):
+                return queryset.none()
             queryset = queryset.filter(pk=int(practice_id))
+
+        if "ids" in self.request.query_params:
+            ids = self.request.query_params.get("ids", "").split(",")
+            if len(ids) > 100 or not all(re.fullmatch(r"[0-9]{1,18}", key) for key in ids):
+                return queryset.none()
+            queryset = queryset.filter(pk__in=[int(key) for key in ids])
+
+        if self.request.query_params.get("has_links") == "1":
+            queryset = queryset.filter(practice_links__0__url__isnull=False)
+
+        progress = self.request.query_params.get("progress")
+        if progress:
+            if not self.request.user.is_authenticated:
+                return queryset.none()
+            statuses = ("planned", "reviewing") if progress == "active" else (progress,)
+            queryset = queryset.filter(
+                progress_records__user=self.request.user, progress_records__status__in=statuses
+            )
 
         year = self.request.query_params.get("year")
         if isinstance(year, str) and year.strip():
@@ -14029,18 +14178,20 @@ class CompetitionPracticeLinkViewSet(viewsets.ReadOnlyModelViewSet):
         if stage in dict(CompetitionPracticeLink.Stage.choices):
             queryset = queryset.filter(stage=stage)
 
-        search = self.request.query_params.get("search")
-        if search:
-            token = search.strip()
+        search = self.request.query_params.get("search", "").strip()[:120]
+        for token in search.split()[:6]:
             query = (
                 Q(short_name__icontains=token)
                 | Q(official_name__icontains=token)
                 | Q(organizer__icontains=token)
                 | Q(practice_links_note__icontains=token)
                 | Q(source_section__icontains=token)
+                | Q(series__iexact=token)
             )
-            if token.isdigit():
+            if re.fullmatch(r"[0-9]{1,18}", token):
                 query |= Q(pk=int(token))
+                if len(token) == 4:
+                    query |= Q(year=int(token))
             queryset = queryset.filter(query)
 
         order = self.request.query_params.get("order")
@@ -14094,19 +14245,34 @@ class CompetitionPracticeLinkViewSet(viewsets.ReadOnlyModelViewSet):
             return schema_outdated_response(exc)
 
     @action(detail=False, methods=["get"], permission_classes=[AllowAny])
+    def contributors(self, request):
+        return Response(practice_contributors(self.get_serializer_context()))
+
+    @action(detail=False, methods=["get"], permission_classes=[AllowAny])
     def taxonomy(self, request):
         try:
             queryset = CompetitionPracticeLink.objects.all()
-            years = sorted(set(queryset.values_list("year", flat=True)), reverse=True)
+            years = list(queryset.order_by("-year").values_list("year", flat=True).distinct())
+            counts = queryset.aggregate(
+                total=Count("pk"),
+                **{
+                    f"{field}_{key}": Count("pk", filter=Q(**{field: key}))
+                    for field, choices in (
+                        ("series", CompetitionPracticeLink.Series.choices),
+                        ("stage", CompetitionPracticeLink.Stage.choices),
+                    )
+                    for key, _ in choices
+                },
+            )
             return Response(
                 {
-                    "count": queryset.count(),
+                    "count": counts["total"],
                     "years": years,
                     "series": [
                         {
                             "key": key,
                             "name": label,
-                            "count": queryset.filter(series=key).count(),
+                            "count": counts[f"series_{key}"],
                         }
                         for key, label in CompetitionPracticeLink.Series.choices
                     ],
@@ -14114,14 +14280,14 @@ class CompetitionPracticeLinkViewSet(viewsets.ReadOnlyModelViewSet):
                         {
                             "key": key,
                             "name": label,
-                            "count": queryset.filter(stage=key).count(),
+                            "count": counts[f"stage_{key}"],
                         }
                         for key, label in CompetitionPracticeLink.Stage.choices
                     ],
                     "sources": sorted(
                         {
                             value
-                            for value in queryset.exclude(source_file="").values_list(
+                            for value in queryset.exclude(source_file="").order_by().distinct().values_list(
                                 "source_file", flat=True
                             )
                         }
@@ -14485,6 +14651,7 @@ class CompetitionPracticeLinkProposalViewSet(
 
 class CompetitionCalendarEventViewSet(viewsets.ReadOnlyModelViewSet):
     serializer_class = CompetitionCalendarEventSerializer
+    pagination_class = CatalogPagination
     queryset = CompetitionCalendarEvent.objects.all()
     permission_classes = [AllowAny]
 
@@ -15979,11 +16146,46 @@ class SiteVisitStatsView(APIView):
             return schema_outdated_response(exc)
 
 
+class ReviewCountsView(APIView):
+    """Count each moderation queue without loading or serializing its content."""
+
+    permission_classes = [AdminOrSuperAdmin]
+
+    def get(self, request):
+        results = {}
+        for key, model in (
+            ("revisions", RevisionProposal),
+            ("practice", CompetitionPracticeLinkProposal),
+            ("notices", CompetitionNotice),
+            ("schedules", CompetitionScheduleEntry),
+            ("tickets", IssueTicket),
+            ("comments", ArticleComment),
+            ("moments", Moment),
+            ("moment_comments", MomentComment),
+            ("moment_reports", MomentReport),
+        ):
+            results[key] = {
+                row["status"]: row["total"]
+                for row in model.objects.order_by().values("status").annotate(total=Count("pk"))
+            }
+        # The pending screen merges ordinary submissions and deletion reviews by ID.
+        results["tricks"] = TrickEntry.objects.aggregate(
+            pending=Count("pk", filter=Q(status=TrickEntry.Status.PENDING) | Q(
+                delete_vote_review_status=TrickEntry.DeleteVoteReviewStatus.PENDING
+            )),
+            approved=Count("pk", filter=Q(status=TrickEntry.Status.APPROVED)),
+            rejected=Count("pk", filter=Q(status=TrickEntry.Status.REJECTED)),
+        )
+        return Response(results, headers={"Cache-Control": "private, no-store"})
+
+
 class AdminOverviewView(APIView):
     permission_classes = [AdminOrSuperAdmin]
 
     def get(self, request):
         try:
+            if request.query_params.get("pending_only") == "1":
+                return Response({"pending_summary": build_admin_pending_summary()})
             role_counts = (
                 User.objects.filter(is_active=True)
                 .values("role")

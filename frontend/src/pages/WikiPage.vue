@@ -1,6 +1,15 @@
 ﻿<template>
   <section class="wiki-layout">
     <aside class="wiki-toc" :class="{ 'is-mobile-open': mobileTocOpen }">
+      <label class="chapter-picker">
+        <span>竞赛 Wiki</span>
+        <select :value="currentCategory?.slug || ''" aria-label="切换 Wiki 章节" @change="openCategory">
+          <option v-if="!currentCategory" value="" disabled>选择章节</option>
+          <option v-for="category in effectiveCategories" :key="category.id" :value="category.slug">
+            {{ formatCategoryLabel(category.name) }}
+          </option>
+        </select>
+      </label>
       <section class="wiki-toc-block">
         <div class="wiki-toc-section-head wiki-toc-section-head--primary">
           <button
@@ -75,7 +84,10 @@
 
     <div class="wiki-main">
       <header class="wiki-head">
-        <p class="head-line">{{ summaryLine }}</p>
+        <p class="head-line">
+          {{ currentThemeName }}
+          <span v-if="chapterArticles.length"> · 第 {{ currentIndex + 1 }} / {{ chapterArticles.length }} 篇</span>
+        </p>
       </header>
 
       <section v-if="auth.isSchoolOrHigher" class="publish-zone">
@@ -149,18 +161,32 @@
           >
             <ArticlePage
               :id="item.id"
-              :article-data="item"
+              :article-data="item.content_md != null ? item : null"
+              @loaded="updateOutline"
               :embedded="true"
               @deleted="handleEmbeddedArticleDeleted"
             />
           </div>
+          <nav v-if="currentOutline && currentOutline.id === selectedChapterArticle?.id && !usingDemoArticles" class="chapter-steps" aria-label="章节导航">
+            <RouterLink v-if="previousArticle" :to="articleRoute(previousArticle)">
+              <small>上一篇</small>
+              <strong>{{ previousArticle.title }}</strong>
+            </RouterLink>
+            <RouterLink v-if="nextArticle" class="chapter-next" :to="articleRoute(nextArticle)">
+              <small>下一篇</small>
+              <strong>{{ nextArticle.title }}</strong>
+            </RouterLink>
+            <RouterLink v-else class="chapter-next" :to="{ name: 'home' }">
+              <small>本章最后一篇</small><strong>回首页选择训练</strong>
+            </RouterLink>
+          </nav>
           <p v-if="usingDemoArticles" class="chapter-demo-tip">
             当前展示的是开发环境演示正文，用于验收主题、表格和代码块样式。
           </p>
           <EmptyErrorState
             v-if="!chapterArticles.length"
             title="当前章节暂无可展示内容"
-            description="该分类下还没有已发布的条目，你可以切换左侧其他章节浏览。"
+            description="这个章节可能已调整。请使用章节菜单切换，或回首页选择训练。"
           />
         </template>
       </section>
@@ -186,6 +212,7 @@ import { useRequestControllers } from "../composables/useRequestControllers";
 import api from "../services/api";
 import { isRequestCanceled } from "../services/api";
 import { safeScrollBehavior, safeScrollTo } from "../utils/motion";
+import { stageKeywords } from "../utils/training";
 import {
   DEMO_WIKI_CATEGORY,
   buildDemoWikiArticle,
@@ -202,6 +229,8 @@ const requests = useRequestControllers();
 
 const categories = ref([]);
 const articles = ref([]);
+const currentOutline = ref(null);
+const requestedLevel = ref(typeof route.query.level === "string" ? route.query.level : "");
 const loadingArticles = ref(true);
 const articlesError = ref("");
 const publishingArticle = ref(false);
@@ -240,19 +269,6 @@ function formatCategoryLabel(value) {
     .replace(/^\s*\d+(?:\.\d+)*\s*[.．、]\s*/u, "")
     .trim();
 }
-
-const summaryLine = computed(() => {
-  if (filters.category) {
-    const activeCategory = currentCategory.value;
-    if (activeCategory) {
-      const articleTitle = selectedChapterArticle.value?.title
-        ? ` · ${selectedChapterArticle.value.title}`
-        : "";
-      return `当前展示“${formatCategoryLabel(activeCategory.name)}${articleTitle}”章节内容`;
-    }
-  }
-  return "选择左侧章节后，右侧直接展示全文与互动功能";
-});
 
 const currentThemeName = computed(() => {
   if (currentCategory.value)
@@ -315,6 +331,24 @@ const selectedChapterArticle = computed(() => {
 const visibleChapterArticles = computed(() =>
   selectedChapterArticle.value ? [selectedChapterArticle.value] : [],
 );
+const currentIndex = computed(() => chapterArticles.value.indexOf(selectedChapterArticle.value));
+const previousArticle = computed(() => chapterArticles.value[currentIndex.value - 1]);
+const nextArticle = computed(() => chapterArticles.value[currentIndex.value + 1]);
+
+function articleRoute(article) {
+  return { name: "wiki", query: { category: filters.category, article: String(article.id) } };
+}
+
+function openCategory(event) {
+  mobileTocOpen.value = false;
+  router.push({ name: "wiki", query: { category: event.target.value } });
+}
+
+function updateOutline(article) {
+  if (article?.id !== selectedChapterArticle.value?.id) return;
+  currentOutline.value = { id: article.id, title: article.title, content_md: article.content_md };
+}
+
 const chapterTocTree = computed(() =>
   buildChapterTocTree(chapterArticles.value),
 );
@@ -386,6 +420,7 @@ async function loadCategories() {
 }
 
 function applyQueryToState() {
+  requestedLevel.value = typeof route.query.level === "string" ? route.query.level : "";
   filters.category =
     typeof route.query.category === "string" ? route.query.category : "";
   selectedChapterArticleId.value =
@@ -401,10 +436,14 @@ function buildParams() {
 async function loadArticles() {
   const controller = requests.replace("articles");
   const requestCategoryKey = String(filters.category || "");
+  if (requestCategoryKey !== loadedCategoryKey.value) {
+    articles.value = [];
+    currentOutline.value = null;
+  }
   loadingArticles.value = true;
   articlesError.value = "";
   try {
-    const params = buildParams();
+    const params = { ...buildParams(), view: "outline", page_size: 100 };
     const items = [];
     let page = 1;
     let totalCount = 0;
@@ -561,6 +600,16 @@ function getSelectedChapterRootNode() {
 
 function ensureSelectedChapterArticle() {
   if (!chapterArticles.value.length) return false;
+  if (requestedLevel.value && !selectedChapterArticleId.value) {
+    const keyword = stageKeywords[requestedLevel.value];
+    const match = typeof keyword === "string" && chapterArticles.value.find((item) => item.title.includes(keyword));
+    requestedLevel.value = "";
+    if (match) {
+      selectedChapterArticleId.value = String(match.id);
+      return true;
+    }
+    ui.info("该阶段的题单暂不可用，可以从目录选择其他章节。");
+  }
   const nextId = String(selectedChapterArticle.value?.id || "");
   if (!nextId || selectedChapterArticleId.value === nextId) return false;
   selectedChapterArticleId.value = nextId;
@@ -604,7 +653,9 @@ function buildHeadingTree(articleItem) {
 }
 
 function buildChapterTocTree(chapterItems) {
-  return chapterItems.map((item) => buildHeadingTree(item));
+  return chapterItems.map((item) =>
+    buildHeadingTree(currentOutline.value?.id === item.id ? currentOutline.value : item),
+  );
 }
 
 function findTocNodeById(nodes, targetId) {
@@ -811,7 +862,7 @@ async function handleTocNodeClick(node) {
   if (articleChanged) {
     saveCurrentCategoryScrollPosition();
     selectedChapterArticleId.value = nextArticleId;
-    await syncRoute();
+    await router.push(articleRoute({ id: nextArticleId }));
     await nextTick();
   }
   if (node.hasChildren && !isTocExpanded(node.id)) {
@@ -1107,7 +1158,9 @@ function toggleCategoryExpand(id) {
 
 function ensureDefaultCategory() {
   if (filters.category) return false;
-  const firstChapter = chapterCategories.value[0];
+  const firstChapter = chapterCategories.value.find((item) =>
+    item.slug === "xcpc-stages" || formatCategoryLabel(item.name) === "阶段任务",
+  ) || chapterCategories.value[0];
   if (!firstChapter) return false;
   filters.category = firstChapter.slug || String(firstChapter.id);
   return true;
@@ -1221,13 +1274,15 @@ function notifyLoadError(error, fallback) {
 
 onMounted(async () => {
   try {
-    await loadCategories();
+    // A direct link already supplies the category, so fetch both in parallel.
+    const knownCategory = Boolean(filters.category);
+    await Promise.all([loadCategories(), knownCategory ? loadArticles() : Promise.resolve()]);
     applyQueryToState();
-    if (ensureDefaultCategory()) {
+    if (ensureDefaultCategory() && !requestedLevel.value) {
       await syncRoute();
     }
-    await loadArticles();
-    if (ensureSelectedChapterArticle()) {
+    if (!knownCategory) await loadArticles();
+    if (ensureSelectedChapterArticle() || route.query.level) {
       await syncRoute();
     }
   } finally {
@@ -1293,7 +1348,7 @@ watch(
     if (syncingRoute.value) return;
     saveCurrentCategoryScrollPosition();
     applyQueryToState();
-    if (ensureDefaultCategory()) {
+    if (ensureDefaultCategory() && !requestedLevel.value) {
       await syncRoute();
     }
     const nextCategoryKey = String(filters.category || "");
@@ -1303,7 +1358,7 @@ watch(
     ) {
       await loadArticles();
     }
-    if (ensureSelectedChapterArticle()) {
+    if (ensureSelectedChapterArticle() || route.query.level) {
       await syncRoute();
     }
   },
@@ -1322,6 +1377,27 @@ watch(
 </script>
 
 <style scoped>
+.chapter-picker { display: grid; gap: 8px; margin-bottom: 14px; }
+.chapter-picker span { font-size: 14px; color: var(--muted); font-weight: 600; }
+.chapter-picker select {
+  background: var(--surface-strong); color: var(--text-strong);
+  padding: 9px 12px; border: 1px solid var(--hairline-strong);
+  border-radius: var(--radius-sm); width: 100%; min-width: 0; cursor: pointer;
+}
+.chapter-steps { display: flex; align-items: stretch; gap: 14px; margin-top: 24px; }
+.chapter-steps a {
+  flex: 1; display: grid; gap: 3px; background: var(--surface-strong); color: var(--accent);
+  border: 1px solid var(--hairline); border-radius: var(--radius-md); padding: 15px 18px;
+  font-size: 15px; overflow-wrap: anywhere;
+}
+.chapter-steps a:hover { border-color: var(--accent); }
+.chapter-steps small { color: var(--muted); }
+.chapter-next { text-align: right; }
+@media (max-width: 760px) {
+  .chapter-picker { grid-template-columns: auto minmax(0,1fr); align-items: center; margin: 0 0 5px; }
+  .chapter-steps a { padding: 10px; font-size: 14px; }
+}
+
 .wiki-layout {
   display: grid;
   grid-template-columns: 260px minmax(0, 1fr);
@@ -1940,6 +2016,7 @@ watch(
 
 .chapter-view {
   margin-top: 0;
+  min-height: 68vh;
   transition: opacity var(--dur-fast, 150ms) var(--ease-standard, ease);
 }
 
@@ -2230,5 +2307,11 @@ watch(
     padding-left: 0;
     padding-top: 14px;
   }
+}
+@media (max-width: 1200px) {
+  .wiki-toc-mobile-toggle { display: flex; min-height: 42px; }
+  .wiki-toc-desktop-title, .wiki-toc-desktop-count { display: none; }
+  .wiki-toc-body:not(.is-mobile-open) { display: none; }
+  .wiki-toc-body.is-mobile-open { max-height: 46dvh; overflow-y: auto; }
 }
 </style>

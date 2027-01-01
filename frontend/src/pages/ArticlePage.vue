@@ -1,13 +1,13 @@
 ﻿<template>
   <div class="article-page-root">
-    <section v-if="!embeddedMode && loadingArticle && !article" class="article-state-card card">
+    <section v-if="loadingArticle && !article" class="article-state-card card">
       <SkeletonBlock :lines="6" :line-height="20" label="正在加载条目内容" />
     </section>
 
-    <section v-else-if="!embeddedMode && articleLoadError && !article" class="article-state-card">
+    <section v-else-if="articleLoadError && !article" class="article-state-card">
       <EmptyErrorState
         tone="error"
-        title="条目暂时无法加载"
+        title="暂时无法打开这篇文章"
         :description="articleLoadError"
         action-label="重新加载"
         @action="initPage"
@@ -101,7 +101,7 @@
 
           <article class="article-main">
             <header class="article-header">
-              <h1>{{ article.title }}</h1>
+              <h1 :data-public-id="article.status === 'published' ? article.id : undefined">{{ article.title }}</h1>
               <div class="article-actions">
                 <span v-if="articleCategoryLabel" class="pill">{{ articleCategoryLabel }}</span>
                 <span v-if="isDemoArticle" class="pill article-demo-pill">开发环境示例</span>
@@ -151,7 +151,7 @@
                 <p class="meta article-updated-at tabular-nums">更新于 {{ formatTime(article.updated_at) }}</p>
               </div>
             </div>
-            <p v-if="article.summary" class="article-summary">{{ article.summary }}</p>
+            <p v-if="article.summary && !summaryRepeatsIntro" class="article-summary" v-html="renderInlineMarkdown(article.summary)"></p>
             <div v-if="isDemoArticle" class="article-demo-note">
               当前正文为本地验收用演示内容，仅在开发环境兜底展示，不会写入正式站点。
             </div>
@@ -165,7 +165,7 @@
               :aria-expanded="!rightCollapsed"
               @click="rightCollapsed = !rightCollapsed"
             >
-              {{ rightCollapsed ? `展开评论 (${comments.length})` : `收起评论 (${comments.length})` }}
+              {{ rightCollapsed ? "展开评论" : "收起评论" }}{{ commentsLoaded ? " (" + comments.length + ")" : "" }}
             </button>
             <Transition name="aw-collapse">
               <div v-show="!rightCollapsed" class="side-content">
@@ -193,7 +193,9 @@
                     </div>
                     <p>{{ item.content }}</p>
                   </article>
-                  <p v-if="!comments.length" class="meta">暂无评论</p>
+                  <p v-if="loadingComments" class="meta" role="status">正在加载评论…</p>
+                  <button v-else-if="commentsFailed" type="button" class="btn" @click="loadComments">重新加载评论</button>
+                  <p v-else-if="!comments.length" class="meta">暂无评论</p>
 
                   <div v-if="auth.isAuthenticated && !isDemoArticle" class="comment-form">
                     <Transition name="aw-collapse">
@@ -246,10 +248,11 @@ import { useMarkdownCodeCopy } from "../composables/useMarkdownCodeCopy";
 import { useRequestControllers } from "../composables/useRequestControllers";
 import { useUnsavedGuard } from "../composables/useUnsavedGuard";
 import api, { isRequestCanceled } from "../services/api";
-import { ARTICLE_HEADING_ID_PREFIX, renderMarkdown, sanitizeArticleHtml } from "../services/markdown";
+import { ARTICLE_HEADING_ID_PREFIX, renderInlineMarkdown, renderMarkdown, sanitizeArticleHtml } from "../services/markdown";
 import { useAuthStore } from "../stores/auth";
 import { useUiStore } from "../stores/ui";
 import { extractApiError, formatDate } from "../utils/format";
+import { rememberArticle } from "../utils/training";
 import { safeScrollIntoView } from "../utils/motion";
 
 const route = useRoute();
@@ -267,7 +270,7 @@ const props = defineProps({
     default: false,
   },
 });
-const emit = defineEmits(["deleted"]);
+const emit = defineEmits(["deleted", "loaded"]);
 const auth = useAuthStore();
 const ui = useUiStore();
 const router = useRouter();
@@ -281,9 +284,17 @@ const articleId = computed(() => {
 });
 
 const article = ref(null);
+const summaryRepeatsIntro = computed(() => {
+  const intro = String(article.value?.content_md || "").replace(/^(?:\s*#{1,6}[^\n]*\n)+/, "").trim();
+  const summary = String(article.value?.summary || "").replace(/[.…]+$/, "").trim();
+  return Boolean(summary && intro.startsWith(summary));
+});
 const loadingArticle = ref(false);
 const articleLoadError = ref("");
 const comments = ref([]);
+const loadingComments = ref(false);
+const commentsLoaded = ref(false);
+const commentsFailed = ref(false);
 const newComment = ref("");
 const renderedHtml = ref("");
 const editorPreviewHtml = ref("");
@@ -649,12 +660,17 @@ async function loadArticle() {
     });
     if (!requests.isCurrent("article", controller)) return;
     applyArticleData(data);
+    emit("loaded", data);
+    rememberArticle(auth.user?.id, data, embeddedMode.value ? route.query.category : "");
+    document.title = data.title + " · AlgoWiki";
   } catch (error) {
     if (isRequestCanceled(error) || !requests.isCurrent("article", controller)) return;
     if (props.articleData && String(props.articleData.id) === String(id)) {
       return;
     }
-    const message = extractApiError(error, "条目加载失败，请稍后重试");
+    const message = error?.response?.status === 404
+      ? "这篇文章可能已移动或暂未公开。请返回竞赛 Wiki，按章节重新查找。"
+      : extractApiError(error, "条目加载失败，请稍后重试");
     articleLoadError.value = message;
     ui.error(message);
   } finally {
@@ -706,6 +722,8 @@ async function loadComments() {
     return;
   }
   const controller = requests.replace("comments");
+  loadingComments.value = true;
+  commentsFailed.value = false;
   try {
     const { data } = await api.get("/comments/", {
       params: { article: id },
@@ -713,14 +731,16 @@ async function loadComments() {
     });
     if (!requests.isCurrent("comments", controller)) return;
     comments.value = data.results || data;
+    commentsLoaded.value = true;
     if (replyingToCommentId.value && !comments.value.some((item) => item.id === replyingToCommentId.value)) {
       replyingToCommentId.value = null;
     }
   } catch (error) {
     if (isRequestCanceled(error) || !requests.isCurrent("comments", controller)) return;
+    commentsFailed.value = true;
     ui.error(getErrorText(error, "评论加载失败"));
   } finally {
-    requests.release("comments", controller);
+    if (requests.release("comments", controller)) loadingComments.value = false;
   }
 }
 
@@ -948,10 +968,13 @@ function getErrorText(error, fallback = "操作失败") {
 async function initPage() {
   showEditor.value = false;
   await loadArticle();
-  if (!isDemoArticle.value && article.value) {
-    await loadComments();
-  }
+  if (isDemoArticle.value) commentsLoaded.value = true;
+  else if (!rightCollapsed.value && article.value) await loadComments();
 }
+
+watch(rightCollapsed, (collapsed) => {
+  if (!collapsed && !commentsLoaded.value && !loadingComments.value) loadComments();
+});
 
 watch(
   () => [articleId.value, props.articleData?.updated_at, props.articleData?.content_md, props.articleData?.id],
@@ -1234,8 +1257,9 @@ watch(
 }
 
 .article-header h1 {
-  font-size: clamp(42px, 5.4vw, 72px);
-  line-height: 1.02;
+  font-size: clamp(31px, 3vw, 43px);
+  line-height: 1.26;
+  overflow-wrap: anywhere;
 }
 
 .article-actions {
@@ -1570,8 +1594,8 @@ watch(
   }
 
   .article-header h1 {
-    font-size: clamp(32px, 8.4vw, 46px);
-    line-height: 1.06;
+    font-size: clamp(25px, 5vw, 33px);
+    line-height: 1.28;
   }
 
   .article-markdown :deep(h1) {
@@ -1622,7 +1646,7 @@ watch(
   }
 
   .article-header h1 {
-    font-size: clamp(30px, 9vw, 38px);
+    font-size: clamp(24px, 6.4vw, 30px);
   }
 
   .article-markdown :deep(h1) {

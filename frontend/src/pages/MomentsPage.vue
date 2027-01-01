@@ -6,7 +6,6 @@
     </nav>
     <header class="moments-hero">
       <div>
-        <p class="kicker">AlgoWiki Moments</p>
         <h1>竞赛社群动态</h1>
         <p class="meta">记录学习日常，交流算法心得，分享每一次 AC 的喜悦。</p>
       </div>
@@ -28,9 +27,16 @@
       </div>
     </header>
 
-    <div v-if="!settings.is_enabled" class="notice-card">
+    <section v-if="startError" class="notice-card" role="alert">
+      <p>{{ startError }}</p>
+      <button type="button" class="btn" @click="loadAll">重试</button>
+    </section>
+    <SkeletonBlock v-else-if="!ready" :lines="4" :line-height="36" label="正在读取社区设置" />
+    <div v-else-if="!settings.is_enabled" class="notice-card">
       <h2>动态功能暂未开放</h2>
-      <p class="meta">管理员可以在“动态社区管理”中开启动态、发布、评论和热门前十。</p>
+      <p v-if="auth.isManager" class="meta">可在管理台的动态社区管理中调整发布、评论和热门榜设置。</p>
+      <p v-else class="meta">想和同学交流训练方法？每日讨论仍可参与。</p>
+      <RouterLink :to="{ name: 'pulse-discussions' }" class="btn btn-accent">去每日讨论</RouterLink>
     </div>
 
     <template v-else>
@@ -45,8 +51,8 @@
       </section>
 
       <div class="moments-layout">
-        <main class="feed-column">
-          <article v-if="canPublish" class="publisher-card">
+        <section class="feed-column" aria-label="动态信息流">
+          <article v-if="canPublish && activeTab !== 'favorites'" class="publisher-card">
             <img
               v-if="auth.user?.avatar_url"
               class="avatar avatar-me avatar-image"
@@ -95,8 +101,8 @@
             </form>
           </article>
 
-          <article v-else class="notice-card compact">
-            <strong>发布入口未开放</strong>
+          <article v-else-if="!canPublish && activeTab !== 'favorites'" class="notice-card compact">
+            <strong>暂时不能发布</strong>
             <span class="meta">{{ publishBlockedReason }}</span>
           </article>
 
@@ -106,6 +112,7 @@
               :key="item.key"
               type="button"
               :class="{ active: activeTab === item.key }"
+              :aria-pressed="activeTab === item.key"
               @click="switchTab(item.key)"
             >
               {{ item.label }}
@@ -116,7 +123,8 @@
             <input
               v-model.trim="momentSearch"
               class="input"
-              placeholder="输入帖子 ID 或内容检索"
+              aria-label="搜索动态"
+              :placeholder="activeTab === 'favorites' ? '在收藏的动态中搜索' : '输入帖子 ID 或内容检索'"
               @keyup.enter="searchMoments"
             />
             <button class="btn btn-mini" type="button" @click="searchMoments">检索</button>
@@ -309,11 +317,18 @@
             </Transition>
           </article>
 
-          <p v-if="!moments.length && !loading" class="empty">暂无动态。</p>
+          <div v-if="feedError" class="empty" role="alert">
+            <p>{{ feedError }}</p>
+            <button class="btn" type="button" @click="loadMoments()">重试</button>
+          </div>
+          <div v-else-if="!moments.length && !loading" class="empty">
+            <p>{{ momentSearch ? "没有匹配的动态。" : activeTab === "favorites" ? "还没有收藏的动态。在帖子下点「收藏」就可以稍后再看。" : "还没有公开的动态。" }}</p>
+            <button v-if="activeTab !== 'latest'" class="btn" type="button" @click="switchTab('latest')">浏览最新动态</button>
+          </div>
           <button v-if="nextPage" class="btn load-more" type="button" :disabled="loading" @click="loadMoments(nextPage, true)">
             {{ loading ? "加载中..." : "加载更多" }}
           </button>
-        </main>
+        </section>
 
         <aside class="side-column">
           <section class="side-card">
@@ -429,8 +444,9 @@
 </template>
 
 <script setup>
-import { computed, onBeforeUnmount, onMounted, reactive, ref } from "vue";
-import { useRoute } from "vue-router";
+import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from "vue";
+import { useRoute, useRouter } from "vue-router";
+import { useRequestControllers } from "../composables/useRequestControllers";
 
 import SkeletonBlock from "../components/SkeletonBlock.vue";
 import { getCaptchaProof, captchaErrorMessage } from "../composables/useCaptcha";
@@ -453,6 +469,11 @@ import { safeScrollTo } from "../utils/motion";
 const auth = useAuthStore();
 const ui = useUiStore();
 const route = useRoute();
+const router = useRouter();
+const requests = useRequestControllers();
+const ready = ref(false);
+const startError = ref("");
+const feedError = ref("");
 
 const settings = reactive({
   is_enabled: false,
@@ -503,7 +524,6 @@ const favoriteBusyIds = reactive(new Set());
 const postingCommentIds = reactive({});
 const nextPage = ref(null);
 let objectUrls = [];
-const phoneVerificationPromptKey = "algowiki_moments_phone_verify_prompted";
 const allowedImageMimeTypes = new Set(["image/jpeg", "image/png", "image/webp"]);
 
 const tabs = computed(() =>
@@ -511,6 +531,7 @@ const tabs = computed(() =>
     { key: "latest", label: "最新动态", enabled: true },
     { key: "featured", label: "站内精选", enabled: settings.featured_feed_enabled },
     { key: "hot", label: "热门前十", enabled: settings.hot_list_enabled },
+    { key: "favorites", label: "我的收藏", enabled: settings.favorites_enabled },
   ].filter((item) => item.enabled)
 );
 
@@ -591,27 +612,32 @@ async function loadVerification() {
 }
 
 async function loadMoments(page = 1, append = false) {
+  const controller = requests.replace("feed");
   loading.value = true;
+  feedError.value = "";
   try {
     const params = { page };
-    if (momentSearch.value) {
-      params.search = momentSearch.value;
-    } else {
-      if (activeTab.value === "hot") params.feed = "hot";
-      if (activeTab.value === "featured") params.feed = "featured";
-    }
-    const { data } = await api.get("/moments/", { params });
+    if (momentSearch.value) params.search = momentSearch.value;
+    if (activeTab.value !== "latest") params.feed = activeTab.value;
+    const { data } = await api.get("/moments/", { params, signal: controller.signal });
+    if (!requests.isCurrent("feed", controller)) return;
     const rows = extractRows(data);
     moments.value = append ? [...moments.value, ...rows] : rows;
     nextPage.value = nextPageFromUrl(data?.next);
   } catch (error) {
-    ui.error(getErrorText(error, "动态加载失败"));
+    if (!requests.isCurrent("feed", controller) || isRequestCanceled(error)) return;
+    feedError.value = getErrorText(error, "动态加载失败");
+    if (!append) moments.value = [];
   } finally {
-    loading.value = false;
+    if (requests.release("feed", controller)) loading.value = false;
   }
 }
 
 async function searchMoments() {
+  if (activeTab.value === "hot" || activeTab.value === "featured") {
+    await router.replace({ name: "moments" });
+    return;
+  }
   nextPage.value = null;
   await loadMoments();
 }
@@ -683,11 +709,31 @@ function showNextImage() {
   imageViewer.index = (imageViewer.index + 1) % imageViewer.images.length;
 }
 
+async function syncFeed() {
+  const requested = route.query.feed;
+  activeTab.value = tabs.value.some((item) => item.key === requested) ? requested : "latest";
+  nextPage.value = null;
+  moments.value = [];
+  await loadMoments();
+  if (activeTab.value === "latest") await loadLinkedMoment();
+}
+
+watch(() => [route.query.feed, route.query.moment], () => {
+  if (ready.value && settings.is_enabled && route.name === "moments") syncFeed();
+});
+
 async function loadAll() {
-  await Promise.all([loadSettings(), loadVerification()]);
-  if (settings.is_enabled) {
-    await Promise.all([loadMoments(), loadHotMoments()]);
-    await loadLinkedMoment();
+  startError.value = "";
+  try {
+    await Promise.all([loadSettings(), loadVerification()]);
+    ready.value = true;
+    if (settings.is_enabled) await Promise.all([syncFeed(), loadHotMoments()]);
+    if (verification.status === "verified") {
+      clearPhoneVerificationSession();
+      closePhoneVerificationModal();
+    }
+  } catch (err) {
+    startError.value = getErrorText(err, "暂时无法进入社区。");
   }
 }
 
@@ -705,16 +751,6 @@ function closePhoneVerificationModal() {
 
 useOverlayA11y(() => Boolean(phoneVerificationModalOpen.value), closePhoneVerificationModal);
 useOverlayA11y(() => Boolean(imageViewer.open), closeImageViewer);
-
-function maybePromptPhoneVerification() {
-  if (!settings.is_enabled || !settings.require_real_name || verification.status === "verified") {
-    sessionStorage.removeItem(phoneVerificationPromptKey);
-    return;
-  }
-  if (sessionStorage.getItem(phoneVerificationPromptKey) === "1") return;
-  sessionStorage.setItem(phoneVerificationPromptKey, "1");
-  phoneVerificationModalOpen.value = true;
-}
 
 async function sendPhoneVerificationCode() {
   if (phoneVerificationSession.send_pending || phoneVerificationSession.check_pending) return;
@@ -915,8 +951,10 @@ async function toggleFavorite(item) {
   const prevFavorited = Boolean(item.favorited);
   item.favorited = !prevFavorited;
   try {
-    const { data } = await api.post(`/moments/${item.id}/favorite/`);
+    const { data } = await api.post("/moments/" + item.id + "/favorite/");
     Object.assign(item, data.moment || {});
+    if (activeTab.value === "favorites" && !data.favorited) await loadMoments();
+    if (data.favorited) ui.success("已加入动态列表的「我的收藏」");
   } catch (error) {
     item.favorited = prevFavorited;
     ui.error(getErrorText(error, "收藏失败"));
@@ -1119,14 +1157,14 @@ async function handleCommentAction(momentItem, comment, action) {
 }
 
 async function switchTab(key) {
-  activeTab.value = key;
-  nextPage.value = null;
-  await loadMoments();
+  momentSearch.value = "";
+  if (key === activeTab.value && !route.query.moment) return loadMoments();
+  await router.replace({ name: "moments", query: key === "latest" ? {} : { feed: key } });
 }
 
 function focusMoment(item) {
-  activeTab.value = "latest";
-  moments.value = [item, ...moments.value.filter((row) => row.id !== item.id)];
+  momentSearch.value = "";
+  router.push({ name: "moments", query: { moment: item.id } });
   safeScrollTo({ top: 0, behavior: "smooth" });
 }
 
@@ -1149,12 +1187,6 @@ onMounted(async () => {
   window.addEventListener("pointerdown", closeActionMenus);
   window.addEventListener("keydown", handleMomentsKeydown);
   await loadAll();
-  if (verification.status === "verified") {
-    clearPhoneVerificationSession();
-    closePhoneVerificationModal();
-  } else {
-    maybePromptPhoneVerification();
-  }
 });
 
 onBeforeUnmount(() => {
@@ -1539,6 +1571,8 @@ onBeforeUnmount(() => {
 
 .moment-author {
   display: grid;
+  min-width: 0;
+  overflow-wrap: anywhere;
   gap: 2px;
   margin-right: auto;
 }
@@ -1777,6 +1811,12 @@ onBeforeUnmount(() => {
 
 .comment-form .input {
   min-width: 0;
+  flex: 1;
+}
+
+.comment-form button, .publisher-toolbar button, .feed-search button {
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .side-card {
@@ -1837,7 +1877,6 @@ onBeforeUnmount(() => {
   }
 
   .moments-hero,
-  .moment-head,
   .publisher-toolbar {
     align-items: flex-start;
     flex-direction: column;
@@ -1863,5 +1902,13 @@ onBeforeUnmount(() => {
   .image-viewer-backdrop {
     padding: 16px;
   }
+}
+.feed-search .input { min-width: 0; flex: 1; }
+.feed-tabs, .feed-search { min-width: 0; }
+.feed-tabs { flex-wrap: wrap; }
+.empty { text-align: center; color: var(--text-soft); }
+@media (max-width: 620px) {
+  .feed-tabs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+  .feed-tabs button { white-space: nowrap; min-height: 40px; }
 }
 </style>

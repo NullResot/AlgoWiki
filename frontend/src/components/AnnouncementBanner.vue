@@ -8,7 +8,8 @@
         <strong>{{ announcement.title }}</strong>
         <span v-if="announcement.summary" class="banner-summary">{{ announcement.summary }}</span>
       </button>
-      <button class="banner-close" type="button" aria-label="关闭公告横幅" @click="dismissBanner">×</button>
+      <button v-if="showCandidate && announcement.requires_ack" class="banner-ack" type="button" @click="acknowledge">我已知晓</button>
+      <button v-else class="banner-close" type="button" aria-label="关闭公告横幅" @click="dismissBanner">×</button>
     </div>
   </Transition>
 </template>
@@ -24,7 +25,15 @@ import { useUiStore } from "../stores/ui";
 const auth = useAuthStore();
 const router = useRouter();
 const ui = useUiStore();
-const announcement = ref(null);
+const props = defineProps({ candidate: { type: Object, default: null } });
+const emit = defineEmits(["open", "acknowledge"]);
+const banner = ref(null);
+const showCandidate = computed(() => Boolean(props.candidate) && (
+  !banner.value || banner.value.id === props.candidate.id ||
+  !["important", "emergency"].includes(banner.value.level)
+));
+const announcement = computed(() => showCandidate.value ? props.candidate : banner.value);
+let bannerRequest = 0;
 const dismissedKey = ref("");
 
 const visible = computed(() => {
@@ -48,16 +57,27 @@ function storageKey(id) {
 }
 
 async function loadBanner() {
+  const current = ++bannerRequest;
   try {
     const { data } = await api.get("/announcements/banner/");
-    announcement.value = data?.id ? data : null;
-    dismissedKey.value = "";
-    if (announcement.value?.id && localStorage.getItem(storageKey(announcement.value.id))) {
-      dismissedKey.value = storageKey(announcement.value.id);
-    }
+    if (current === bannerRequest) banner.value = data?.id ? data : null;
   } catch {
-    announcement.value = null;
+    if (current === bannerRequest) banner.value = null;
   }
+}
+
+watch(() => [auth.user?.id, announcement.value?.id], () => {
+  const key = storageKey(announcement.value?.id);
+  try {
+    dismissedKey.value = localStorage.getItem(key) ? key : "";
+  } catch {
+    dismissedKey.value = "";
+  }
+}, { immediate: true });
+
+function acknowledge() {
+  dismissBanner(false);
+  emit("acknowledge");
 }
 
 function restoreBanner(key) {
@@ -71,7 +91,7 @@ function restoreBanner(key) {
   }
 }
 
-function dismissBanner() {
+function dismissBanner(allowUndo = true) {
   if (!announcement.value?.id) return;
   const key = storageKey(announcement.value.id);
   try {
@@ -80,7 +100,7 @@ function dismissBanner() {
     // Ignore storage failures.
   }
   dismissedKey.value = key;
-  ui.info("已收起顶部公告横幅", "提示", 3200, {
+  if (allowUndo) ui.info("已收起顶部公告横幅", "提示", 3200, {
     action: {
       label: "撤销",
       onClick: () => restoreBanner(key),
@@ -88,8 +108,11 @@ function dismissBanner() {
   });
 }
 
+defineExpose({ dismissBanner });
+
 async function openAnnouncement() {
   if (!announcement.value?.id) return;
+  if (showCandidate.value) return emit("open");
   await router.push({
     name: "announcements",
     query: { announcement: String(announcement.value.id) },
@@ -101,7 +124,7 @@ onMounted(() => {
 });
 
 watch(
-  () => [auth.isAuthenticated, auth.user?.id],
+  () => auth.isAuthenticated,
   () => {
     loadBanner();
   }
@@ -142,6 +165,8 @@ watch(
 }
 
 .banner-main strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
   color: var(--text-strong);
   white-space: nowrap;
   transition: color var(--dur-fast, 150ms) var(--ease-standard, ease);
@@ -176,6 +201,15 @@ watch(
 .banner-level--important {
   background: var(--surface-warning);
   color: var(--surface-warning-text);
+}
+
+.banner-ack {
+  border: 0;
+  background: transparent;
+  color: var(--accent);
+  font-weight: 700;
+  cursor: pointer;
+  flex: none;
 }
 
 .banner-close {
