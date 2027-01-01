@@ -32,7 +32,7 @@ from .models import (
     Question,
     TrickEntry,
 )
-from .practice_display import practice_display
+from .practice_display import present_practice
 from .visibility import public_competition_notices, public_competition_schedules
 from .security import (
     MAX_AI_PROVIDER_RESPONSE_BYTES,
@@ -399,19 +399,19 @@ def build_public_corpus():
         )
 
     for link in CompetitionPracticeLink.objects.all():
-        actions, note = practice_display(link.practice_links, link.practice_links_note)
+        display = present_practice(link)
         practice_text = " ".join(
-            f"{item['label']} {item['url']}" for item in actions
+            f"{item['label']} {item['url']}" for item in display["links"]
         )
         append_document(
             source_type="practice_link",
             source_id=link.id,
-            title=f"补题链接 / {link.short_name}",
+            title=f"补题链接 / {display.get('title', link.short_name)}",
             url=f"/competitions?tab={tabs.get('practice', 'practice')}&practice={link.id}",
             text=(
                 f"{link.year} {link.get_series_display()} {link.get_stage_display()} "
                 f"{link.short_name} {link.official_name} {link.organizer} "
-                f"{note} {link.source_section} {practice_text}"
+                f"{display['note']} {link.source_section} {practice_text}"
             ),
             weight=18,
         )

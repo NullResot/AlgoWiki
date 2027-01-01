@@ -46,3 +46,54 @@ export function practiceParams(filters) {
 export function matchesProgress(item, progress) {
   return progress === "active" ? item.status !== "reviewed" : item.status === progress;
 }
+
+const directContest = /^https:\/\/(?:(?:www\.)?codeforces\.com\/(?:gym|contest)|(?:qoj\.ac|(?:www\.)?luogu\.com\.cn)\/contest|ac\.nowcoder\.com\/acm\/contest)\/\d+\/?$/;
+
+// Older submissions sometimes put these two fields in the organizer input.
+// Require a complete pair, including the very same already-published contest.
+export function publishedTeamLink(organizer, links) {
+  const match = /^加入团队[：:]\s*(https:\/\/qoj\.ac\/group\/join\/[A-Za-z0-9._@-]+\/?)\s+比赛链接[：:]\s*(https:\/\/qoj\.ac\/contest\/[0-9]+\/?)$/
+    .exec(String(organizer || "").trim());
+  if (!match || !links.some(item => item.url === match[2]) || links.some(item => item.url === match[1])) return "";
+  return match[1];
+}
+
+// A shared problem set can belong to two different events. Fold a row only
+// when its event, exact station name, published actions and restrictions agree.
+function sameContestKey(row) {
+  if (!row.year || !row.event_date || !row.short_name?.trim() || !row.series || !row.stage
+    || !row.safeLinks?.some(link => directContest.test(link.url))) return null;
+  return JSON.stringify([
+    row.year, row.event_date, row.event_date_text, row.series, row.stage, row.short_name.trim(), row.displayNote,
+    row.official_url || "", row.teamLink ? "" : row.organizer || "",
+    row.safeLinks.map(({ label, url }) => [label, url]),
+  ]);
+}
+
+function sameTitle(a = "", b = "") {
+  // A submitted full name can lose the final letter at a field limit.
+  if (a === b) return true;
+  if (!a || !b) return false;
+  const [longer, shorter] = a.length > b.length ? [a, b] : [b, a];
+  return shorter.length >= 40 && longer.slice(0, -1) === shorter;
+}
+
+export function collapseSameContest(rows, statusFor) {
+  const visible = [];
+  const first = new Map();
+  for (const row of rows) {
+    const key = sameContestKey(row);
+    if (!key || !first.has(key)) {
+      if (key) first.set(key, visible.length);
+      visible.push(row);
+      continue;
+    }
+    const index = first.get(key);
+    const lead = visible[index];
+    const keepLead = statusFor(lead) || (lead.teamLink && lead.teamLink !== row.teamLink);
+    const keepRow = statusFor(row) || (row.teamLink && row.teamLink !== lead.teamLink);
+    if (!sameTitle(lead.official_name, row.official_name) || (keepLead && keepRow)) visible.push(row);
+    else if (keepRow) visible[index] = row;
+  }
+  return visible;
+}

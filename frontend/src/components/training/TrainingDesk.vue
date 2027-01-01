@@ -75,7 +75,7 @@
       </div>
       <div v-if="pending" class="resume-line">
         <span>{{ progressLabels[pending.status] }}</span>
-        <RouterLink :to="zoneRoute(competitionZoneNav, 'practice', { practice: pending.id, source: pending.source_key })">{{ pending.year }} {{ pending.short_name }}</RouterLink>
+        <RouterLink :to="zoneRoute(competitionZoneNav, 'practice', { practice: pending.id, source: pending.source_key })">{{ pending.year }} {{ pending.display_name || pending.short_name }}</RouterLink>
         <RouterLink class="queue" :to="zoneRoute(competitionZoneNav, 'practice', { progress: 'active' })">共 {{ active.length }} 场</RouterLink>
       </div>
       <button v-else-if="progressError" type="button" class="retry" @click="refresh">补题进度未同步，点此重试</button>
