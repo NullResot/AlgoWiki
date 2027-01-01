@@ -23,7 +23,10 @@ COPY frontend/package.json frontend/package-lock.json ./
 RUN --mount=type=cache,target=/root/.npm npm ci
 
 COPY frontend/ ./
-RUN npm run build
+# Separate the generated illustrations before copying the changing application.
+# Keep the exact files emitted by Vite without duplicating them in another layer.
+RUN npm run build \
+    && mv /app/frontend/dist/wiki-assets /app/wiki-assets
 
 FROM ${BACKEND_BASE_IMAGE}
 
@@ -48,7 +51,6 @@ RUN groupadd --gid 10001 --system algowiki \
 
 COPY backend/ /app/backend/
 COPY deploy/docker-entrypoint.sh /app/deploy/docker-entrypoint.sh
-COPY --from=frontend-build /app/frontend/dist /app/frontend/dist
 
 RUN chmod 0755 /app/deploy/docker-entrypoint.sh \
     && mkdir -p /app/storage /app/storage/logs /app/backend/media /app/backend/staticfiles \
@@ -57,9 +59,17 @@ RUN chmod 0755 /app/deploy/docker-entrypoint.sh \
     && rm -rf /tmp/collectstatic.sqlite3 /tmp/collectstatic-logs \
     && chown -R algowiki:algowiki /app/storage /app/backend/media /app/backend/staticfiles
 
+# Frontend-only changes must not invalidate collectstatic or repack the Wiki.
+COPY --link --from=frontend-build /app/wiki-assets/ /app/frontend/dist/wiki-assets/
+COPY --link --from=frontend-build /app/frontend/dist/ /app/frontend/dist/
+
 WORKDIR /app/backend
 
 USER algowiki
+
+RUN test -s /app/frontend/dist/index.html \
+    && test -d /app/frontend/dist/assets \
+    && test -d /app/frontend/dist/wiki-assets
 
 EXPOSE 8001
 
