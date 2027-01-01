@@ -64,7 +64,7 @@
         ]"
       >
         <span class="rank-number tabular-nums">#{{ index + 1 }}</span>
-        <img class="rank-avatar" :src="avatarSrc(item)" :alt="`${item.username || '用户'} 头像`" loading="lazy" />
+        <AvatarImage class="rank-avatar" :src="item?.avatar_url" :alt="`${item.username || '用户'} 头像`" loading="lazy" />
         <div class="rank-main">
           <div class="rank-name-line">
             <strong>{{ item.username }}</strong>
@@ -82,6 +82,7 @@
 </template>
 
 <script setup>
+import AvatarImage from "../components/AvatarImage.vue";
 import { computed, ref, watch } from "vue";
 import { RouterLink, useRoute, useRouter } from "vue-router";
 
@@ -135,14 +136,9 @@ const activeType = ref(validTypes.has(String(route.query.type || "")) ? String(r
 const rankResults = ref([]);
 const loading = ref(false);
 const loadError = ref("");
-const DEFAULT_AVATAR_URL = "/wiki-assets/default-avatar.svg";
 
 const activeTab = computed(() => rankTabs.find((item) => item.key === activeType.value) || rankTabs[0]);
 const activeScoreLabel = computed(() => activeTab.value.scoreLabel);
-
-function avatarSrc(item) {
-  return item?.avatar_url || DEFAULT_AVATAR_URL;
-}
 
 function isCurrentUser(item) {
   return Boolean(auth.user?.id && item?.id && Number(item.id) === Number(auth.user.id));

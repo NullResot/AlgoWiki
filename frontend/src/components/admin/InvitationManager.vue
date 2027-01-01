@@ -36,14 +36,13 @@
             <template v-for="(member, memberIndex) in pairMembers(item)" :key="member.key">
               <span v-if="memberIndex > 0" class="pair-arrow" aria-hidden="true">→</span>
               <div class="user-mini-card">
-                <img
+                <AvatarImage
                   class="user-mini-avatar"
-                  :src="member.user?.avatar_url || DEFAULT_AVATAR_URL"
+                  :src="member.user?.avatar_url"
                   :alt="`${member.user?.username || '用户'} 头像`"
                   width="36"
                   height="36"
                   loading="lazy"
-                  @error="handleAvatarError"
                 />
                 <div class="user-mini-copy">
                   <span>{{ member.label }}</span>
@@ -77,6 +76,7 @@
 </template>
 
 <script setup>
+import AvatarImage from "../AvatarImage.vue";
 import { onMounted, reactive, ref } from "vue";
 
 import api from "../../services/api";
@@ -87,7 +87,6 @@ const records = ref([]);
 const loading = ref(false);
 const loadingMore = ref(false);
 const actingId = ref(null);
-const DEFAULT_AVATAR_URL = "/wiki-assets/default-avatar.svg";
 
 const filters = reactive({
   search: "",
@@ -105,13 +104,6 @@ function pairMembers(item) {
     { key: "inviter", label: "邀请人", user: item?.inviter || null },
     { key: "invitee", label: "被邀请人", user: item?.invitee || null },
   ];
-}
-
-function handleAvatarError(event) {
-  const image = event?.target;
-  if (!image || image.dataset.fallbackApplied === "1") return;
-  image.dataset.fallbackApplied = "1";
-  image.src = DEFAULT_AVATAR_URL;
 }
 
 function unpackListPayload(data) {

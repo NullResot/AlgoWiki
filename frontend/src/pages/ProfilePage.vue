@@ -13,7 +13,7 @@
         <aside class="profile-sidebar" aria-label="个人中心分区导航">
           <section class="sidebar-card sidebar-summary">
             <div class="sidebar-profile">
-              <img v-if="profile.user.avatar_url" class="sidebar-avatar" :src="profile.user.avatar_url" alt="用户头像" />
+              <AvatarImage v-if="profile.user.avatar_url" class="sidebar-avatar" :src="profile.user.avatar_url" alt="用户头像" />
               <div v-else class="sidebar-avatar sidebar-avatar--fallback">{{ initials(profile.user.username) }}</div>
               <div class="sidebar-profile__body">
                 <h2>{{ profile.user.username }}</h2>
@@ -69,7 +69,8 @@
         <div v-show="activeTab === 'profile'" class="profile-head profile-overview" id="profile-summary">
           <div class="profile-identity">
             <div class="profile-avatar-edit">
-              <img v-if="currentAvatarPreview" class="avatar" :src="currentAvatarPreview" alt="用户头像" />
+              <img v-if="avatarPreviewUrl" class="avatar" :src="avatarPreviewUrl" alt="所选头像预览" />
+              <AvatarImage v-else-if="profile.user.avatar_url" class="avatar" :src="profile.user.avatar_url" alt="用户头像" />
               <div v-else class="avatar avatar--fallback">{{ initials(profile.user.username) }}</div>
               <template v-if="profileEditVisible">
                 <input
@@ -1154,6 +1155,7 @@
 
 
 <script setup>
+import AvatarImage from "../components/AvatarImage.vue";
 import { extractApiError as getErrorText } from "../utils/format";
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from "vue";
 import { RouterLink, useRoute, useRouter } from "vue-router";
@@ -1463,7 +1465,6 @@ const avatarFile = ref(null);
 const avatarPreviewUrl = ref("");
 const avatarMaxUploadBytes = 2 * 1024 * 1024;
 const allowedAvatarMimeTypes = new Set(["image/jpeg", "image/png", "image/webp"]);
-const currentAvatarPreview = computed(() => avatarPreviewUrl.value || profile.value?.user?.avatar_url || "");
 
 const emailChangeForm = reactive({
   email: "",

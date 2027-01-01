@@ -53,7 +53,7 @@
       <div class="moments-layout">
         <section class="feed-column" aria-label="动态信息流">
           <article v-if="canPublish && activeTab !== 'favorites'" class="publisher-card">
-            <img
+            <AvatarImage
               v-if="auth.user?.avatar_url"
               class="avatar avatar-me avatar-image"
               :src="auth.user.avatar_url"
@@ -140,7 +140,7 @@
 
           <article v-for="item in moments" :key="item.id" class="moment-card">
             <header class="moment-head">
-              <img
+              <AvatarImage
                 v-if="item.author?.avatar_url"
                 class="avatar avatar-image"
                 :src="item.author.avatar_url"
@@ -251,7 +251,7 @@
               <section v-if="expandedComments.has(item.id)" class="comments-panel">
                 <div v-if="commentsLoading[item.id]" class="meta">评论加载中...</div>
                 <div v-for="comment in comments[item.id] || []" :key="comment.id" class="comment-row">
-                  <img
+                  <AvatarImage
                     v-if="comment.author?.avatar_url"
                     class="avatar avatar-small avatar-image"
                     :src="comment.author.avatar_url"
@@ -444,6 +444,7 @@
 </template>
 
 <script setup>
+import AvatarImage from "../components/AvatarImage.vue";
 import { extractApiError } from "../utils/format";
 import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
