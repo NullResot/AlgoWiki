@@ -52,14 +52,14 @@
           </details>
         </form>
         <div class="practice-action">
-          <a class="btn btn-accent" :href="'https://www.luogu.com.cn/problem/' + task.id" target="_blank" rel="noopener noreferrer" @click="remember">
+          <a class="btn btn-accent" :href="'https://www.luogu.com.cn/problem/' + task.id" target="_blank" rel="noopener noreferrer">
             去洛谷做 {{ task.id }} <span aria-hidden="true">↗</span>
           </a>
           <RouterLink v-if="next" :to="starterRoute(level, next.id)">下一题 <span>{{ next.skill }}</span> →</RouterLink>
           <RouterLink v-else-if="level === 'start'" :to="starterRoute('basics')">练一组基础题 →</RouterLink>
           <RouterLink v-else :to="practice || { name: 'home' }">{{ practice ? "挑一场真题" : "回训练首页" }} →</RouterLink>
         </div>
-        <p class="footnote">手算只在本页核对。首页会在本机记住这道题。请在洛谷阅读完整题面并提交代码，判题结果以洛谷为准。</p>
+        <p class="footnote">手算只在本页核对。本机允许存储时，可从首页继续这道题。请在洛谷阅读完整题面并提交代码，判题结果以洛谷为准。</p>
       </article>
       <aside class="reading">
         <h2>提交前再试一组</h2>
@@ -74,8 +74,8 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { RouterLink, useRoute } from "vue-router";
 import { useCompetitionZoneNav } from "../composables/useCompetitionZoneNav";
-import { starterCheck, starterRoute, starterTracks } from "../content/starterTasks";
-import { rememberWarmup, stageRoute, zoneRoute } from "../utils/training";
+import { starterCheck, starterTracks } from "../content/starterTasks";
+import { rememberWarmup, stageRoute, starterRoute, zoneRoute } from "../utils/training";
 import { useAuthStore } from "../stores/auth";
 import api from "../services/api";
 
@@ -94,18 +94,15 @@ const next = computed(() => track.value.tasks[position.value + 1]);
 const answer = ref("");
 const result = ref("");
 const hint = ref(false);
-function remember() {
-  rememberWarmup(auth.user?.id, level.value, task.value);
-}
 function check() {
   result.value = starterCheck(answer.value, task.value);
-  if (result.value !== "invalid") remember();
 }
-watch(task, () => {
+watch([task, invalidTask], () => {
   answer.value = "";
   hint.value = false;
   result.value = "";
-});
+  if (!invalidTask.value) rememberWarmup(auth.user?.id, level.value, task.value);
+}, { immediate: true });
 
 const guides = ref<Array<{id: number; title: string; category: string}>>([]);
 const guide = computed(() => {

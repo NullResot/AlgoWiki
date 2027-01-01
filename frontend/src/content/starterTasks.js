@@ -71,7 +71,3 @@ export function starterCheck(raw, task) {
   if (!/^[0-9]{1,8}$/.test(value)) return "invalid";
   return Number(value) === task.answer ? "correct" : "retry";
 }
-
-export function starterRoute(level, id) {
-  return { name: "training", params: { level }, query: id ? { task: id } : {} };
-}

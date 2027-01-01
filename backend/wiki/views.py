@@ -3192,6 +3192,15 @@ class GlobalSearchView(APIView):
         )
 
 
+def image_upload_limit_response(exc: ImageUploadRateLimitError):
+    headers = {"Retry-After": str(exc.retry_after)} if exc.retry_after else {}
+    return Response(
+        {"code": "image_upload_limited", "detail": exc.public_detail},
+        status=status.HTTP_429_TOO_MANY_REQUESTS,
+        headers=headers,
+    )
+
+
 class ImageUploadView(APIView):
     permission_classes = [AuthenticatedAndNotBanned]
 
@@ -3239,7 +3248,7 @@ class ImageUploadView(APIView):
                 upload_bytes=int(getattr(image, "size", 0) or 0),
             )
         except ImageUploadRateLimitError as exc:
-            return Response({"detail": exc.public_detail}, status=status.HTTP_429_TOO_MANY_REQUESTS)
+            return image_upload_limit_response(exc)
         except ValueError:
             return Response({"detail": "图片上传受限，请稍后再试。"}, status=status.HTTP_429_TOO_MANY_REQUESTS)
 
@@ -3510,7 +3519,7 @@ class GalleryImageViewSet(
                 model_cls=GalleryImage,
             )
         except ImageUploadRateLimitError as exc:
-            return Response({"detail": exc.public_detail}, status=status.HTTP_429_TOO_MANY_REQUESTS)
+            return image_upload_limit_response(exc)
         except ValueError:
             return Response({"detail": "图片上传受限，请稍后再试。"}, status=status.HTTP_429_TOO_MANY_REQUESTS)
 
@@ -4449,7 +4458,7 @@ class MomentViewSet(ReviewNoteActionMixin, ActionThrottleMixin, viewsets.ModelVi
                     ),
                 )
             except ImageUploadRateLimitError as exc:
-                return Response({"detail": exc.public_detail}, status=status.HTTP_429_TOO_MANY_REQUESTS)
+                return image_upload_limit_response(exc)
             except ValueError:
                 return Response({"detail": "图片上传受限，请稍后再试。"}, status=status.HTTP_429_TOO_MANY_REQUESTS)
 

@@ -63,7 +63,7 @@
     <section v-if="warmup || resume || pending || progressError || guestCount" class="resume" aria-label="继续上次的训练">
       <div v-if="warmup" class="resume-line">
         <span>上次练习</span>
-        <RouterLink :to="{ name: 'training', params: { level: warmup.level }, query: { task: warmup.id } }">
+        <RouterLink :to="starterRoute(warmup.level, warmup.id)">
           {{ warmup.level === "start" ? "入门题单" : "基础训练" }} · {{ warmup.id }}
         </RouterLink>
         <button type="button" class="forget" aria-label="清除上次练习记录" title="清除本机练习记录" @click="forgetWarmup">×</button>
@@ -104,7 +104,7 @@ import { useAuthStore } from "../../stores/auth";
 import { useCompetitionZoneNav } from "../../composables/useCompetitionZoneNav";
 import { usePracticeProgress } from "../../composables/usePracticeProgress";
 import { contestUrl } from "../../utils/contestCalendar";
-import { lastReading, lastWarmup, readingKey, readingRoute, rememberWarmup, progressLabels, stageRoute, zoneRoute } from "../../utils/training";
+import { lastReading, lastWarmup, readingKey, readingRoute, rememberWarmup, progressLabels, stageRoute, starterRoute, zoneRoute } from "../../utils/training";
 import api from "../../services/api";
 import ContestDesk from "./ContestDesk.vue";
 import CalendarDownload from "./CalendarDownload.vue";
@@ -135,12 +135,12 @@ const choices = computed(() => [
   {
     key: "start", label: "刚入门", title: "从第一道题开始",
     description: "从两个数相加开始。先手算一个样例，再到洛谷提交第一份代码。",
-    action: "看入门题单", to: { name: "training", params: { level: "start" } },
+    action: "看入门题单", to: starterRoute("start"),
   },
   {
     key: "basics", label: "会写代码", title: "把学过的语法用起来",
     description: "从计数到模拟，练习怎么处理边界。遇到卡点可以先看一个提示。",
-    action: "看基础题单", to: { name: "training", params: { level: "basics" } },
+    action: "看基础题单", to: starterRoute("basics"),
   },
   {
     key: "team", label: "组队备赛", title: "挑一场真题，和队友一起练",

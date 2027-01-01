@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { starterCheck, starterRoute, starterTracks } from "../src/content/starterTasks.js";
-import { lastWarmup, rememberWarmup } from "../src/utils/training.js";
+import { starterCheck, starterTracks } from "../src/content/starterTasks.js";
+import { lastWarmup, rememberWarmup, starterRoute } from "../src/utils/training.js";
 
 test("the resume link stores only a track and task id per browser identity", () => {
   const old = globalThis.localStorage;

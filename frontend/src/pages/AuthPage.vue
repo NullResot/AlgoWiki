@@ -563,10 +563,8 @@ function translateAuthError(message) {
     "Please enter a valid mainland China mobile number.": "请输入有效的中国大陆手机号。",
     "Please request a new verification code.": "请先发送新的验证码。",
     "Verification session is invalid.": "验证码会话无效，请重新发送验证码。",
-    "Verification code expired. Please request a new one.": "验证码已过期，请重新发送。",
     "Please enter the verification code.": "请填写短信验证码。",
     "Verification code is incorrect or expired.": "验证码错误或已过期，请核对后重试。",
-    "Too many incorrect attempts. Please request a new verification code.": "验证码错误次数过多，请重新发送验证码。",
   };
   if (exact[text]) return exact[text];
   if (text.includes("too short") && text.includes("at least 8")) {

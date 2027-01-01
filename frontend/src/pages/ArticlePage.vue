@@ -423,6 +423,19 @@ watch([article, renderAttempt], async ([data], _, onCleanup) => {
   }
 });
 
+// The embedded chapter can only measure headings after Vue has mounted the
+// final sanitized markup, which may depend on an asynchronous renderer.
+watch([articleMarkdownRef, renderedHtml, rendering, displayFailed, showEditor], () => {
+  if (!embeddedMode.value || !article.value || rendering.value || showEditor.value) return;
+  const root = articleMarkdownRef.value;
+  if (!root && !displayFailed.value) return;
+  const nodes = root?.querySelectorAll("h1[id], h2[id], h3[id], h4[id], h5[id], h6[id]") || [];
+  const headings = Array.from(nodes, (node, index) => ({
+    index, anchorId: node.id, level: Number(node.tagName[1]), text: node.textContent.trim(),
+  })).filter((item) => item.text && item.anchorId.startsWith(ARTICLE_HEADING_ID_PREFIX));
+  emit("loaded", { id: article.value.id, title: article.value.title, headings });
+}, { flush: "post" });
+
 function normalizeAnchorText(text) {
   return text
     .trim()
@@ -674,7 +687,6 @@ async function loadArticle() {
     });
     if (!requests.isCurrent("article", controller)) return;
     applyArticleData(data);
-    emit("loaded", data);
     rememberArticle(auth.user?.id, data, embeddedMode.value ? route.query.category : "");
     document.title = data.title + " · AlgoWiki";
   } catch (error) {

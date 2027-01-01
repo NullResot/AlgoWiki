@@ -81,9 +81,10 @@ class ImageUploadValidationError(ValueError):
 class ImageUploadRateLimitError(ValueError):
     """A controlled image upload limit message that is safe to show to users."""
 
-    def __init__(self, message: str):
+    def __init__(self, message: str, *, retry_after: int | None = None):
         super().__init__(message)
         self.public_detail = message
+        self.retry_after = retry_after
 
 
 @dataclass(slots=True)
@@ -534,7 +535,9 @@ def _check_cache_window_limit(
     )
     if used > limit:
         wait = window_seconds - int(now_ts % window_seconds)
-        raise ImageUploadRateLimitError(f"{exceeded_message}，请等待 {_format_time_wait(wait)}后再试。")
+        raise ImageUploadRateLimitError(
+            f"{exceeded_message}，请等待 {_format_time_wait(wait)}后再试。", retry_after=wait
+        )
 
 
 def enforce_image_upload_rate_limit(
@@ -610,7 +613,9 @@ def enforce_image_upload_rate_limit(
         )
         if count > burst_limit:
             wait = burst_window_seconds - int(now.timestamp() % burst_window_seconds)
-            raise ImageUploadRateLimitError(f"上传过快，请等待 {_format_time_wait(wait)}后再试。")
+            raise ImageUploadRateLimitError(
+                f"上传过快，请等待 {_format_time_wait(wait)}后再试。", retry_after=wait
+            )
 
     last_key = f"{scope}:last"
     if min_interval_seconds > 0 and not cache.add(
@@ -626,7 +631,7 @@ def enforce_image_upload_rate_limit(
             elapsed = max(0, now.timestamp() - last_upload)
             wait = max(1, math.ceil(min_interval_seconds - elapsed))
         raise ImageUploadRateLimitError(
-            f"上传过于频繁，请等待 {_format_time_wait(wait)}后再试。"
+            f"上传过于频繁，请等待 {_format_time_wait(wait)}后再试。", retry_after=wait
         )
 
     _check_cache_window_limit(

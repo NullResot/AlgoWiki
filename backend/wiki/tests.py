@@ -1648,7 +1648,7 @@ class ImageUploadApiTests(APITestCase):
         self.client.credentials(HTTP_AUTHORIZATION=f"Token {self.admin_token.key}")
         with patch(
             "wiki.views.enforce_image_upload_rate_limit",
-            side_effect=ImageUploadRateLimitError("上传过快，请稍后再试。"),
+            side_effect=ImageUploadRateLimitError("上传过快，请稍后再试。", retry_after=9),
         ):
             response = self.client.post(
                 "/api/uploads/image/",
@@ -1657,6 +1657,8 @@ class ImageUploadApiTests(APITestCase):
             )
         self.assertEqual(response.status_code, 429)
         self.assertEqual(response.data["detail"], "上传过快，请稍后再试。")
+        self.assertEqual(response.data["code"], "image_upload_limited")
+        self.assertEqual(response["Retry-After"], "9")
 
     def test_image_decoder_value_error_is_wrapped_in_public_message(self):
         with patch("wiki.image_security.Image.open", side_effect=ValueError("decoder-path=private-value")):

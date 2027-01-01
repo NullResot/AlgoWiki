@@ -84,7 +84,9 @@ export function extractApiError(error, fallback = "操作失败，请稍后重�
     const text = value.trim();
     if (!text || /^\s*<(?:!doctype|html|body)\b/i.test(text)) return "";
     const limit = /^Ensure this field has no more than (\d+) characters\.$/.exec(text);
-    return limit ? "最多填写 " + limit[1] + " 个字符。" : commonMessages.get(text) || translate(text);
+    if (limit) return "最多填写 " + limit[1] + " 个字符。";
+    const localized = translate(text);
+    return localized && localized !== text ? localized : commonMessages.get(text) || text;
   };
   const asText = (value) => Array.isArray(value)
     ? value.map(message).filter(Boolean).join("；")

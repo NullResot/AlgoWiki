@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { extractApiError } from "../src/utils/format.js";
+import api from "../src/services/api.js";
 
 const feedback = (data) => extractApiError({ response: { data } }, "请重试。");
 
@@ -29,4 +30,28 @@ test("prefer a public service message and provide a fallback for empty responses
   assert.equal(feedback("<!doctype html><body>502</body>"), "请重试。");
   assert.equal(feedback(["网络较慢。", { other: "info" }]), "网络较慢。");
   assert.equal(feedback({ request_id: "trace" }), "请重试。");
+});
+
+test("registration can suggest leaving an optional email blank without changing other forms", () => {
+  const error = { response: { data: { email: ["This email is already in use."] } } };
+  assert.equal(extractApiError(error, "", () => "此邮箱已被使用，可以留空。"), "此邮箱已被使用，可以留空。");
+  assert.equal(extractApiError(error), "此邮箱已被使用，请换一个。");
+});
+
+test("upload cooldown details survive the Axios interceptor while unmarked 429s stay generic", async () => {
+  const detail = "上传过于频繁，请等待 24 秒后再试。";
+  for (const code of ["image_upload_limited", "unknown"]) {
+    const adapter = async (config) => {
+      const error = new Error("Throttled");
+      error.config = config;
+      error.response = { status: 429, headers: { "retry-after": "24" }, data: { code, detail } };
+      throw error;
+    };
+    await assert.rejects(api.post("/uploads/image/", {}, { adapter }), (error) => {
+      const message = extractApiError(error);
+      assert.equal(message, code === "image_upload_limited" ? detail : "操作过于频繁，请在 24 秒后重试。");
+      assert.equal(error.response.data.retry_after_seconds, 24);
+      return true;
+    });
+  }
 });

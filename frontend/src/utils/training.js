@@ -69,6 +69,10 @@ export function readingRoute(row) {
     : { name: "article", params: { id: row.id } };
 }
 
+export function starterRoute(level, id) {
+  return { name: "training", params: { level }, query: id ? { task: id } : {} };
+}
+
 function warmupKey(userId) {
   return userId ? "algowiki_warmup_user_" + userId : "algowiki_warmup_guest";
 }
