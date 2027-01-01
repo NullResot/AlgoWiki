@@ -102,6 +102,14 @@ REST API 保留原始字段。需要补充展示时返回 `practice_display`，�
 
 用 Chrome 的模拟时钟停在北京时间 23:59，给首页一场次日 20:00 的模拟比赛。原版在 00:01 仍显示月日。修正后，页面原有的分钟检查和标签页重新可见都会按北京时间更新「今天」。只跨日期时，赛程概览总计仍为首屏的一个请求。另测模拟开赛、结束，均重新取得赛程，界面依次展示开始时间、进行中和下一场比赛。
 
+## 发布时仍开着旧标签页
+
+在测试站上打开训练首页，保持标签页，等待静态文件变更后点击「历年补题」。原先旧脚本找不到时，两个重载处理器都读取旧地址，第一次操作会回到首页。[Vite 的加载错误说明](https://vite.dev/guide/build.html#load-error-handling)和[Vue Router 的导航顺序](https://router.vuejs.org/guide/advanced/navigation-guards.html#the-full-navigation-resolution-flow)解释了为什么此时要取路由目标。
+
+恢复处理放在权限检查之后。已知站内页面缺少路由脚本时，仅自动重新打开目标地址一次，保留查询条件和锚点。浏览器离线或重试仍失败时提供手动操作。如果加载失败的是已经打开的页面中的可选组件，保留当前表单并提示先保存。用旧前端打开且尚未加载过新处理逻辑的标签页仍可能需要手动再点一次。
+
+在本地生产构建中，分别拦截补题页面的路由脚本和按需面板，测试旧脚本一直缺失、缺失后恢复、离线与重连。检查后退路径、搜索词、章节位置以及自动重载次数。失败由浏览器测试模拟，不向学生返回人为错误。
+
 ## 发布和回退
 
 - 先运行 `python backend/manage.py test wiki --settings=config.test_settings`、`python backend/manage.py makemigrations --check --dry-run`。在前端目录执行 `npm ci`、`npm test`、`npm run build`。用 [仓库发布流程](../发布与更新操作手册.md)验收镜像。
