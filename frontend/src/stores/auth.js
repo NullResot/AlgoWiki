@@ -2,6 +2,7 @@ import { defineStore } from "pinia";
 
 import { getCaptchaProof } from "../composables/useCaptcha.js";
 import api from "../services/api.js";
+import { readStoredToken, readStoredUser, saveSession, clearSession, refreshStoredUser } from "../services/authSession.js";
 import {
   clearPhoneVerificationDraft,
   isSamePhoneVerificationPrincipal,
@@ -10,6 +11,8 @@ import { resolveSafeRedirect } from "../utils/format.js";
 
 const ASSISTANT_SESSION_STORAGE_KEY = "algowiki_assistant_session_id_v1";
 const USER_SCOPED_LOCAL_STORAGE_PREFIXES = [
+  "algowiki_reading_user_",
+  "algowiki_stage_user_",
   "algowiki_qa_question_draft_",
   "algowiki_qa_answer_draft_",
   "announcement_banner_user_",
@@ -27,52 +30,24 @@ let pendingSessionToken = "";
 let storageSyncBound = false;
 let storageSyncHandler = null;
 
-function readStoredToken() {
-  if (typeof localStorage === "undefined") return "";
-  try {
-    return localStorage.getItem("algowiki_token") || "";
-  } catch {
-    return "";
-  }
-}
-
-function readStoredUser() {
-  if (typeof localStorage === "undefined") return null;
-  try {
-    const raw = localStorage.getItem("algowiki_user");
-    return raw ? JSON.parse(raw) : null;
-  } catch {
-    try {
-      localStorage.removeItem("algowiki_user");
-    } catch {
-      // Ignore storage access errors.
-    }
-    return null;
-  }
-}
-
 function clearUserScopedStorage() {
-  if (typeof localStorage !== "undefined") {
-    try {
-      localStorage.removeItem(ASSISTANT_SESSION_STORAGE_KEY);
-      const keysToRemove = [];
-      for (let i = 0; i < localStorage.length; i += 1) {
-        const key = localStorage.key(i);
-        if (key && USER_SCOPED_LOCAL_STORAGE_PREFIXES.some((prefix) => key.startsWith(prefix))) {
-          keysToRemove.push(key);
-        }
+  try {
+    localStorage.removeItem(ASSISTANT_SESSION_STORAGE_KEY);
+    const keysToRemove = [];
+    for (let i = 0; i < localStorage.length; i += 1) {
+      const key = localStorage.key(i);
+      if (key && USER_SCOPED_LOCAL_STORAGE_PREFIXES.some((prefix) => key.startsWith(prefix))) {
+        keysToRemove.push(key);
       }
-      keysToRemove.forEach((key) => localStorage.removeItem(key));
-    } catch {
-      // Ignore storage access errors.
     }
+    keysToRemove.forEach((key) => localStorage.removeItem(key));
+  } catch {
+    // Ignore storage access errors.
   }
-  if (typeof sessionStorage !== "undefined") {
-    try {
-      USER_SCOPED_SESSION_STORAGE_KEYS.forEach((key) => sessionStorage.removeItem(key));
-    } catch {
-      // Ignore storage access errors.
-    }
+  try {
+    USER_SCOPED_SESSION_STORAGE_KEYS.forEach((key) => sessionStorage.removeItem(key));
+  } catch {
+    // Ignore storage access errors.
   }
 }
 
@@ -100,10 +75,7 @@ export const useAuthStore = defineStore("auth", {
       this.sessionVerified = Boolean(token && user);
       pendingSessionVerification = null;
       pendingSessionToken = "";
-      if (typeof localStorage !== "undefined") {
-        localStorage.setItem("algowiki_token", token);
-        localStorage.setItem("algowiki_user", JSON.stringify(user));
-      }
+      saveSession(token, user);
     },
     clearAuth() {
       this.token = "";
@@ -113,10 +85,7 @@ export const useAuthStore = defineStore("auth", {
       pendingSessionToken = "";
       clearPhoneVerificationDraft();
       clearUserScopedStorage();
-      if (typeof localStorage !== "undefined") {
-        localStorage.removeItem("algowiki_token");
-        localStorage.removeItem("algowiki_user");
-      }
+      clearSession();
     },
     syncFromStorage() {
       const nextToken = readStoredToken();
@@ -206,15 +175,13 @@ export const useAuthStore = defineStore("auth", {
     async fetchMe() {
       const activeToken = this.token;
       if (!activeToken) return null;
-      const { data } = await api.get("/me/", { __skipAuthRetry: true });
+      const { data } = await api.get("/me/", { params: { view: "session" }, __skipAuthRetry: true });
       if (this.token !== activeToken) {
         return null;
       }
       this.user = data.user;
       this.sessionVerified = true;
-      if (typeof localStorage !== "undefined") {
-        localStorage.setItem("algowiki_user", JSON.stringify(data.user));
-      }
+      refreshStoredUser(activeToken, data.user);
       return data;
     },
     async verifySession() {

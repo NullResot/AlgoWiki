@@ -2,10 +2,9 @@
   <section class="search-page">
     <header class="search-head">
       <div>
-        <p class="search-kicker">GLOBAL SEARCH</p>
         <h1>全站搜索</h1>
         <p class="search-subtitle">
-          搜索竞赛 Wiki、Trick、赛事、文档与动态<span v-if="auth.isManager">；管理员可同时检索管理内容</span>。
+          查文章、解题技巧、赛事、文档和动态<span v-if="auth.isManager">，也可以检索管理内容</span>。
         </p>
       </div>
       <form class="search-form" role="search" @submit.prevent="submitSearch">
@@ -40,6 +39,10 @@
       </form>
     </header>
 
+    <nav v-if="suggestions.length" class="search-intents" aria-label="直接打开常用功能">
+      <span>{{ query ? "你可能想去" : "常用功能" }}</span>
+      <RouterLink v-for="entry in suggestions" :key="entry.label" :to="entry.to">{{ entry.label }}</RouterLink>
+    </nav>
     <section v-if="query" class="search-state" aria-live="polite">
       <span v-if="loading && !groupsWithHits.length">正在搜索“{{ query }}”...</span>
       <span v-else-if="loading">正在更新“{{ query }}”的搜索结果...</span>
@@ -92,8 +95,9 @@
 
     <EmptyErrorState
       v-else-if="!loading && !errorMessage && !groupsWithHits.length"
-      title="没有找到匹配结果"
-      description="可以换一个更短的关键词，或使用内容 ID 直接检索。"
+      title="试试只搜索关键词"
+      description="例如把「今年西安赛站的报名通知」改为「西安」，或直接搜题号和算法名。"
+      action-label="清空关键词" @action="clearSearchInput"
     />
 
     <section v-else class="search-results" :class="{ 'is-loading': loading }">
@@ -180,6 +184,9 @@ import { useRequestControllers } from "../composables/useRequestControllers";
 import api, { isRequestCanceled } from "../services/api";
 import { useAuthStore } from "../stores/auth";
 import { formatDate } from "../utils/format";
+import { useCompetitionZoneNav } from "../composables/useCompetitionZoneNav";
+import { useSectionNav } from "../composables/useSectionNav";
+import { zoneRoute } from "../utils/training";
 
 const route = useRoute();
 const router = useRouter();
@@ -224,6 +231,29 @@ const scopeTabs = computed(() => {
   ];
 });
 
+const { competitionZoneNav } = useCompetitionZoneNav();
+const { sectionNav } = useSectionNav();
+const suggestions = computed(() => {
+  const stage = sectionNav.value.find((item) => item.label.includes("阶段任务"));
+  const entries = [
+    { label: "入门路线", match: /入门|萌新|新手|怎么学|零基础|训练路线/, to: { name: "wiki", query: stage ? { category: stage.slug } : {} } },
+    { label: "历年补题", match: /补题|真题|往年|历年|题库|回放|upsolve/i, to: zoneRoute(competitionZoneNav.value, "practice") },
+    { label: "线上赛历", match: /赛历|日历|线上赛|比赛时间|codeforces|atcoder|牛客|洛谷/i, to: zoneRoute(competitionZoneNav.value, "calendar") },
+    { label: "解题技巧", match: /技巧|trick|解法|二分|图论|动态规划/i, to: zoneRoute(competitionZoneNav.value, "tricks") },
+    { label: "线下赛程", match: /区域赛|邀请赛|icpc|ccpc|赛站|线下赛/i, to: zoneRoute(competitionZoneNav.value, "schedule") },
+    { label: "赛事公告", match: /报名|公告|通知|邀请函/, to: zoneRoute(competitionZoneNav.value, "notice") },
+    { label: "高校校队调研", match: /学校|高校|校队|保研|经费|问卷|大学/, to: { name: "school-surveys" } },
+    { label: "每日讨论", match: /讨论|话题|每日一问/, to: { name: "pulse-discussions" } },
+    { label: "每日挑战", match: /每日挑战|每日一题|签到|脉冲/, to: { name: "pulse", query: { focus: "challenge" } } },
+    { label: "问题反馈", match: /反馈|工单|建议|报错|bug/i, to: { name: "profile-section", params: { section: "feedback" } }, },
+    { label: "我的收藏", match: /收藏|书签/, to: { name: "profile-section", params: { section: "stars" } } },
+    { label: "学习记录", match: /进度|复盘|待补/, to: { name: "profile-section", params: { section: "learning" } } },
+  ].filter((item) => item.to);
+  if (!query.value) return entries.slice(0, 5);
+  const matched = entries.filter((item) => item.match.test(query.value));
+  return matched.length || loading.value || groupsWithHits.value.length ? matched.slice(0, 4) : entries.slice(0, 4);
+});
+
 const resultSummary = computed(() => {
   const total = scopeTabs.value.find((item) => item.key === "all")?.count || 0;
   if (!total) return `没有找到“${query.value}”的匹配结果。`;
@@ -259,6 +289,7 @@ function highlightSegments(text, keyword) {
 
 async function clearSearchInput() {
   searchInput.value = "";
+  if (route.query.q) await router.replace({ name: "search" });
   await nextTick();
   searchInputRef.value?.focus();
 }
@@ -321,7 +352,10 @@ async function loadMoreForGroup(group) {
 }
 
 async function loadSearch() {
+  requests.cancel("search-more");
+  loadingMoreGroup.value = "";
   const nextQuery = normalizeQuery(route.query.q);
+  if (query.value !== nextQuery) groups.value = [];
   query.value = nextQuery;
   searchInput.value = nextQuery;
   errorMessage.value = "";
@@ -429,10 +463,13 @@ watch(
 </script>
 
 <style scoped>
+.search-intents { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; font-size: 14px; color: var(--muted); }
+.search-intents a { color: var(--accent); background: var(--accent-soft); font-weight: 600; padding: 8px 14px; border-radius: 8px; }
+.search-intents a:hover { text-decoration: underline; }
 .search-page {
   width: min(1120px, calc(100vw - 32px));
   margin: 0 auto;
-  padding: clamp(28px, 4vw, 56px) 0 72px;
+  padding: clamp(16px, 2vw, 30px) 0 72px;
   display: grid;
   gap: 22px;
 }
@@ -456,7 +493,7 @@ watch(
   margin: 0;
   color: var(--text-strong);
   font-family: var(--font-display);
-  font-size: clamp(34px, 5vw, 56px);
+  font-size: clamp(30px, 3.4vw, 40px);
   line-height: 1;
 }
 

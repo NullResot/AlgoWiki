@@ -1,23 +1,20 @@
 <template>
   <section class="competition-zone">
+    <nav class="zone-tabs" aria-label="比赛与补题栏目">
+      <RouterLink
+        v-for="section in resolvedZoneSections" :key="section.key"
+        :to="{ name: 'competitions', query: { tab: section.key } }"
+        custom v-slot="{ href, navigate }"
+      >
+        <a :href="href" :aria-current="section.key === activeTab ? 'page' : null" @click="navigate">{{ sectionTitle(section) }}</a>
+      </RouterLink>
+    </nav>
     <header class="zone-header">
-      <h1>{{ activeSection?.title || "赛事专区" }}</h1>
-      <section
-        v-if="activeBuiltinView !== 'calendar'"
-        class="zone-description markdown"
-        v-html="activeSectionDescriptionHtml"
-      ></section>
+      <h1>{{ sectionTitle(activeSection) || "比赛与补题" }}</h1>
+      <p v-if="activeSectionDescription" class="zone-description">{{ activeSectionDescription }}</p>
     </header>
 
     <section v-if="activeBuiltinView === 'schedule'" class="zone-block">
-      <div class="zone-contributors">
-        <ContributorsPanel
-          :contributors="schedulePageContributors"
-          title="本页录入者"
-          creator-badge-text="录入者"
-          empty-text="当前页面暂无录入者"
-        />
-      </div>
       <section class="schedule-filter-card">
         <div class="schedule-filter-row">
           <label class="schedule-filter-field schedule-filter-field--search">
@@ -320,17 +317,18 @@
           </tbody>
         </table>
       </div>
-    </section>
-
-    <section v-else-if="activeBuiltinView === 'notice'" class="zone-block">
+      <p class="zone-resource">需要赛站群聊或榜单？<a href="https://acmer.info/" rel="noopener noreferrer" target="_blank">查看 ACMer.info ↗</a></p>
       <div class="zone-contributors">
         <ContributorsPanel
-          :contributors="noticePageContributors"
+          :contributors="schedulePageContributors"
           title="本页录入者"
           creator-badge-text="录入者"
           empty-text="当前页面暂无录入者"
         />
       </div>
+    </section>
+
+    <section v-else-if="activeBuiltinView === 'notice'" class="zone-block">
 
       <div class="notice-layout">
         <aside class="notice-filter">
@@ -403,7 +401,7 @@
           </div>
         </aside>
 
-        <div ref="noticeMainRef" class="notice-main">
+        <div class="notice-main">
         <Transition name="aw-collapse">
           <section v-if="canSubmitCompetition && (showNoticeEditor || editingNoticeId)" ref="noticeEditorRef" class="editor-card">
             <div class="editor-card-head">
@@ -428,6 +426,7 @@
                 </select>
                 <input v-model.trim="noticeForm.title" class="input form-span" placeholder="公告标题" required />
               </div>
+              <RouterLink to="/extra/about?doc=announcement-guide" class="zone-resource form-span">查看赛事公告填写规范</RouterLink>
               <textarea v-model="noticeForm.content_md" class="textarea notice-textarea" rows="18" placeholder="Markdown 公告内容" required></textarea>
               <label v-if="canManageCompetition" class="switch-line">
                 <input type="checkbox" v-model="noticeForm.is_visible" />
@@ -512,13 +511,21 @@
                     <template v-if="isSeriesWithYear(item.series)"> · {{ item.year }} · {{ stageText(item.stage) }}</template>
                     · {{ formatDateTime(item.published_at || item.created_at) }}
                   </p>
-                  <section class="markdown" v-html="renderMarkdown(item.content_md || '')"></section>
+                  <RichText :text="item.content_md || ''" />
                 </section>
               </Transition>
             </article>
           </div>
         </div>
         </div>
+      </div>
+      <div class="zone-contributors">
+        <ContributorsPanel
+          :contributors="noticePageContributors"
+          title="本页录入者"
+          creator-badge-text="录入者"
+          empty-text="当前页面暂无录入者"
+        />
       </div>
     </section>
 
@@ -531,18 +538,16 @@
 </template>
 
 <script setup>
-import { computed, nextTick, onMounted, reactive, ref, watch } from "vue";
-import { useRoute, useRouter } from "vue-router";
+import { computed, defineAsyncComponent, nextTick, onMounted, reactive, ref, watch } from "vue";
+import { RouterLink, useRoute, useRouter } from "vue-router";
 
-import CompetitionPracticePanel from "../components/CompetitionPracticePanel.vue";
+import { sectionTitle } from "../utils/training";
 import ContributorsPanel from "../components/ContributorsPanel.vue";
 import EmptyErrorState from "../components/EmptyErrorState.vue";
 import SkeletonBlock from "../components/SkeletonBlock.vue";
-import { useMarkdownCodeCopy } from "../composables/useMarkdownCodeCopy";
 import { useRequestControllers } from "../composables/useRequestControllers";
 import { useCompetitionZoneNav } from "../composables/useCompetitionZoneNav";
 import api, { isRequestCanceled } from "../services/api";
-import { renderMarkdown } from "../services/markdown";
 import { useAuthStore } from "../stores/auth";
 import { useUiStore } from "../stores/ui";
 import { aggregateCreatorContributors } from "../utils/contributors";
@@ -550,8 +555,11 @@ import { extractApiError } from "../utils/format";
 import { safeScrollIntoView } from "../utils/motion";
 import { sortScheduleRows } from "../utils/scheduleSort";
 import { sanitizeHref } from "../utils/url";
-import CompetitionCalendarPage from "./CompetitionCalendarPage.vue";
-import ExtraPage from "./ExtraPage.vue";
+
+const CompetitionPracticePanel = defineAsyncComponent(() => import("../components/CompetitionPracticePanel.vue"));
+const CompetitionCalendarPage = defineAsyncComponent(() => import("./CompetitionCalendarPage.vue"));
+const ExtraPage = defineAsyncComponent(() => import("./ExtraPage.vue"));
+const RichText = defineAsyncComponent(() => import("../components/RichText.vue"));
 
 const route = useRoute();
 const router = useRouter();
@@ -559,13 +567,6 @@ const auth = useAuthStore();
 const ui = useUiStore();
 const requests = useRequestControllers();
 const { competitionZoneNav, loadCompetitionZoneNav } = useCompetitionZoneNav();
-
-const FALLBACK_ZONE_SECTIONS = [
-  { key: "calendar", title: "常规赛", target_type: "builtin", builtin_view: "calendar", page_slug: "" },
-  { key: "tricks", title: "trick技巧", target_type: "builtin", builtin_view: "tricks", page_slug: "" },
-  { key: "schedule", title: "锦标赛", target_type: "builtin", builtin_view: "schedule", page_slug: "" },
-  { key: "notice", title: "赛事公告", target_type: "builtin", builtin_view: "notice", page_slug: "" },
-];
 
 const FILTER_ALL = "all";
 const SERIES_LABELS = { icpc: "ICPC", ccpc: "CCPC", lanqiao: "蓝桥杯", tianti: "天梯赛" };
@@ -598,44 +599,27 @@ const DEFAULT_NOTICE_SERIES = Object.entries(SERIES_LABELS).map(([key, name]) =>
   })),
 }));
 
-const resolvedZoneSections = computed(() => (competitionZoneNav.value.length ? competitionZoneNav.value : FALLBACK_ZONE_SECTIONS));
+const resolvedZoneSections = competitionZoneNav;
 const activeTab = ref("calendar");
 const canManageCompetition = computed(() => auth.isSchoolOrHigher);
 const canSubmitCompetition = computed(() => auth.isAuthenticated);
 const activeSection = computed(() => resolvedZoneSections.value.find((item) => item.key === activeTab.value) || resolvedZoneSections.value[0] || null);
 const activeBuiltinView = computed(() => (activeSection.value?.target_type === "builtin" ? String(activeSection.value.builtin_view || "").trim() : ""));
 const activeCustomPageSlug = computed(() => (activeSection.value?.target_type === "page" ? String(activeSection.value.page_slug || "").trim() : ""));
-const activeSectionDescription = computed(() => {
-  const mapping = {
-    calendar: "集中查看近期常规线上赛程安排。",
-    tricks: "整理赛时技巧、经验与踩坑记录。",
-    schedule: "维护锦标赛与对应公告入口。",
-    notice: "发布并归档各类赛事公告。",
-    practice: "整理补题链接与练习入口。",
-  };
-  return mapping[activeBuiltinView.value] || "当前分区为管理员可配置的自定义页面。";
-});
-const activeSectionDescriptionHtml = computed(() => {
-  if (activeBuiltinView.value === "tricks") {
-    return renderMarkdown(
-      "提交 Trick 前务必查阅 [Trick规范手册](/extra/about?doc=trick-guide) 了解规范。\n\nTrick 贡献值相关说明可查阅 [Trick 页面贡献值与投票规则](/extra/about?doc=trick-regulation) 进行了解。",
-    );
-  }
-  if (activeBuiltinView.value === "notice") {
-    return renderMarkdown(
-      "填写公告前，请先查阅 [赛事公告规范手册](/extra/about?doc=announcement-guide) 了解规范，或依照内容文本框的默认模板进行填写",
-    );
-  }
-  if (activeBuiltinView.value === "schedule") {
-    return renderMarkdown("更全面的群聊收集以及比赛榜单可跳转到 [ACMer.info](https://acmer.info/)");
-  }
-  return renderMarkdown(activeSectionDescription.value || "");
-});
+const activeSectionDescription = computed(() => ({
+  calendar: "按平台查找线上比赛，时间均为北京时间。",
+  tricks: "按关键词或算法分类找思路。打开卡片查看完整讲解和例题。",
+  schedule: "查找 ICPC、CCPC 等赛站的时间、地点和报名公告。",
+  notice: "按赛事查找邀请函、报名条件与重要通知。",
+  practice: "选择赛站，打开题库练习。未完成的场次可以在首页继续。",
+})[activeBuiltinView.value] || "");
 
 const scheduleYears = ref([new Date().getFullYear()]);
 const activeScheduleYear = ref(new Date().getFullYear());
-const scheduleRows = ref([]);
 const allScheduleRows = ref([]);
+const scheduleRows = computed(() => allScheduleRows.value.filter(
+  (row) => Number(String(row.event_date).slice(0, 4)) === Number(activeScheduleYear.value)
+));
 const noticeOptions = ref([]);
 const loadingSchedules = ref(false);
 const schedulesError = ref("");
@@ -676,9 +660,6 @@ const showNoticeEditor = ref(false);
 const noticeInitialized = ref(false);
 const editingNoticeId = ref(null);
 const noticeEditorRef = ref(null);
-const noticeMainRef = ref(null);
-
-useMarkdownCodeCopy(noticeMainRef, () => [activeNoticeId.value, noticeRows.value]);
 const NOTICE_CONTENT_TEMPLATE = `比赛名称：XXXX年 [ICPC/CCPC] XX[省/市] [区域赛/邀请赛/省赛/邀请赛暨省赛]
 
 比赛时间：XXXX 年 XX 月 XX 日
@@ -763,7 +744,7 @@ const scheduleFilterSummary = computed(() => {
   return `共 ${scheduleRows.value.length} 场锦标赛，当前显示 ${filteredScheduleRows.value.length} 场${suffix}`;
 });
 const noticePageContributors = computed(() =>
-  aggregateCreatorContributors(noticeOptions.value, {
+  aggregateCreatorContributors(noticeOptions.value.length ? noticeOptions.value : noticeRows.value, {
     userKey: "created_by",
     getTime: (item) => item?.published_at || item?.created_at || null,
   }),
@@ -780,7 +761,9 @@ const formStageOptions = computed(() => getStageOptionsBySeries(noticeForm.serie
 
 function normalizeZoneTab(value) {
   const key = String(value || "").trim();
-  return resolvedZoneSections.value.some((item) => item.key === key) ? key : resolvedZoneSections.value[0]?.key || "calendar";
+  return resolvedZoneSections.value.find((item) => item.key === key)?.key
+    || resolvedZoneSections.value.find((item) => item.builtin_view === key)?.key
+    || resolvedZoneSections.value[0]?.key || "calendar";
 }
 function normalizePositiveId(value) {
   const normalized = Number.parseInt(String(value || "").trim(), 10);
@@ -959,7 +942,7 @@ async function applyRouteScheduleQuery(rawScheduleId) {
     activeScheduleYear.value = year;
   }
   if (activeBuiltinView.value === "schedule") {
-    await loadSchedules();
+    resetScheduleFilters();
     await nextTick();
     safeScrollIntoView(document.getElementById(scheduleRowId(target)), {
       behavior: "smooth",
@@ -992,43 +975,24 @@ function resetScheduleForm() {
   scheduleForm.qq_group = "";
   scheduleForm.announcement = "";
 }
-async function loadScheduleYears() {
-  const controller = requests.replace("schedule-years");
-  try {
-    const rows = await fetchAll("/competition-schedules/", {}, controller.signal);
-    if (!requests.isCurrent("schedule-years", controller)) return;
-    allScheduleRows.value = rows;
-    const years = rows.map((item) => Number(String(item.event_date || "").slice(0, 4))).filter(Number.isFinite);
-    scheduleYears.value = [...new Set(years)].sort((a, b) => b - a);
-    if (!scheduleYears.value.length) scheduleYears.value = [new Date().getFullYear()];
-    if (!scheduleYears.value.includes(Number(activeScheduleYear.value))) activeScheduleYear.value = scheduleYears.value[0];
-  } catch (error) {
-    if (isRequestCanceled(error) || !requests.isCurrent("schedule-years", controller)) return;
-    allScheduleRows.value = [];
-    throw error;
-  } finally {
-    requests.release("schedule-years", controller);
-  }
-}
 async function loadSchedules() {
   const controller = requests.replace("schedules");
   loadingSchedules.value = true;
   schedulesError.value = "";
   try {
-    const nextRows = await fetchAll("/competition-schedules/", { year: Number(activeScheduleYear.value) }, controller.signal);
+    const rows = await fetchAll("/competition-schedules/", {}, controller.signal);
     if (!requests.isCurrent("schedules", controller)) return;
-    scheduleRows.value = nextRows;
+    allScheduleRows.value = rows;
+    const years = rows.map((item) => Number(String(item.event_date || "").slice(0, 4))).filter(Boolean);
+    scheduleYears.value = [...new Set(years)].sort((a, b) => b - a);
+    if (!scheduleYears.value.length) scheduleYears.value = [new Date().getFullYear()];
+    if (!scheduleYears.value.includes(Number(activeScheduleYear.value))) activeScheduleYear.value = scheduleYears.value[0];
   } catch (error) {
     if (isRequestCanceled(error) || !requests.isCurrent("schedules", controller)) return;
-    const msg = extractApiError(error, "锦标赛加载失败");
-    schedulesError.value = msg;
-    if (!scheduleRows.value.length) {
-      ui.error(msg);
-    }
+    schedulesError.value = extractApiError(error, "线下赛程加载失败");
+    ui.error(schedulesError.value);
   } finally {
-    if (requests.release("schedules", controller)) {
-      loadingSchedules.value = false;
-    }
+    if (requests.release("schedules", controller)) loadingSchedules.value = false;
   }
 }
 
@@ -1073,9 +1037,9 @@ async function submitSchedule() {
       const { data } = await api.post("/competition-schedules/", payload);
       ui.success(data?.status === "pending" ? "锦标赛已提交，等待管理员审核" : "锦标赛已新增");
     }
-    if (editingScheduleId.value) ui.success("锦标赛已更新");
+    if (editingScheduleId.value) ui.success("赛程已更新");
     closeScheduleEditor();
-    await Promise.all([loadScheduleYears(), loadSchedules()]);
+    await loadSchedules();
   } catch (error) {
     ui.error(extractApiError(error, "锦标赛提交失败"));
   } finally {
@@ -1099,7 +1063,7 @@ async function removeSchedule(row) {
     await api.delete(`/competition-schedules/${row.id}/`);
     ui.success("赛事记录已删除");
     if (editingScheduleId.value === row.id) closeScheduleEditor();
-    await Promise.all([loadScheduleYears(), loadSchedules()]);
+    await loadSchedules();
   } catch (error) {
     ui.error(extractApiError(error, "赛事记录删除失败"));
   } finally {
@@ -1348,21 +1312,20 @@ async function removeNotice(item) {
 async function ensureScheduleLoaded(force = false) {
   if (scheduleInitialized.value && !force) return;
   scheduleInitialized.value = true;
-  await Promise.all([loadScheduleYears(), loadNoticeOptions()]);
   await loadSchedules();
 }
 
 async function ensureNoticeLoaded(force = false) {
   if (noticeInitialized.value && !force) return;
   noticeInitialized.value = true;
-  await Promise.all([loadNoticeTaxonomy(), loadNoticeOptions()]);
+  await loadNoticeTaxonomy();
   resetNoticeForm();
   await loadNotices();
 }
 
 watch(() => route.query.tab, (value) => { activeTab.value = normalizeZoneTab(value); }, { immediate: true });
 watch(() => resolvedZoneSections.value, () => { const normalized = normalizeZoneTab(route.query.tab); activeTab.value = normalized; syncZoneTabToRoute(normalized); }, { deep: true });
-watch(() => activeScheduleYear.value, () => { if (activeBuiltinView.value === "schedule") loadSchedules(); });
+watch(showScheduleEditor, (open) => { if (open && !noticeOptions.value.length) loadNoticeOptions(); });
 watch(() => activeSeries.value, () => { normalizeNoticeFilter(); if (activeBuiltinView.value === "notice") loadNotices(); });
 watch(() => [activeNoticeYear.value, activeStage.value], () => { if (activeBuiltinView.value === "notice") loadNotices(); });
 watch(
@@ -1428,12 +1391,22 @@ onMounted(async () => {
 </script>
 
 <style scoped>
-.competition-zone { width: min(1440px, 100%); margin: 0 auto; display: grid; gap: 20px; }
-.zone-header { display: grid; gap: 6px; }
-.zone-header h1 { font-size: clamp(32px, 3vw, 44px); }
-.zone-description { color: var(--muted); }
-.zone-description :deep(p) { margin: 0; }
-.zone-description :deep(a) { color: var(--link); text-decoration: underline; text-underline-offset: 2px; }
+.competition-zone { width: min(1240px, 100%); margin: 0 auto; display: grid; grid-template-columns: minmax(0,1fr); gap: 16px; }
+.zone-tabs { display: flex; gap: 7px; flex-wrap: wrap; align-items: center; }
+.zone-tabs a { font-size: 14px; line-height: 22px; color: var(--text-soft); padding: 8px 13px; border-radius: 8px; }
+.zone-tabs a:hover { background: var(--surface-strong); color: var(--accent); }
+.zone-tabs a[aria-current] { background: var(--accent-soft); color: var(--accent); font-weight: 700; }
+.zone-header { display: flex; align-items: baseline; flex-wrap: wrap; gap: 6px 18px; }
+.zone-header h1 { font-size: clamp(25px, 2.45vw, 34px); line-height: 1.35; }
+.zone-description, .zone-resource { color: var(--muted); font-size: 14px; margin: 0; }
+.zone-resource a, a.zone-resource { color: var(--link); text-decoration: underline; }
+@media (max-width: 650px) {
+  .competition-zone { gap: 12px; }
+  .zone-tabs { gap: 4px; }
+  .zone-tabs a { font-size: 13px; padding: 6px 7px; }
+  .zone-header { display: grid; gap: 4px; }
+  .zone-description { font-size: 13px; }
+}
 .meta { color: var(--muted); }
 .zone-block { display: grid; gap: 16px; }
 .zone-contributors {
@@ -1679,19 +1652,19 @@ onMounted(async () => {
 }
 .schedule-filter-tag--year {
   background: color-mix(in srgb, #10b981 14%, var(--surface-strong));
-  color: color-mix(in srgb, #10b981 82%, var(--text-strong));
+  color: color-mix(in srgb, #10b981 55%, var(--text-strong));
 }
 .schedule-filter-tag--category {
   background: color-mix(in srgb, #3b82f6 14%, var(--surface-strong));
-  color: color-mix(in srgb, #3b82f6 82%, var(--text-strong));
+  color: color-mix(in srgb, #3b82f6 55%, var(--text-strong));
 }
 .schedule-filter-tag--place {
   background: color-mix(in srgb, #f97316 14%, var(--surface-strong));
-  color: color-mix(in srgb, #f97316 82%, var(--text-strong));
+  color: color-mix(in srgb, #f97316 55%, var(--text-strong));
 }
 .schedule-filter-tag--status {
   background: color-mix(in srgb, #ec4899 14%, var(--surface-strong));
-  color: color-mix(in srgb, #ec4899 82%, var(--text-strong));
+  color: color-mix(in srgb, #ec4899 55%, var(--text-strong));
 }
 .schedule-filter-tag.is-active {
   background: var(--accent);
@@ -1806,19 +1779,19 @@ onMounted(async () => {
 }
 .schedule-tag--year {
   background: color-mix(in srgb, #10b981 14%, var(--surface-strong));
-  color: color-mix(in srgb, #10b981 82%, var(--text-strong));
+  color: color-mix(in srgb, #10b981 55%, var(--text-strong));
 }
 .schedule-tag--category {
   background: color-mix(in srgb, #3b82f6 14%, var(--surface-strong));
-  color: color-mix(in srgb, #3b82f6 82%, var(--text-strong));
+  color: color-mix(in srgb, #3b82f6 55%, var(--text-strong));
 }
 .schedule-tag--place {
   background: color-mix(in srgb, #f97316 14%, var(--surface-strong));
-  color: color-mix(in srgb, #f97316 82%, var(--text-strong));
+  color: color-mix(in srgb, #f97316 55%, var(--text-strong));
 }
 .schedule-tag--upcoming {
   background: color-mix(in srgb, #ec4899 14%, var(--surface-strong));
-  color: color-mix(in srgb, #ec4899 82%, var(--text-strong));
+  color: color-mix(in srgb, #ec4899 55%, var(--text-strong));
 }
 .schedule-tag--past {
   background: var(--surface-soft);

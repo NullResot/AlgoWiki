@@ -1,6 +1,9 @@
 <template>
   <section class="auth-wrap">
     <article class="card auth-card" :class="{ 'aw-is-shaking': authShake }">
+      <h1>{{ mode === "register" ? "注册 AlgoWiki" : mode === "reset" ? "找回密码" : "登录 AlgoWiki" }}</h1>
+      <p class="auth-context" v-if="mode !== 'reset'">{{ loginHint }}</p>
+      <p class="auth-context" v-else>用账号已验证的邮箱接收验证码，再设置新密码。</p>
       <div class="auth-tabs" role="tablist" aria-label="账号操作模式">
         <button
           type="button"
@@ -40,6 +43,7 @@
             ref="loginFirstInputRef"
             class="input"
             v-model.trim="loginForm.username"
+            aria-label="用户名 / 邮箱 / 手机号"
             placeholder="用户名 / 邮箱 / 手机号"
             autocomplete="username"
             @input="clearError"
@@ -49,6 +53,7 @@
               class="input password-input"
               v-model="loginForm.password"
               :type="passwordVisibility.login ? 'text' : 'password'"
+              aria-label="密码"
               placeholder="密码"
               autocomplete="current-password"
               @input="clearError"
@@ -73,6 +78,7 @@
             ref="registerFirstInputRef"
             class="input"
             v-model.trim="registerForm.username"
+            aria-label="用户名"
             placeholder="用户名"
             autocomplete="username"
             @input="handleRegisterCoreInput"
@@ -80,6 +86,7 @@
           <input
             class="input"
             v-model.trim="registerForm.email"
+            aria-label="邮箱（可选，用于找回账号）"
             placeholder="邮箱（可选，用于找回账号）"
             autocomplete="email"
             @input="handleRegisterCoreInput"
@@ -87,6 +94,7 @@
           <input
             class="input"
             v-model.trim="registerForm.phone_number"
+            aria-label="手机号"
             placeholder="手机号"
             autocomplete="tel"
             inputmode="tel"
@@ -96,12 +104,14 @@
             class="input"
             v-model.trim="registerForm.school_name"
             autocomplete="organization"
+            aria-label="学校"
             placeholder="学校"
             @input="handleRegisterCoreInput"
           />
           <input
             class="input"
             v-model.trim="registerForm.invitation_code"
+            aria-label="邀请码（可选）"
             placeholder="邀请码（可选）"
             autocomplete="off"
             @input="clearError"
@@ -112,6 +122,7 @@
               class="input password-input"
               v-model="registerForm.password"
               :type="passwordVisibility.register ? 'text' : 'password'"
+              aria-label="密码"
               placeholder="密码"
               autocomplete="new-password"
               @input="handleRegisterCoreInput"
@@ -140,6 +151,7 @@
               <input
                 ref="registerAvatarInputRef"
                 class="visually-hidden-input"
+                aria-label="选择注册头像"
                 type="file"
                 accept="image/jpeg,image/png,image/webp"
                 @change="onRegisterAvatarSelected"
@@ -170,6 +182,7 @@
               ref="registerCodeInputRef"
               class="input"
               v-model.trim="registerForm.code"
+              aria-label="短信验证码"
               placeholder="短信验证码"
               inputmode="numeric"
               @input="clearError"
@@ -211,6 +224,7 @@
             ref="resetFirstInputRef"
             class="input"
             v-model.trim="resetForm.email"
+            aria-label="注册邮箱"
             placeholder="注册邮箱"
             autocomplete="email"
             @input="handleResetEmailInput"
@@ -225,6 +239,7 @@
               ref="resetCodeInputRef"
               class="input"
               v-model.trim="resetForm.code"
+              aria-label="邮箱验证码"
               placeholder="邮箱验证码"
               inputmode="numeric"
               @input="clearError"
@@ -234,6 +249,7 @@
                 class="input password-input"
                 v-model="resetForm.new_password"
                 :type="passwordVisibility.resetNew ? 'text' : 'password'"
+                aria-label="新密码"
                 placeholder="新密码"
                 autocomplete="new-password"
                 @input="clearError"
@@ -253,6 +269,7 @@
                 class="input password-input"
                 v-model="resetForm.confirm_password"
                 :type="passwordVisibility.resetConfirm ? 'text' : 'password'"
+                aria-label="确认新密码"
                 placeholder="确认新密码"
                 autocomplete="new-password"
                 @input="clearError"
@@ -408,8 +425,18 @@ function triggerShake() {
   });
 }
 
+const loginHint = computed(() => {
+  const next = resolveSafeRedirect(route.query.redirect);
+  if (next?.startsWith("/pulse")) return "登录后返回今日脉冲，继续挑战、投票或讨论。";
+  if (next?.startsWith("/moments/discussions")) return "登录后将回到这场讨论，可以写下你的思路。";
+  if (next?.startsWith("/school-surveys")) return "登录后返回高校调研，查看或填写校队问卷。";
+  if (next?.startsWith("/competitions")) return "登录后将回到当前赛事页面。可按需导入这台设备上的游客补题进度。";
+  if (next) return "登录后将返回刚才的页面。";
+  return "登录后可同步补题进度、收藏文章，也能参与每日挑战。";
+});
+
 function resolvePostAuthDestination() {
-  return resolveSafeRedirect(route.query.redirect) || { name: "profile" };
+  return resolveSafeRedirect(route.query.redirect) || { name: "home" };
 }
 
 function normalizeLoginIdentifier(value) {
@@ -868,6 +895,10 @@ onBeforeUnmount(() => {
   width: min(560px, 100%);
   padding: 20px;
 }
+
+.auth-card h1 { font-size: 26px; }
+.auth-context { margin: 6px 0 18px; color: var(--text-soft); font-size: 14px; }
+.auth-form .btn[type="submit"] { min-height: 44px; }
 
 .auth-tabs {
   display: flex;

@@ -91,6 +91,7 @@
             type="button"
             role="tab"
             class="mcp-tab"
+            :aria-controls="`mcp-panel-${snippet.id}`"
             :aria-selected="activeTabId === snippet.id ? 'true' : 'false'"
             :tabindex="activeTabId === snippet.id ? 0 : -1"
             @click="selectTab(snippet.id, index)"
@@ -106,6 +107,7 @@
           v-for="snippet in snippets"
           :key="snippet.id"
           role="tabpanel"
+          :id="`mcp-panel-${snippet.id}`"
           :aria-labelledby="`mcp-tab-${snippet.id}`"
           :hidden="activeTabId === snippet.id ? null : 'until-found'"
           @beforematch="activeTabId = snippet.id"
@@ -189,9 +191,10 @@
           type="button"
           class="mcp-tool-chip"
           :data-copied="copyStates[`tool:${tool.name}`] === 'copied' ? '' : null"
-          :aria-label="`复制工具名 ${tool.name}（${tool.summary}）`"
+          title="复制工具名"
           @click="copyPayload(`tool:${tool.name}`, tool.name, `工具名 ${tool.name}`)"
         >
+          <span class="sr-only">复制工具名</span>
           <code class="mcp-tool-chip-name">{{ tool.name }}</code>
           <span class="mcp-tool-chip-summary">
             {{ copyStates[`tool:${tool.name}`] === "copied" ? "已复制" : tool.summary }}
@@ -578,12 +581,21 @@ onBeforeUnmount(() => {
   border-radius: 3px 3px 0 0;
 }
 
-.mcp-tabpanels {
-  display: grid;
+.mcp-panel, .mcp-card, .mcp-tabpanels, .mcp-snippet-box, .mcp-tabs-header,
+.mcp-tabpanels > [role="tabpanel"] {
+  grid-template-columns: minmax(0, 1fr);
+  min-width: 0;
 }
 
-.mcp-tabpanels > [role="tabpanel"] {
-  grid-area: 1 / 1;
+/* Keep find-in-page support without overlaying the active copy button. */
+.mcp-tabpanels > [hidden] {
+  block-size: 0;
+  overflow: clip;
+  pointer-events: none;
+}
+
+.mcp-tab, .mcp-copy-btn {
+  scroll-margin-top: calc(var(--topbar-height, 72px) + 10px);
 }
 
 .mcp-snippet-box {

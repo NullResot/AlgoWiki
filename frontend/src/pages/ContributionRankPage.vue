@@ -322,7 +322,7 @@ watch(
 }
 
 .rank-card--top-1 .rank-number {
-  color: color-mix(in srgb, #d97706 82%, var(--text-strong));
+  color: color-mix(in srgb, #d97706 55%, var(--text-strong));
 }
 
 .rank-name-line {

@@ -7,7 +7,7 @@
         <button v-for="item in tabs" :key="item.id" :class="{ active: activeTab === item.id }" @click="switchTab(item.id)">
           <span>{{ item.index }}</span>{{ item.label }}
         </button>
-        <button class="pulse-reset" type="button" :disabled="pulse.loading" @click="refreshPulse">↻ 同步信号</button>
+        <button class="pulse-reset" aria-label="刷新今日挑战、讨论与投票" type="button" :disabled="pulse.loading" @click="refreshPulse">↻ 刷新</button>
       </nav>
       <Transition name="signal-result">
         <div v-if="pulse.error" class="pulse-error" role="alert">
@@ -29,11 +29,16 @@
             <p>{{ dailyQuestion.content_md }}</p>
           </div>
           <div class="signal-tags"><span># 算法竞赛</span><span># 今日观点</span><span># 多回答</span></div>
-          <div class="question-stats"><span>{{ dailyQuestion.answer_count || dailyQuestion.answers?.length || 0 }} 个回答</span><span>问题长期开放</span></div>
+          <div class="question-stats">
+            <RouterLink v-if="pulse.state.edition?.date" :to="{ name: 'pulse-discussion-detail', params: { date: pulse.state.edition.date } }">
+              查看讨论（{{ dailyQuestion.answer_count || dailyQuestion.answers?.length || 0 }}）
+            </RouterLink>
+            <span>问题长期开放</span>
+          </div>
 
           <div v-if="!pulse.isAuthenticated" class="auth-signal">
             <span>登录后写下你的判断，并获得当天首次回答奖励</span>
-            <RouterLink :to="{ name: 'auth' }">登录并回答</RouterLink>
+            <RouterLink :to="{ name: 'auth', query: { redirect: route.fullPath } }">登录并回答</RouterLink>
           </div>
           <div v-else class="answer-box">
             <textarea
@@ -45,8 +50,8 @@
               @keydown.meta.enter.prevent="submitAnswer"
             ></textarea>
             <div>
-              <small>{{ answerDraft.length }}/1800 · {{ pulse.state.communityCompleted ? "可以继续补充新的回答" : "首次有效回答获得 1 张换签券" }}</small>
-              <button type="button" :disabled="pulse.activeAction === 'answer'" @click="submitAnswer">{{ pulse.activeAction === "answer" ? "发送中" : "发布观测" }}</button>
+              <small>{{ answerDraft.length }}/1800 · {{ pulse.state.communityCompleted ? "可以继续补充新的回答" : "今天首次通过审核后获得 1 张换签券" }}</small>
+              <button type="button" :disabled="pulse.activeAction === 'answer'" @click="submitAnswer">{{ pulse.activeAction === "answer" ? "发送中" : "发布回答" }}</button>
             </div>
           </div>
           <div v-if="dailyQuestion.answers?.length" class="answer-preview">
@@ -69,22 +74,22 @@
           </div>
         </section>
 
-        <article class="signal-card signal-card--challenge" :class="{ complete: pulse.state.challengeCompleted }" style="--signal-order: 2">
+        <article ref="challengePanel" tabindex="-1" class="signal-card signal-card--challenge" :class="{ complete: pulse.state.challengeCompleted }" style="--signal-order: 2">
           <div class="signal-index"><span>02</span><i></i><small>{{ pulse.state.challengeCompleted ? "ORBIT STABLE" : "CHOOSE AN ORBIT" }}</small></div>
           <div class="signal-heading">
             <span>00:00 · 每日挑战</span>
-            <h2>今天，你要点亮哪条训练轨道？</h2>
-            <p>首次选择后锁定模式；两次换签只能在同一模式中切换。</p>
+            <h2>今天练单题，还是模拟一场？</h2>
+            <p>选定后当天不能换模式，最多可在同一模式内换题两次。</p>
           </div>
 
           <Transition name="signal-result" mode="out-in">
             <div v-if="!pulse.isAuthenticated" class="auth-signal auth-signal--challenge">
-              <span>登录后绑定 Codeforces，系统才会为你计算真实训练轨道</span>
-              <RouterLink :to="{ name: 'auth' }">登录 AlgoWiki</RouterLink>
+              <span>登录后绑定 Codeforces 用户名，就可以按当前分数抽题。</span>
+              <RouterLink :to="{ name: 'auth', query: { redirect: route.fullPath } }">登录 AlgoWiki</RouterLink>
             </div>
 
             <div v-else-if="!pulse.state.binding?.is_active" class="binding-panel">
-              <div class="binding-panel__head"><span>CODEFORCES IDENTITY</span><strong>先校准你的训练坐标</strong></div>
+              <div class="binding-panel__head"><span>仅查询公开提交</span><strong>先绑定 Codeforces 账号</strong></div>
               <template v-if="pulse.state.pendingVerification && !pulse.bindingCountdown.expired && !editingHandle">
                 <p>正在验证 <b>{{ pulse.state.pendingVerification.handle }}</b>：请在 <b>{{ pulse.bindingCountdown.label }}</b> 内重新 AC <a href="https://codeforces.com/problemset/problem/4/A" target="_blank" rel="noopener">CF 4A Watermelon</a>。</p>
                 <small>只检查新的公开 AC 提交，不需要密码、API Key 或代码注释。</small>
@@ -95,9 +100,9 @@
               </template>
               <template v-else>
                 <p v-if="pulse.state.isCooling">该 Handle 仍处于转移冷却期，原用户可以直接重新绑定。</p>
-                <label><span>Codeforces Handle</span><input v-model.trim="codeforcesHandle" maxlength="24" placeholder="例如 Tourist" @keyup.enter="beginBinding" /></label>
+                <label><span>Codeforces 用户名</span><input v-model.trim="codeforcesHandle" maxlength="24" placeholder="例如 Tourist" @keyup.enter="beginBinding" /></label>
                 <div class="binding-actions">
-                  <button class="primary-action" type="button" :disabled="pulse.activeAction === 'bind-start'" @click="beginBinding">{{ pulse.activeAction === "bind-start" ? "正在校准" : "生成 10 分钟验证窗口" }}</button>
+                  <button class="primary-action" type="button" :disabled="pulse.activeAction === 'bind-start'" @click="beginBinding">{{ pulse.activeAction === "bind-start" ? "正在验证" : "开始验证（限时 10 分钟）" }}</button>
                   <button v-if="editingHandle && pulse.state.pendingVerification && !pulse.bindingCountdown.expired" class="secondary-action" type="button" @click="switchHandleMode(false)">返回验证</button>
                 </div>
               </template>
@@ -105,12 +110,12 @@
 
             <div v-else-if="!pulse.currentChallenge" class="mode-grid">
               <button class="mode-card mode-card--a" :class="{ choosing: choosingMode === 'A' }" type="button" :disabled="Boolean(pulse.activeAction)" :aria-busy="choosingMode === 'A'" @click="chooseMode('A')">
-                <span class="mode-letter">A</span><small>2 TO 5 MIN ENTRY</small><strong>Rating + 300 单题</strong>
+                <span class="mode-letter">A</span><small>单题训练</small><strong>Rating + 300 单题</strong>
                 <p>从 {{ pulse.state.binding.handle }} 尚未 AC 的题目中抽取，难度限定 800 至 3500。</p>
                 <em>完成 +1 分 <b>{{ choosingMode === "A" ? "正在连接 Codeforces…" : "选择 A →" }}</b></em>
               </button>
               <button class="mode-card mode-card--b" :class="{ choosing: choosingMode === 'B' }" type="button" :disabled="Boolean(pulse.activeAction)" :aria-busy="choosingMode === 'B'" @click="chooseMode('B')">
-                <span class="mode-letter">B</span><small>FULL CONTEST ORBIT</small><strong>按 Rating 抽取整场 VP</strong>
+                <span class="mode-letter">B</span><small>整场模拟</small><strong>按 Rating 抽一场模拟赛</strong>
                 <p>比赛必须一题未做，完成至少 n-2 题；最晚可延续到次日 04:00。</p>
                 <em>完成 +3 分 <b>{{ choosingMode === "B" ? "正在连接 Codeforces…" : "选择 B →" }}</b></em>
               </button>
@@ -145,7 +150,7 @@
 
         <article class="signal-card signal-card--poll" :class="{ complete: pulse.state.pollCompleted }" style="--signal-order: 3">
           <div class="signal-index"><span>03</span><i></i><small>{{ pulse.state.pollCompleted ? "OPINION RECORDED" : "OPEN VOTE" }}</small></div>
-          <div class="poll-copy"><span>00:00 · 今日争议</span><h2>{{ dailyPoll.prompt }}</h2><p>选择你更认可的训练方式，投票后查看今天的观点光谱。</p></div>
+          <div class="poll-copy"><span>00:00 · 今日争议</span><h2>{{ dailyPoll.prompt }}</h2><p>{{ pulse.isAuthenticated ? "选择你更认可的训练方式，投票后查看结果。" : "登录后参与投票并查看结果。" }}</p></div>
           <div class="poll-options">
             <button
               v-for="option in pulse.pollResults"
@@ -200,8 +205,9 @@
 </template>
 
 <script setup>
-import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
-import { RouterLink } from "vue-router";
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
+import { RouterLink, useRoute, useRouter } from "vue-router";
+import { safeScrollIntoView } from "../utils/motion";
 
 import PulseAtlasPanel from "../components/pulse-demo/PulseAtlasPanel.vue";
 import DailyPlanet from "../components/pulse-demo/DailyPlanet.vue";
@@ -212,6 +218,9 @@ import { usePulseStore } from "../stores/pulse";
 import { useUiStore } from "../stores/ui";
 import { sanitizeHref } from "../utils/url";
 
+const route = useRoute();
+const router = useRouter();
+const challengePanel = ref(null);
 const pulse = usePulseStore();
 const auth = useAuthStore();
 const ui = useUiStore();
@@ -267,7 +276,17 @@ const deadlineLabel = computed(() => {
 onMounted(async () => {
   await pulse.initialize(authSessionKey.value).catch(() => {});
   codeforcesHandle.value = pulse.state.binding?.handle || "";
+  await focusChallenge();
 });
+
+async function focusChallenge() {
+  if (route.query.focus !== "challenge") return;
+  await nextTick();
+  challengePanel.value?.focus({ preventScroll: true });
+  if (window.innerWidth <= 1120) safeScrollIntoView(challengePanel.value, { block: "start" });
+}
+
+watch(() => route.query.focus, focusChallenge);
 
 watch(authSessionKey, async (nextSessionKey, previousSessionKey) => {
   if (nextSessionKey === previousSessionKey) return;
@@ -286,7 +305,6 @@ function notify(message) {
 async function run(action, successMessage) {
   try {
     await action();
-    pulse.error = null;
     if (successMessage) notify(successMessage);
     return true;
   } catch {
@@ -298,9 +316,18 @@ async function run(action, successMessage) {
 }
 
 async function submitAnswer() {
-  if (!answerDraft.value.trim()) return notify("先写下一条观察，再发射信号");
-  const sent = await run(() => pulse.answerQuestion(answerDraft.value), "回答已发布，知识核心已更新");
-  if (sent) answerDraft.value = "";
+  if (!answerDraft.value.trim()) return notify("先写下你的思路再发布。");
+  if (pulse.activeAction) return;
+  const draft = answerDraft.value;
+  const sent = await run(async () => {
+    const response = await pulse.answerQuestion(draft);
+    notify(response?.status === "visible"
+      ? "回答已公开，可在每日讨论中查看。"
+      : response?.status === "hidden"
+        ? "回答未通过审核，请查看站内通知。"
+        : "回答已保存，审核通过后公开。");
+  });
+  if (sent && answerDraft.value === draft) answerDraft.value = "";
 }
 
 function switchHandleMode(next) {
@@ -386,8 +413,11 @@ async function redeemCode(code, onSuccess) {
 }
 
 async function vote(optionId) {
-  if (!pulse.isAuthenticated) return notify("登录后才能写入今日立场");
-  await run(() => pulse.vote(optionId), "你的立场已写入今日星体纹理");
+  if (!pulse.isAuthenticated) {
+    await router.push({ name: "auth", query: { redirect: route.fullPath } });
+    return;
+  }
+  await run(() => pulse.vote(optionId), "投票成功，可以查看大家的选择。");
 }
 
 async function refreshPulse() {
@@ -512,6 +542,7 @@ async function loadRankingPage({ scope = "global", page = 1, pageSize = 20 } = {
     linear-gradient(135deg, rgba(92, 174, 156, 0.28), rgba(93, 153, 184, 0.08), rgba(200, 167, 92, 0.12)) border-box;
 }
 .signal-card--challenge {
+  scroll-margin-top: 82px;
   grid-area: challenge;
   background:
     linear-gradient(145deg, rgba(12, 23, 39, 0.96), rgba(24, 17, 43, 0.94)) padding-box,
@@ -913,4 +944,5 @@ async function loadRankingPage({ scope = "global", page = 1, pageSize = 20 } = {
     transform: none;
   }
 }
+.question-stats a { color: var(--pulse-gold); text-decoration: underline; text-underline-offset: 3px; }
 </style>

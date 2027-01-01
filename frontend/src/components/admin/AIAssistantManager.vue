@@ -46,7 +46,7 @@
       <div class="assistant-form-grid">
         <input ref="labelInputEl" v-model.trim="form.label" class="input" placeholder="配置名称，例如：DeepSeek 正式环境" />
         <input v-model.trim="form.assistant_name" class="input" placeholder="助手名称，例如：AlgoWiki 助手" />
-        <select v-model="form.provider" class="select">
+        <select aria-label="模型服务商" v-model="form.provider" class="select">
           <option value="deepseek">DeepSeek</option>
         </select>
         <input v-model.trim="form.model_name" class="input" placeholder="模型名称，例如：deepseek-chat" />
@@ -106,7 +106,7 @@
       <textarea
         v-model="form.teaser_message"
         class="textarea assistant-textarea assistant-textarea--compact"
-        placeholder="入口气泡提示语，留空将使用默认值"
+        placeholder="入口提示语，留空将使用默认值"
       ></textarea>
       <textarea
         v-model="suggestedQuestionsText"
@@ -194,7 +194,7 @@
         </div>
 
         <p v-if="item.last_test_message" class="meta assistant-config-note">最近测试结果：{{ item.last_test_message }}</p>
-        <p class="meta assistant-config-note">入口气泡：{{ item.teaser_message || "使用默认值" }}</p>
+        <p class="meta assistant-config-note">入口提示：{{ item.teaser_message || "使用默认值" }}</p>
         <p class="meta assistant-config-note">推荐问题：{{ (item.suggested_questions || []).join(" / ") || "未设置" }}</p>
 
         <div class="assistant-usage-row">

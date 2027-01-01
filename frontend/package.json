@@ -5,7 +5,8 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "vite build",
+    "test": "node --test tests/*.test.mjs replay/tests/*.ts",
+    "build": "vite build && node scripts/precompress.mjs",
     "preview": "vite preview",
     "test:pulse-demo": "node --test tests/pulse-demo-state.test.mjs tests/theme-store.test.mjs",
     "test:pulse": "node --test tests/pulse-state.test.mjs tests/pulse-layout.test.mjs tests/pulse-ranking-pagination.test.mjs tests/admin-navigation.test.mjs tests/header-nav-fallback.test.mjs tests/deployment-readiness.test.mjs tests/announcement-modal.test.mjs tests/trick-mastery.test.mjs tests/theme-store.test.mjs tests/security-boundaries.test.mjs tests/frontend-security.test.mjs",

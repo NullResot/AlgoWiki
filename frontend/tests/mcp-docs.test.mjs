@@ -100,5 +100,7 @@ test("Documents page registers MCP接口 subpage and accessible McpDocsPanel", a
   assert.match(panelSource, /role="tabpanel"/);
   assert.match(panelSource, /role="status"/);
   assert.match(panelSource, /hidden="until-found"|'until-found'/);
+  assert.match(panelSource, /\.mcp-tabpanels > \[hidden\]\s*\{[^}]*pointer-events:\s*none/);
+  assert.match(panelSource, /:aria-controls="\x60mcp-panel-/);
   assert.match(panelSource, /navigator\.clipboard\?\.writeText/);
 });

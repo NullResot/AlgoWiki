@@ -1,31 +1,26 @@
 <template>
   <section class="admin-shell">
-    <header class="admin-card admin-shell-head">
+    <header class="admin-shell-head">
       <div class="admin-shell-copy">
-        <p class="admin-kicker">{{ currentSectionConfig.label }}</p>
-        <h1>AlgoWiki 管理台</h1>
+        <h1>{{ currentSectionConfig.label }}</h1>
         <p class="meta">{{ currentSectionConfig.description }}</p>
-        <p class="meta admin-shell-note">
-          当前管理台涵盖用户与权限、百科/赛事/文档导航、公告与图库、动态社区与每日签到、归档、AI 助手与审核、验证码、邀请及系统日志。
-        </p>
       </div>
       <div class="admin-shell-actions">
-        <a class="btn" href="/admin/" target="_blank" rel="noopener">打开 Django 后台</a>
+        <RouterLink class="btn" :to="{ name: 'review' }">内容审核</RouterLink>
+        <a class="btn" href="/admin/" target="_blank" rel="noopener">Django 后台 ↗</a>
       </div>
     </header>
 
-    <section class="admin-card pending-overview">
-      <div class="pending-overview-head">
-        <div>
-          <p class="admin-kicker">PENDING</p>
-          <h2>待处理摘要</h2>
-          <p class="meta">汇总审核、举报、图片、手机号验证等需要管理员介入的队列。</p>
-        </div>
-        <div class="pending-total">
-          <span>总待处理</span>
-          <strong>{{ pendingSummary.total }}</strong>
-        </div>
-      </div>
+    <label class="admin-picker">
+      <span>管理分区</span>
+      <select class="select" :value="currentSection" @change="router.push(buildAdminSectionRoute($event.target.value))">
+        <optgroup v-for="group in adminSectionGroups" :key="group.label" :label="group.label">
+          <option v-for="item in group.items" :key="item.key" :value="item.key">{{ item.label }}</option>
+        </optgroup>
+      </select>
+    </label>
+    <details class="pending-overview">
+      <summary>待处理事项 <strong>{{ overviewLoading ? "加载中…" : overview ? pendingSummary.total : "暂时无法获取" }}</strong></summary>
       <div v-if="overviewLoading" class="pending-skeleton">
         <SkeletonBlock :lines="2" :line-height="44" label="正在加载待处理摘要" />
       </div>
@@ -41,8 +36,9 @@
           <strong>{{ item.count }}</strong>
         </RouterLink>
       </div>
-      <p v-if="!overviewLoading && !visiblePendingItems.length" class="meta">当前没有待处理事项。</p>
-    </section>
+      <button v-if="!overviewLoading && !overview" class="btn" type="button" @click="loadOverview">重新加载</button>
+      <p v-else-if="overview && !visiblePendingItems.length" class="meta">当前没有待处理事项。</p>
+    </details>
 
     <nav class="admin-nav-panels" aria-label="管理分区">
       <section v-for="group in adminSectionGroups" :key="group.label" class="admin-nav-group">
@@ -53,12 +49,11 @@
             :key="item.key"
             :to="buildAdminSectionRoute(item.key)"
             class="admin-nav-link"
+            :title="item.description"
+            :aria-current="item.key === currentSection ? 'page' : null"
             :class="{ 'admin-nav-link--active': item.key === currentSection }"
           >
-            <div class="admin-nav-top">
-              <strong>{{ item.label }}</strong>
-            </div>
-            <span class="admin-nav-desc">{{ item.description }}</span>
+            {{ item.label }}
           </RouterLink>
         </div>
       </section>
@@ -142,30 +137,31 @@
 </template>
 
 <script setup>
-import { computed, onMounted, ref, watch } from "vue";
+import { computed, defineAsyncComponent, onMounted, ref, watch } from "vue";
 import { RouterLink, useRouter } from "vue-router";
 
 import api from "../services/api";
 import SkeletonBlock from "../components/SkeletonBlock.vue";
-import AnnouncementManager from "../components/admin/AnnouncementManager.vue";
-import AIAssistantManager from "../components/admin/AIAssistantManager.vue";
-import AIModerationManager from "../components/admin/AIModerationManager.vue";
-import CaptchaManager from "../components/admin/CaptchaManager.vue";
-import CompetitionZoneManager from "../components/admin/CompetitionZoneManager.vue";
-import DeletedContentManager from "../components/admin/DeletedContentManager.vue";
-import DocumentPageManager from "../components/admin/DocumentPageManager.vue";
-import EventLogManager from "../components/admin/EventLogManager.vue";
-import ImageGalleryManager from "../components/admin/ImageGalleryManager.vue";
-import InvitationManager from "../components/admin/InvitationManager.vue";
-import MomentsManager from "../components/admin/MomentsManager.vue";
-import PulseManager from "../components/admin/PulseManager.vue";
-import SecurityLogManager from "../components/admin/SecurityLogManager.vue";
-import SiteVisitStatsManager from "../components/admin/SiteVisitStatsManager.vue";
-import UserManager from "../components/admin/UserManager.vue";
-import WikiPageManager from "../components/admin/WikiPageManager.vue";
 import { useAuthStore } from "../stores/auth";
 import { useUiStore } from "../stores/ui";
 import { safeScrollTo } from "../utils/motion";
+
+const AnnouncementManager = defineAsyncComponent(() => import("../components/admin/AnnouncementManager.vue"));
+const AIAssistantManager = defineAsyncComponent(() => import("../components/admin/AIAssistantManager.vue"));
+const AIModerationManager = defineAsyncComponent(() => import("../components/admin/AIModerationManager.vue"));
+const CaptchaManager = defineAsyncComponent(() => import("../components/admin/CaptchaManager.vue"));
+const CompetitionZoneManager = defineAsyncComponent(() => import("../components/admin/CompetitionZoneManager.vue"));
+const DeletedContentManager = defineAsyncComponent(() => import("../components/admin/DeletedContentManager.vue"));
+const DocumentPageManager = defineAsyncComponent(() => import("../components/admin/DocumentPageManager.vue"));
+const EventLogManager = defineAsyncComponent(() => import("../components/admin/EventLogManager.vue"));
+const ImageGalleryManager = defineAsyncComponent(() => import("../components/admin/ImageGalleryManager.vue"));
+const InvitationManager = defineAsyncComponent(() => import("../components/admin/InvitationManager.vue"));
+const MomentsManager = defineAsyncComponent(() => import("../components/admin/MomentsManager.vue"));
+const PulseManager = defineAsyncComponent(() => import("../components/admin/PulseManager.vue"));
+const SecurityLogManager = defineAsyncComponent(() => import("../components/admin/SecurityLogManager.vue"));
+const SiteVisitStatsManager = defineAsyncComponent(() => import("../components/admin/SiteVisitStatsManager.vue"));
+const UserManager = defineAsyncComponent(() => import("../components/admin/UserManager.vue"));
+const WikiPageManager = defineAsyncComponent(() => import("../components/admin/WikiPageManager.vue"));
 
 const props = defineProps({
   section: {
@@ -323,7 +319,7 @@ const visiblePendingItems = computed(() =>
 async function loadOverview() {
   overviewLoading.value = true;
   try {
-    const { data } = await api.get("/admin/overview/");
+    const { data } = await api.get("/admin/overview/", { params: { pending_only: 1 } });
     overview.value = data || null;
   } catch (error) {
     ui.error(error?.response?.data?.detail || "管理摘要加载失败");
@@ -336,6 +332,7 @@ watch(
   () => props.section,
   async (value, previousValue) => {
     const normalized = normalizeAdminSection(value);
+    document.title = currentSectionConfig.value.label + " · AlgoWiki 管理台";
     if (value !== normalized) {
       await router.replace(buildAdminSectionRoute(normalized));
       return;
@@ -354,248 +351,50 @@ onMounted(() => {
 
 <style scoped>
 .admin-shell {
+  max-width: 1520px;
+  margin: 0 auto;
   display: grid;
-  gap: 16px;
-}
-
-.admin-card {
-  border: 1px solid var(--hairline);
-  border-radius: 18px;
-  background: var(--surface);
-  box-shadow: var(--shadow-sm);
-  padding: 16px;
-}
-
-.admin-card--gallery {
-  padding: 0;
-  overflow: hidden;
-}
-
-.admin-shell-head {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  gap: 16px;
+  grid-template-columns: 200px minmax(0, 1fr);
+  grid-template-areas: "nav heading" "nav summary" "nav content";
+  grid-template-rows: auto auto 1fr;
+  gap: 14px 26px;
   align-items: start;
 }
-
-.admin-shell-copy {
-  min-width: 0;
-  display: grid;
-  gap: 4px;
-}
-
-.admin-kicker {
-  margin: 0 0 4px;
-  font-size: 12px;
-  font-weight: 700;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
-  color: var(--accent);
-}
-
-.admin-shell-head h1 {
-  margin: 0;
-  font-size: clamp(32px, 4vw, 42px);
-}
-
-.admin-shell-note,
-.meta {
-  margin: 0;
-  color: var(--text-quiet);
-}
-
-.admin-shell-actions {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: flex-end;
-  gap: 8px;
-}
-
-.pending-overview {
-  display: grid;
-  gap: 14px;
-}
-
-.pending-overview-head {
-  display: flex;
-  justify-content: space-between;
-  gap: 16px;
-  align-items: flex-start;
-}
-
-.pending-overview h2 {
-  margin: 0 0 4px;
-  color: var(--text-strong);
-  font-size: 24px;
-}
-
-.pending-total {
-  min-width: 118px;
-  border: 1px solid var(--hairline);
-  border-radius: 14px;
-  background: var(--surface-strong);
-  padding: 10px 12px;
-  display: grid;
-  gap: 4px;
-  text-align: right;
-}
-
-.pending-total span {
-  color: var(--text-quiet);
-  font-size: 12px;
-}
-
-.pending-total strong {
-  color: var(--text-strong);
-  font-size: 28px;
-  line-height: 1;
-}
-
-.pending-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
-  gap: 10px;
-}
-
-.pending-card {
-  border: 1px solid var(--hairline);
-  border-radius: 13px;
-  background: var(--surface-strong);
-  color: inherit;
-  text-decoration: none;
-  padding: 11px 12px;
-  display: grid;
-  gap: 6px;
-  transition:
-    border-color 0.18s ease,
-    transform 0.18s ease,
-    background 0.18s ease;
-}
-
-.pending-card:hover {
-  transform: translateY(-1px);
-  border-color: color-mix(in srgb, var(--accent) 30%, var(--hairline));
-  background: color-mix(in srgb, var(--accent) 8%, var(--surface-strong));
-}
-
-.pending-card span {
-  color: var(--text-soft);
-  font-size: 13px;
-}
-
-.pending-card strong {
-  color: var(--text-strong);
-  font-size: 22px;
-  font-variant-numeric: tabular-nums;
-}
-
-.pending-skeleton {
-  min-height: 102px;
-  display: grid;
-  align-content: center;
-}
-
-.admin-section-frame {
-  min-width: 0;
-}
-
-.pending-card--warning {
-  border-color: color-mix(in srgb, #f59e0b 32%, var(--hairline));
-  background: color-mix(in srgb, #f59e0b 6%, var(--surface-soft));
-}
-
-.pending-card--danger {
-  border-color: color-mix(in srgb, var(--danger) 36%, var(--hairline));
-  background: color-mix(in srgb, var(--danger) 7%, var(--surface-soft));
-}
-
+.admin-shell-head { grid-area: heading; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
+.admin-shell-copy { min-width: 0; }
+.admin-shell-head h1 { font-size: clamp(25px, 2.1vw, 32px); }
+.admin-shell-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.admin-shell-actions a { font-size: 14px; }
+.meta { color: var(--muted); margin: 4px 0 0; font-size: 14px; }
+.admin-picker { display: none; }
 .admin-nav-panels {
-  display: grid;
-  gap: 12px;
+  grid-area: nav; position: sticky; top: 86px; max-height: calc(100dvh - 104px);
+  overflow-y: auto; padding: 4px 10px 12px 0;
 }
-
-.admin-nav-group {
-  display: grid;
-  gap: 8px;
-}
-
-.admin-nav-group-title {
-  margin: 0;
-  font-size: 12px;
-  font-weight: 700;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
-  color: var(--text-quiet);
-}
-
-.admin-nav-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
-  gap: 10px;
-}
-
-.admin-nav-link {
-  border: 1px solid var(--hairline);
-  border-radius: 14px;
-  background: var(--surface);
-  box-shadow: var(--shadow-sm);
-  padding: 12px 14px;
-  display: grid;
-  gap: 8px;
-  transition: transform var(--dur-fast) var(--ease-out), border-color var(--dur-fast) var(--ease-out), background-color var(--dur-fast) var(--ease-out);
-}
-
-.admin-nav-link:hover {
-  transform: translate3d(0, -1px, 0);
-  border-color: color-mix(in srgb, var(--accent) 28%, transparent);
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .admin-nav-link {
-    transition: border-color var(--dur-fast) linear, background-color var(--dur-fast) linear;
-  }
-
-  .admin-nav-link:hover {
-    transform: none;
-  }
-}
-
-.admin-nav-link--active {
-  border-color: color-mix(in srgb, var(--accent) 42%, transparent);
-  background: color-mix(in srgb, var(--accent) 10%, var(--surface-strong));
-}
-
-.admin-nav-top strong {
-  font-size: 16px;
-  color: var(--text-strong);
-}
-
-.admin-nav-desc {
-  font-size: 13px;
-  color: var(--text-soft);
-  line-height: 1.55;
-}
-
-.admin-layout {
-  display: grid;
-}
-
-.full {
-  width: 100%;
-}
-
-@media (max-width: 900px) {
-  .admin-shell-head {
-    grid-template-columns: 1fr;
-  }
-
-  .pending-overview-head {
-    flex-direction: column;
-  }
-
-  .pending-total {
-    width: 100%;
-    text-align: left;
-  }
+.admin-nav-grid { display: grid; gap: 2px; }
+.admin-nav-group + .admin-nav-group { margin-top: 18px; }
+.admin-nav-group-title { margin: 0 0 6px; padding: 0 12px; font-size: 13px; color: var(--muted); }
+.admin-nav-link { display: block; font-size: 15px; line-height: 22px; padding: 8px 12px; border-radius: 8px; }
+.admin-nav-link:hover { background: var(--surface-strong); }
+.admin-nav-link--active { font-weight: 700; background: var(--accent-soft); color: var(--accent); }
+.pending-overview { grid-area: summary; width: 100%; }
+.pending-overview summary { cursor: pointer; padding: 10px 14px; background: var(--surface-strong); border: 1px solid var(--hairline); border-radius: 10px; font-size: 14px; }
+.pending-overview strong { color: var(--accent); font-variant-numeric: tabular-nums; }
+.pending-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 8px; margin-top: 9px; }
+.pending-card { display: flex; align-items: center; justify-content: space-between; padding: 9px 12px; background: var(--surface); border: 1px solid var(--hairline); border-radius: 8px; font-size: 14px; }
+.pending-card:hover { border-color: var(--accent); }
+.pending-card--danger strong { color: var(--danger); }
+.admin-layout { grid-area: content; }
+.admin-layout, .admin-section-frame, .admin-card { min-width: 0; width: 100%; }
+.admin-card { border: 1px solid var(--panel-border); border-radius: var(--radius-md); background: var(--surface); padding: 18px; }
+.admin-card--gallery { padding: 0; overflow: hidden; }
+.admin-card :deep(.table-wrap) { overflow-x: auto; min-width: 0; }
+@media (max-width: 1080px) {
+  .admin-shell { grid-template-columns: minmax(0,1fr); grid-template-areas: "picker" "heading" "summary" "content"; gap: 12px; }
+  .admin-nav-panels { display: none; }
+  .admin-picker { display: flex; align-items: center; grid-area: picker; gap: 12px; }
+  .admin-picker span { flex: none; font-size: 14px; color: var(--muted); }
+  .admin-picker select { flex: 1; min-width: 0; min-height: 42px; }
+  .admin-card { padding: 12px; }
 }
 </style>

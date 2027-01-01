@@ -6,6 +6,9 @@ import texmath from "markdown-it-texmath";
 
 import { sanitizeHref, sanitizeInternalPath } from "../utils/url.js";
 
+// Vite loads formula styles with the reader, not the first visit to the home page.
+if (import.meta.env?.MODE) void import("katex/dist/katex.min.css");
+
 const md = new MarkdownIt({
   html: true,
   linkify: true,
@@ -31,6 +34,7 @@ const md = new MarkdownIt({
 const SAFE_RASTER_DATA_IMAGE_PATTERN = /^data:image\/(?:png|jpe?g|gif|webp|avif);base64,[a-z0-9+/=\s]+$/i;
 const SAFE_BLOB_URL_PATTERN = /^blob:https?:\/\/[^\s]+$/i;
 const CONTROL_CHAR_PATTERN = /[\u0000-\u001F\u007F]/;
+const imageSizes = typeof __WIKI_IMAGE_SIZES__ === "undefined" ? {} : __WIKI_IMAGE_SIZES__;
 
 function normalizeImageSrc(src) {
   const value = String(src || "").trim();
@@ -507,6 +511,11 @@ function normalizeRenderedHtml(html) {
       const normalizedSrc = normalizeImageSrc(src);
       if (normalizedSrc) {
         node.setAttribute("src", normalizedSrc);
+        const size = imageSizes[normalizedSrc];
+        if (Array.isArray(size) && !node.hasAttribute("width") && !node.hasAttribute("height")) {
+          node.setAttribute("width", String(size[0]));
+          node.setAttribute("height", String(size[1]));
+        }
       } else {
         node.removeAttribute("src");
       }

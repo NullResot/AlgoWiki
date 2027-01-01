@@ -1,76 +1,74 @@
-@import url("https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;700&family=Noto+Sans+SC:wght@400;500;700&family=Noto+Serif+SC:wght@400;500;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap");
-
 :root,
 html[data-theme="modern"] {
-  --font-body: "Noto Sans SC", "Space Grotesk", sans-serif;
-  --font-display: "Space Grotesk", "Noto Sans SC", sans-serif;
-  --font-mono: "IBM Plex Mono", "Noto Sans SC", monospace;
-  --font-reading: "Noto Sans SC", "Space Grotesk", sans-serif;
+  --font-body: "PingFang SC", "Microsoft YaHei", "Noto Sans SC", system-ui, sans-serif;
+  --font-display: "Segoe UI", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
+  --font-mono: "Cascadia Code", Consolas, "SFMono-Regular", monospace;
+  --font-reading: "PingFang SC", "Microsoft YaHei", "Noto Sans SC", system-ui, sans-serif;
 
-  --bg: #f7f8fb;
-  --text: #181c23;
-  --text-strong: #12161f;
-  --text-soft: #4b5565;
-  --text-quiet: #6d7a8f;
-  --muted: rgba(24, 28, 35, 0.58);
-  --hairline: rgba(18, 23, 33, 0.08);
-  --hairline-strong: rgba(18, 23, 33, 0.16);
+  --bg: #f5f7fa;
+  --text: #243447;
+  --text-strong: #14263d;
+  --text-soft: #41556a;
+  --text-quiet: #586b7e;
+  --muted: #586b7e;
+  --hairline: #e3e9ef;
+  --hairline-strong: #c8d4df;
 
-  --bg-1: hsla(270, 95%, 75%, 0.14);
-  --bg-2: hsla(210, 95%, 72%, 0.12);
-  --bg-3: hsla(300, 80%, 75%, 0.1);
+  --bg-1: transparent;
+  --bg-2: transparent;
+  --bg-3: transparent;
 
-  --accent: #7c5cff;
+  --accent: #066954;
   --accent-contrast: #ffffff;
-  --accent-soft: rgba(124, 92, 255, 0.14);
-  --accent-gradient: linear-gradient(135deg, #7c5cff 0%, #4893ff 100%);
-  --accent-shadow: 0 16px 32px rgba(93, 111, 255, 0.24);
+  --accent-soft: #e8f6f1;
+  --accent-gradient: #066954;
+  --accent-shadow: 0 2px 4px #054f3c1c;
 
-  --danger: #d74747;
-  --success: #1f8f5d;
+  --danger: #b63b3b;
+  --success: #066954;
 
-  --surface-page: #f5f5f7;
-  --surface: rgba(255, 255, 255, 0.78);
-  --surface-strong: rgba(255, 255, 255, 0.9);
-  --surface-soft: rgba(244, 248, 255, 0.9);
-  --surface-muted: rgba(245, 246, 250, 0.92);
-  --surface-chip: rgba(217, 222, 230, 0.58);
+  --surface-page: #f5f7fa;
+  --surface: #fff;
+  --surface-strong: #fff;
+  --surface-soft: #f7fafb;
+  --surface-muted: #f0f4f7;
+  --surface-chip: #edf2f6;
   --surface-warning: #fff2e6;
-  --surface-warning-text: #f06a15;
-  --surface-overlay: rgba(255, 255, 255, 0.98);
-  --surface-highlight: rgba(80, 146, 255, 0.1);
+  --surface-warning-text: #ac5308;
+  --surface-overlay: #fff;
+  --surface-highlight: #e8f6f1;
 
-  --panel-border: rgba(255, 255, 255, 0.74);
-  --panel-border-strong: rgba(188, 198, 216, 0.36);
-  --card-shadow: 0 18px 40px rgba(23, 33, 52, 0.07);
-  --card-shadow-hover: 0 24px 44px rgba(23, 33, 52, 0.1);
-  --shadow-sm: 0 10px 28px rgba(0, 0, 0, 0.08);
-  --shadow-md: 0 14px 32px rgba(0, 0, 0, 0.12);
-  --inner-highlight: inset 0 1px 0 rgba(255, 255, 255, 0.55);
+  --panel-border: #dde5ec;
+  --panel-border-strong: #c5d0dd;
+  --card-shadow: 0 3px 14px #14263d06;
+  --card-shadow-hover: 0 6px 18px #14263d10;
+  --shadow-sm: 0 1px 3px #14263d08;
+  --shadow-md: 0 10px 36px #14263d1a;
+  --inner-highlight: inset 0 0 0 transparent;
 
-  --button-bg: rgba(255, 255, 255, 0.92);
-  --button-border: rgba(0, 0, 0, 0.1);
-  --button-text: var(--text);
-  --button-hover-bg: rgba(255, 255, 255, 1);
+  --button-bg: #fff;
+  --button-border: #d6dfe7;
+  --button-text: #243447;
+  --button-hover-bg: #f1f6f7;
 
-  --input-bg: rgba(244, 248, 255, 0.9);
-  --input-border: rgba(0, 0, 0, 0.08);
-  --input-focus: rgba(124, 92, 255, 0.2);
+  --input-bg: #f8fafc;
+  --input-border: #ccd7e1;
+  --input-focus: #06695430;
 
-  --nav-bg: rgba(255, 255, 255, 0.86);
-  --nav-pill-bg: rgba(255, 255, 255, 0.85);
-  --nav-pill-border: rgba(0, 0, 0, 0.18);
-  --nav-link: rgba(24, 28, 35, 0.58);
+  --nav-bg: #fff;
+  --nav-pill-bg: #f5f7fa;
+  --nav-pill-border: #dde5ec;
+  --nav-link: #41556a;
   --nav-link-active: var(--accent);
-  --search-bg: rgba(245, 246, 250, 0.92);
-  --search-border: rgba(0, 0, 0, 0.07);
+  --search-bg: #f5f7fa;
+  --search-border: #d6dfe7;
 
   --pill-bg: var(--accent-soft);
   --pill-text: var(--accent);
   --label-bg: rgba(141, 153, 172, 0.18);
-  --label-text: #8d99ac;
-  --link: #2563eb;
-  --link-visited: #1d4ed8;
+  --label-text: #52687a;
+  --link: #086e64;
+  --link-visited: #365f81;
   --code-inline-bg: rgba(15, 23, 42, 0.08);
   --code-inline-text: #1f2937;
   --table-head-bg: rgba(244, 248, 255, 0.92);
@@ -104,9 +102,9 @@ html[data-theme="modern"] {
   --content-syntax-function: #fcd34d;
   --content-syntax-operator: #cbd5e1;
 
-  --radius-sm: 10px;
-  --radius-md: 18px;
-  --radius-lg: 22px;
+  --radius-sm: 8px;
+  --radius-md: 14px;
+  --radius-lg: 18px;
   --topbar-height: 72px;
 }
 
@@ -321,10 +319,10 @@ html[data-theme="academic"] {
 }
 
 html[data-theme="geek"] {
-  --font-body: "IBM Plex Mono", "Noto Sans SC", monospace;
-  --font-display: "IBM Plex Mono", "Noto Sans SC", monospace;
-  --font-mono: "IBM Plex Mono", "Noto Sans SC", monospace;
-  --font-reading: "IBM Plex Mono", "Noto Sans SC", monospace;
+  --font-body: "Cascadia Code", Consolas, "SFMono-Regular", monospace;
+  --font-display: "Cascadia Code", Consolas, "SFMono-Regular", monospace;
+  --font-mono: "Cascadia Code", Consolas, "SFMono-Regular", monospace;
+  --font-reading: "Cascadia Code", Consolas, "SFMono-Regular", monospace;
 
   --bg: #f7f5eb;
   --text: #111111;
@@ -1163,4 +1161,13 @@ html[data-theme="geek"] .section-title::before {
   .markdown pre {
     padding: 2.55rem 0.9rem 0.9rem;
   }
+}
+
+html[data-theme="modern"] .card { backdrop-filter: none; }
+html[data-theme="modern"] .btn { border-radius: 9px; }
+html[data-theme="modern"] .btn-accent { background: var(--accent); color: #fff; }
+html[data-theme="modern"] .btn-accent:hover:not(:disabled) { background: #05624f; }
+:where(a, button, input, select, textarea, summary, [tabindex]):focus-visible {
+  outline: 3px solid var(--accent);
+  outline-offset: 3px;
 }

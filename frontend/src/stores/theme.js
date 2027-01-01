@@ -5,25 +5,25 @@ const STORAGE_KEY = "algowiki-theme";
 export const THEME_OPTIONS = [
   {
     id: "modern",
-    label: "Modern",
-    name: "Modern Glass",
-    description: "玻璃质感、流动渐变、轻盈卡片。",
+    label: "清新",
+    name: "竞赛训练",
+    description: "清晰的层级、青绿色操作和浅灰背景。",
   },
   {
     id: "academic",
-    label: "Academic",
+    label: "阅读",
     name: "Clean Academic",
     description: "纸面排版、克制线条、长文优先。",
   },
   {
     id: "geek",
-    label: "Geek",
+    label: "极客",
     name: "Neo-Geek",
     description: "硬边框、高对比、极客工作台。",
   },
   {
     id: "midnight",
-    label: "Midnight",
+    label: "夜间",
     name: "Black Pearl",
     description: "黑珍珠暗面、孔雀虹彩与香槟金星光。",
   },

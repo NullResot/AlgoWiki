@@ -1,0 +1,91 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { calendarFile, contestUrl } from "../src/utils/contestCalendar.js";
+import { matchesProgress, practiceParams, readPracticeFilters } from "../src/utils/practiceFilters.js";
+import {
+  lastReading, readGuestProgress, readingKey, readingRoute, rememberArticle,
+  sectionTitle, updateGuestProgress, validProgress, zoneRoute,
+} from "../src/utils/training.js";
+
+const practice = { id: 7, year: 2026, short_name: "西安", unrelated: "ignore", user: { id: 99 } };
+
+test("saving a round never records a verdict, another user or an external link", () => {
+  const planned = updateGuestProgress([], practice, "planned");
+  assert.deepEqual(planned, [{ id: 7, year: 2026, short_name: "西安", status: "planned" }]);
+  const active = updateGuestProgress(planned, practice, "reviewing");
+  assert.equal(active.length, 1);
+  assert.equal(matchesProgress(active[0], "active"), true);
+  const done = updateGuestProgress(active, practice, "reviewed");
+  assert.equal(matchesProgress(done[0], "active"), false);
+  assert.equal(matchesProgress(done[0], "reviewed"), true);
+  assert.deepEqual(updateGuestProgress(done, practice, ""), []);
+  assert.deepEqual(validProgress([{}, null, { ...practice, status: "accepted" }, ...done, ...done]), done);
+});
+
+test("filters survive a shared URL but a direct round discards unrelated filters", () => {
+  const clean = { search: "2026 ICPC", series: "icpc", stage: "regional", year: "2026", progress: "planned", page: "2", has_links: "1" };
+  assert.deepEqual(practiceParams(readPracticeFilters(clean)), clean);
+  assert.deepEqual(practiceParams(readPracticeFilters({ ...clean, practice: "23" })), { practice: "23" });
+  assert.deepEqual(practiceParams(readPracticeFilters({
+    stage: "x", year: "0", progress: "__proto__", search: ["bad"], page: "-2", practice: "1e9",
+  })), {});
+});
+
+test("built-in pages can be renamed or hidden without producing stale shortcuts", () => {
+  const section = { target_type: "builtin", builtin_view: "practice", key: "practice-2027", title: "补题链接" };
+  assert.equal(sectionTitle(section), "历年补题");
+  assert.equal(sectionTitle({ ...section, title: "校队训练场" }), "校队训练场");
+  assert.equal(zoneRoute([{ ...section, is_visible: false }], "practice"), null);
+  assert.equal(zoneRoute([{ ...section, target_type: "page" }], "practice"), null);
+  assert.deepEqual(zoneRoute([section], "practice", { practice: 17 }), {
+    name: "competitions", query: { practice: 17, tab: "practice-2027" },
+  });
+});
+
+test("recent reading is scoped by identity and only stores published content", () => {
+  const memory = new Map();
+  const previous = globalThis.localStorage;
+  try {
+    globalThis.localStorage = { getItem: (key) => memory.get(key), setItem: (k, v) => memory.set(k, v) };
+    const article = { title: "阶段任务", status: "published", id: 1, content_md: "not stored" };
+    rememberArticle(null, article, "xcpc-stages");
+    rememberArticle(42, { ...article, id: 2, status: "draft" }, "drafts");
+    assert.equal(lastReading(42), null);
+    assert.doesNotMatch(memory.get(readingKey(null)), /not stored/);
+    assert.deepEqual(readingRoute(lastReading(null)), { name: "wiki", query: { article: "1", category: "xcpc-stages" } });
+    rememberArticle(42, { ...article, id: 3 });
+    assert.deepEqual(readingRoute(lastReading(42)), { name: "article", params: { id: 3 } });
+    globalThis.localStorage = { getItem() { throw new Error("disabled"); }, setItem() { throw new Error("disabled"); } };
+    assert.doesNotThrow(() => rememberArticle(42, article));
+    assert.deepEqual(readGuestProgress(), []);
+    assert.equal(lastReading(null), null);
+  } finally {
+    if (previous === undefined) delete globalThis.localStorage;
+    else globalThis.localStorage = previous;
+  }
+});
+
+test("calendar export keeps instants, escapes user text, folds UTF-8 lines and omits unsafe URLs", () => {
+  const event = {
+    id: 44, source_site_label: "牛客", title: "组队赛,;\\\r\n" + "训练题".repeat(40),
+    start_time: "2026-12-31T23:55:00+08:00", end_time: "2027-01-01T02:00:00+08:00",
+    url: "javascript:alert(1)",
+  };
+  const ics = calendarFile(event, 0);
+  assert.ok(ics.startsWith("BEGIN:VCALENDAR\r\n"));
+  assert.ok(ics.endsWith("END:VCALENDAR\r\n"));
+  assert.ok(ics.includes("DTSTART:20261231T155500Z\r\nDTEND:20261231T180000Z"));
+  assert.ok(ics.includes("UID:contest-44@algowiki.cn"));
+  assert.ok(ics.replace(/\r\n /g, "").includes("SUMMARY:组队赛\\,\\;\\\\\\n" + "训练题".repeat(40)));
+  assert.ok(ics.split("\r\n").every((line) => Buffer.byteLength(line, "utf8") <= 75));
+  assert.doesNotMatch(ics, /javascript:/);
+  assert.equal(calendarFile({ ...event, start_time: "bad" }), "");
+  assert.equal(calendarFile({ ...event, end_time: event.start_time }), "");
+});
+
+test("Codeforces opens registration before start and the contest once live", () => {
+  const event = { source_site: "codeforces", source_id: "123", start_time: "2027-01-01T00:01:00Z" };
+  assert.equal(contestUrl(event, 0), "https://codeforces.com/contests/123");
+  assert.equal(contestUrl(event, Date.parse(event.start_time)), "https://codeforces.com/contest/123");
+  assert.equal(contestUrl({ ...event, source_id: "bad", url: "//external.invalid" }), "");
+});
