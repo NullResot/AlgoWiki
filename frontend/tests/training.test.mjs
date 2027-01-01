@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { calendarFile, contestUrl } from "../src/utils/contestCalendar.js";
+import { calendarFile, contestTime, contestUrl } from "../src/utils/contestCalendar.js";
+import { getShanghaiDateKey } from "../src/features/pulse/pulseState.js";
 import { matchesProgress, practiceParams, readPracticeFilters } from "../src/utils/practiceFilters.js";
 import {
   lastReading, readGuestProgress, readingKey, readingRoute, rememberArticle,
@@ -63,6 +64,16 @@ test("recent reading is scoped by identity and only stores published content", (
     if (previous === undefined) delete globalThis.localStorage;
     else globalThis.localStorage = previous;
   }
+});
+
+test("the same upcoming contest becomes today's at midnight in Shanghai", () => {
+  const start = "2027-01-02T12:00:00Z";
+  const before = getShanghaiDateKey(new Date("2027-01-01T15:59:59Z"));
+  const after = getShanghaiDateKey(new Date("2027-01-01T16:00:00Z"));
+  assert.deepEqual(contestTime(start, before), { day: "01/02", clock: "20:00" });
+  assert.deepEqual(contestTime(start, after), { day: "今天", clock: "20:00" });
+  assert.deepEqual(contestTime("2027-01-01T16:00:00Z", after), { day: "今天", clock: "00:00" });
+  assert.deepEqual(contestTime("invalid", after), { day: "—", clock: "—" });
 });
 
 test("calendar export keeps instants, escapes user text, folds UTF-8 lines and omits unsafe URLs", () => {

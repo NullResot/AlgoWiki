@@ -1,5 +1,15 @@
 import { sanitizeHref } from "./url.js";
 
+export function contestTime(value, today) {
+  const instant = Date.parse(value);
+  if (!Number.isFinite(instant)) return { day: "—", clock: "—" };
+  const local = new Date(instant + 8 * 3600 * 1000).toISOString();
+  return {
+    day: local.slice(0, 10) === today ? "今天" : local.slice(5, 10).replace("-", "/"),
+    clock: local.slice(11, 16),
+  };
+}
+
 export function contestUrl(item, now = Date.now()) {
   const id = String(item?.source_id || "").trim();
   if (item?.source_site === "codeforces" && /^\d+$/.test(id)) {
