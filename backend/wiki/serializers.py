@@ -13,7 +13,7 @@ from django.core.files.storage import FileSystemStorage
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.core.validators import URLValidator
 from django.db import transaction
-from django.db.models import Q
+from django.db.models import Count, Max, Min, Q
 from django.utils import timezone
 from django.utils.crypto import salted_hmac
 from django.utils.text import slugify
@@ -1620,8 +1620,8 @@ class CategorySerializer(serializers.ModelSerializer):
 class ArticleSerializer(serializers.ModelSerializer):
     author = UserPublicSerializer(read_only=True)
     category_name = serializers.CharField(source="category.name", read_only=True)
-    star_count = serializers.IntegerField(source="stargazers.count", read_only=True)
-    comment_count = serializers.IntegerField(source="comments.count", read_only=True)
+    star_count = serializers.SerializerMethodField()
+    comment_count = serializers.SerializerMethodField()
     is_starred = serializers.SerializerMethodField()
     can_edit = serializers.SerializerMethodField()
 
@@ -1668,7 +1668,15 @@ class ArticleSerializer(serializers.ModelSerializer):
             "display_order": {"required": False},
         }
 
+    def get_star_count(self, obj):
+        return obj.total_stars if hasattr(obj, "total_stars") else obj.stargazers.count()
+
+    def get_comment_count(self, obj):
+        return obj.total_comments if hasattr(obj, "total_comments") else obj.comments.count()
+
     def get_is_starred(self, obj):
+        if hasattr(obj, "starred_by_me"):
+            return obj.starred_by_me
         request = self.context.get("request")
         user = getattr(request, "user", None)
         if not user or not user.is_authenticated:
@@ -3352,6 +3360,76 @@ class CompetitionContributionEventSerializer(serializers.ModelSerializer):
         return ""
 
 
+def trick_contributors(context):
+    """Credit only published entries and edits, regardless of mastery filters."""
+    approved = TrickEntry.objects.filter(status=TrickEntry.Status.APPROVED).order_by()
+    edits = ContributionEvent.objects.filter(
+        target_type=TrickEntry.__name__,
+        target_id__in=approved.values("id"),
+        payload__action="update_trick_entry",
+        payload__status=TrickEntry.Status.APPROVED,
+    ).order_by()
+    totals = {}
+    for rows, owner, counter in (
+        (approved, "author_id", "created_entry_count"),
+        (edits, "user_id", "approved_revision_count"),
+    ):
+        for row in rows.values(owner).annotate(
+            count=Count("pk"), first=Min("created_at"), last=Max("created_at")
+        ):
+            item = totals.setdefault(row[owner], {
+                "created_entry_count": 0, "approved_revision_count": 0,
+                "first_contributed_at": row["first"], "last_contributed_at": row["last"],
+            })
+            item[counter] = row["count"]
+            item["first_contributed_at"] = min(item["first_contributed_at"], row["first"])
+            item["last_contributed_at"] = max(item["last_contributed_at"], row["last"])
+    contributors = {
+        user.pk: {**totals[user.pk], "is_creator": bool(totals[user.pk]["created_entry_count"]), "user": user}
+        for user in User.objects.filter(pk__in=totals)
+    }
+    return _serialize_page_credits(contributors, context)
+
+
+def _serialize_page_credits(contributors, context):
+    return [
+        {**row, "created_entry_count": contributors[row["user"]["id"]].get("created_entry_count", 0)}
+        for row in _finalize_contributors(contributors, context=context)
+    ]
+
+
+def practice_contributors(context):
+    """Aggregate credits without serializing every contest or its links."""
+    contributors = {}
+    entries = (
+        CompetitionPracticeLink.objects.filter(created_by__isnull=False)
+        .select_related("created_by").only("created_by", "created_at").order_by()
+    )
+    for entry in entries.iterator(chunk_size=500):
+        _record_contributor(contributors, entry.created_by, entry.created_at, is_creator=True)
+        creator = contributors[entry.created_by_id]
+        creator["created_entry_count"] = creator.get("created_entry_count", 0) + 1
+    approved = (
+        CompetitionPracticeLinkProposal.objects.filter(
+            status=CompetitionPracticeLinkProposal.Status.APPROVED,
+            target_entry__isnull=False,
+        )
+        .select_related("target_entry", "proposer")
+        .only("target_entry__created_by_id", "target_entry__created_at",
+              "target_entry__source_file", "target_entry__source_section",
+              "proposer", "reviewed_at", "created_at", "updated_at")
+        .order_by()
+    )
+    for proposal in approved.iterator(chunk_size=500):
+        if not _is_practice_creation_proposal(proposal.target_entry, proposal):
+            _record_contributor(
+                contributors, proposal.proposer,
+                proposal.reviewed_at or proposal.updated_at or proposal.created_at,
+                approved_revision=True,
+            )
+    return _serialize_page_credits(contributors, context)
+
+
 class CompetitionPracticeLinkSerializer(serializers.ModelSerializer):
     created_by = UserPublicSerializer(read_only=True)
     updated_by = UserPublicSerializer(read_only=True)
@@ -4325,12 +4403,16 @@ class MomentSerializer(serializers.ModelSerializer):
         )
 
     def get_liked(self, obj):
+        if hasattr(obj, "liked_by_me"):
+            return obj.liked_by_me
         user = self._request_user()
         if not user or not user.is_authenticated:
             return False
         return MomentLike.objects.filter(moment=obj, user=user).exists()
 
     def get_favorited(self, obj):
+        if hasattr(obj, "saved_by_me"):
+            return obj.saved_by_me
         user = self._request_user()
         if not user or not user.is_authenticated:
             return False
