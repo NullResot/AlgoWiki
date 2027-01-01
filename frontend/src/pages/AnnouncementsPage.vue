@@ -72,7 +72,7 @@ import SkeletonBlock from "../components/SkeletonBlock.vue";
 import { useMarkdownCodeCopy } from "../composables/useMarkdownCodeCopy";
 import { useRequestControllers } from "../composables/useRequestControllers";
 import api, { isRequestCanceled } from "../services/api";
-import { renderMarkdown } from "../services/markdown";
+import { readerFor } from "../services/markdownReader";
 import { useAuthStore } from "../stores/auth";
 import { useUiStore } from "../stores/ui";
 import { extractApiError, formatDateTime } from "../utils/format";
@@ -156,6 +156,8 @@ async function loadAllAnnouncements() {
       page = nextPageFromUrl(data?.next);
     }
 
+    const { renderMarkdown } = await readerFor(...rows.map((item) => item.content_md));
+    if (!requests.isCurrent("announcements", controller)) return;
     announcements.value = rows
       .sort((a, b) => {
         const priorityDelta = Number(b.priority || 0) - Number(a.priority || 0);

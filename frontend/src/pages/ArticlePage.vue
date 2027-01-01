@@ -151,11 +151,20 @@
                 <p class="meta article-updated-at tabular-nums">更新于 {{ formatTime(article.updated_at) }}</p>
               </div>
             </div>
-            <p v-if="article.summary && !summaryRepeatsIntro" class="article-summary" v-html="renderInlineMarkdown(article.summary)"></p>
+            <RouterLink v-if="starterLevel" :to="'/training/' + starterLevel" class="starter-entry">
+              {{ starterLevel === "start" ? "先试一道入门题" : "先练计数与模拟" }} <span aria-hidden="true">→</span>
+            </RouterLink>
+            <div v-if="displayFailed || simplified" class="render-info" role="status">
+              {{ displayFailed ? "正文暂时无法排版，以下是文章原文。" : "部分公式或代码样式加载失败，已显示简化版。" }}
+              <button class="btn btn-mini" type="button" @click="renderAttempt++">重新排版</button>
+            </div>
+            <p v-if="summaryHtml" class="article-summary" v-html="summaryHtml"></p>
             <div v-if="isDemoArticle" class="article-demo-note">
               当前正文为本地验收用演示内容，仅在开发环境兜底展示，不会写入正式站点。
             </div>
-            <section ref="articleMarkdownRef" class="markdown article-markdown" v-html="renderedHtml"></section>
+            <SkeletonBlock v-if="rendering" :lines="6" :line-height="20" label="正在排版正文" />
+            <pre v-else-if="displayFailed" class="unformatted">{{ article.content_md }}</pre>
+            <section v-else ref="articleMarkdownRef" class="markdown article-markdown" v-html="renderedHtml"></section>
           </article>
 
           <aside class="side-panel side-panel--right" :class="{ collapsed: rightCollapsed }">
@@ -238,7 +247,7 @@
 </template>
 
 <script setup>
-import { computed, nextTick, onBeforeUnmount, reactive, ref, watch } from "vue";
+import { computed, nextTick, reactive, ref, watch } from "vue";
 import { RouterLink, useRoute, useRouter } from "vue-router";
 
 import ContributorsPanel from "../components/ContributorsPanel.vue";
@@ -248,11 +257,13 @@ import { useMarkdownCodeCopy } from "../composables/useMarkdownCodeCopy";
 import { useRequestControllers } from "../composables/useRequestControllers";
 import { useUnsavedGuard } from "../composables/useUnsavedGuard";
 import api, { isRequestCanceled } from "../services/api";
-import { ARTICLE_HEADING_ID_PREFIX, renderInlineMarkdown, renderMarkdown, sanitizeArticleHtml } from "../services/markdown";
+import { useMarkdownPreview } from "../composables/useMarkdownPreview";
+import { ARTICLE_HEADING_ID_PREFIX, sanitizeArticleHtml } from "../services/markdownCore";
+import { readerFor } from "../services/markdownReader";
 import { useAuthStore } from "../stores/auth";
 import { useUiStore } from "../stores/ui";
 import { extractApiError, formatDate } from "../utils/format";
-import { rememberArticle } from "../utils/training";
+import { rememberArticle, stageKeywords } from "../utils/training";
 import { safeScrollIntoView } from "../utils/motion";
 
 const route = useRoute();
@@ -297,7 +308,11 @@ const commentsLoaded = ref(false);
 const commentsFailed = ref(false);
 const newComment = ref("");
 const renderedHtml = ref("");
-const editorPreviewHtml = ref("");
+const summaryHtml = ref("");
+const rendering = ref(false);
+const simplified = ref(false);
+const displayFailed = ref(false);
+const renderAttempt = ref(0);
 const tocTree = ref([]);
 const tocExpandedIds = ref(new Set());
 const showEditor = ref(false);
@@ -314,7 +329,7 @@ const editReason = ref("");
 const articleMarkdownRef = ref(null);
 const editorPreviewRef = ref(null);
 const commentInputRef = ref(null);
-let previewDebounceTimer = null;
+
 
 const editForm = reactive({
   title: "",
@@ -344,6 +359,7 @@ const { confirmDiscard } = useUnsavedGuard(isEditorDirty, {
   message: "当前修改尚未提交，离开后编辑内容将会丢失。",
 });
 
+const editorPreviewHtml = useMarkdownPreview(() => showEditor.value ? editForm.content_md : "", 180);
 useMarkdownCodeCopy(articleMarkdownRef, renderedHtml);
 useMarkdownCodeCopy(editorPreviewRef, editorPreviewHtml);
 
@@ -356,6 +372,10 @@ const articleCategoryLabel = computed(() =>
     .replace(/^\s*\d+(?:\.\d+)*\s*[.．、]\s*/u, "")
     .trim()
 );
+const starterLevel = computed(() => {
+  if (articleCategoryLabel.value !== "阶段任务" || article.value?.status !== "published") return "";
+  return ["start", "basics"].find((level) => article.value.title.includes(stageKeywords[level])) || "";
+});
 const articleContributors = computed(() => {
   if (Array.isArray(article.value?.contributors) && article.value.contributors.length) {
     return article.value.contributors;
@@ -379,33 +399,27 @@ const replyTarget = computed(() =>
 );
 const tocVisibleItems = computed(() => flattenVisibleToc(tocTree.value, tocExpandedIds.value));
 
-watch(
-  () => [showEditor.value, editForm.content_md],
-  ([editing, md]) => {
-    if (!editing) {
-      if (previewDebounceTimer) {
-        window.clearTimeout(previewDebounceTimer);
-        previewDebounceTimer = null;
-      }
-      return;
-    }
-    if (previewDebounceTimer) window.clearTimeout(previewDebounceTimer);
-    if (!editorPreviewHtml.value) {
-      editorPreviewHtml.value = renderMarkdown(md || "");
-      return;
-    }
-    previewDebounceTimer = window.setTimeout(() => {
-      editorPreviewHtml.value = renderMarkdown(md || "");
-      previewDebounceTimer = null;
-    }, 180);
-  },
-  { immediate: true }
-);
-
-onBeforeUnmount(() => {
-  if (previewDebounceTimer) {
-    window.clearTimeout(previewDebounceTimer);
-    previewDebounceTimer = null;
+watch([article, renderAttempt], async ([data], _, onCleanup) => {
+  let active = true;
+  onCleanup(() => { active = false; });
+  renderedHtml.value = "";
+  summaryHtml.value = "";
+  simplified.value = false;
+  displayFailed.value = false;
+  rendering.value = Boolean(data);
+  if (!data) return;
+  try {
+    const summary = summaryRepeatsIntro.value ? "" : data.summary || "";
+    const renderer = await readerFor(data.content_md, summary);
+    if (!active) return;
+    simplified.value = Boolean(renderer.degraded);
+    if (summary) summaryHtml.value = renderer.renderInlineMarkdown(summary);
+    buildRenderedContent(renderer.renderMarkdown(data.content_md || ""), data);
+    void scrollToRouteHash();
+  } catch {
+    if (active) displayFailed.value = true;
+  } finally {
+    if (active) rendering.value = false;
   }
 });
 
@@ -418,8 +432,7 @@ function normalizeAnchorText(text) {
     .slice(0, 64);
 }
 
-function buildRenderedContent(content, articleData = null) {
-  const html = renderMarkdown(content || "");
+function buildRenderedContent(html, articleData) {
   if (typeof DOMParser === "undefined") {
     tocTree.value = [];
     tocExpandedIds.value = new Set();
@@ -483,9 +496,12 @@ function resolveArticleAnchorElement(anchorId) {
 
 async function scrollToRouteHash() {
   if (embeddedMode.value || !route.hash) return;
+  const hash = route.hash;
   await nextTick();
   window.setTimeout(() => {
-    const anchorId = decodeURIComponent(String(route.hash || "").replace(/^#/, ""));
+    if (route.hash !== hash || !articleMarkdownRef.value) return;
+    let anchorId = hash.slice(1);
+    try { anchorId = decodeURIComponent(anchorId); } catch { /* Use the original fragment. */ }
     if (!anchorId) return;
     safeScrollIntoView(resolveArticleAnchorElement(anchorId), { behavior: "smooth", block: "start" });
   }, 80);
@@ -631,8 +647,6 @@ function applyArticleData(data) {
     return;
   }
   article.value = data;
-  buildRenderedContent(data.content_md, data);
-  void scrollToRouteHash();
   syncEditForm(data);
   if (data.__demo) {
     comments.value = Array.isArray(data.demo_comments) ? data.demo_comments : [];
@@ -738,7 +752,7 @@ async function loadComments() {
   } catch (error) {
     if (isRequestCanceled(error) || !requests.isCurrent("comments", controller)) return;
     commentsFailed.value = true;
-    ui.error(getErrorText(error, "评论加载失败"));
+    ui.error(extractApiError(error, "评论加载失败"));
   } finally {
     if (requests.release("comments", controller)) loadingComments.value = false;
   }
@@ -850,7 +864,6 @@ function openEditor() {
   }
   if (!article.value) return;
   syncEditForm(article.value);
-  editorPreviewHtml.value = renderMarkdown(editForm.content_md || "");
   editReason.value = "";
   showEditor.value = true;
 }
@@ -897,7 +910,7 @@ async function saveArticleEdit() {
     if (applyMergeConflictToEditor(error)) {
       return;
     }
-    ui.error(getErrorText(error, "提交失败"));
+    ui.error(extractApiError(error, "提交失败"));
   } finally {
     savingEdit.value = false;
   }
@@ -928,7 +941,7 @@ async function submitComment() {
     }
     await loadComments();
   } catch (error) {
-    ui.error(getErrorText(error, "评论提交失败"));
+    ui.error(extractApiError(error, "评论提交失败"));
   } finally {
     submittingComment.value = false;
   }
@@ -959,10 +972,6 @@ async function removeComment(comment) {
   } finally {
     deletingCommentId.value = null;
   }
-}
-
-function getErrorText(error, fallback = "操作失败") {
-  return extractApiError(error, fallback);
 }
 
 async function initPage() {
@@ -1249,6 +1258,14 @@ watch(
   box-shadow: var(--shadow-sm);
 }
 
+.unformatted { white-space: pre-wrap; overflow-wrap: anywhere; }
+.render-info { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; color: var(--text-soft); font-size: 14px; }
+.starter-entry {
+  display: inline-flex; align-items: center; gap: 12px; margin: 14px 0;
+  padding: 10px 16px; background: var(--accent-soft); color: var(--accent);
+  font-weight: 650; font-size: 15px; border-radius: 8px;
+}
+.starter-entry:hover { text-decoration: underline; }
 .article-header {
   display: flex;
   justify-content: space-between;

@@ -29,7 +29,7 @@ import { computed, ref } from "vue";
 
 import { useMarkdownCodeCopy } from "../composables/useMarkdownCodeCopy";
 import { useOverlayA11y } from "../composables/useOverlayA11y";
-import { renderMarkdown } from "../services/markdown";
+import { useMarkdownPreview } from "../composables/useMarkdownPreview";
 
 const props = defineProps({
   visible: {
@@ -46,7 +46,7 @@ const emit = defineEmits(["close"]);
 const markdownRef = ref(null);
 
 const isOpen = computed(() => Boolean(props.visible && props.announcement));
-const htmlContent = computed(() => renderMarkdown(props.announcement?.content_md || ""));
+const htmlContent = useMarkdownPreview(() => props.announcement?.content_md);
 const closeLabel = computed(() => props.announcement?.requires_ack ? "我已知晓" : "关闭");
 const levelLabel = computed(() => {
   const labels = {

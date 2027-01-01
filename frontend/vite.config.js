@@ -52,6 +52,9 @@ export default defineConfig({
       input: { site: "index.html", replay: "replay/index.html" },
       output: {
         manualChunks(id) {
+          // Both texmath and highlight.js need this tiny CommonJS adapter.
+          // Keep it out of the syntax bundle so math-only articles skip that download.
+          if (id.endsWith("commonjsHelpers.js")) return "interop";
           if (id.includes("/node_modules/katex/")) return "formula";
           if (id.includes("/node_modules/highlight.js/")) return "syntax";
         },
@@ -63,6 +66,10 @@ export default defineConfig({
     port: 5173,
     proxy: {
       "/api": {
+        target: devProxyTarget,
+        changeOrigin: true,
+      },
+      "/media": {
         target: devProxyTarget,
         changeOrigin: true,
       },
