@@ -120,7 +120,7 @@
         >
           <div class="result-main">
             <div class="result-title-line">
-              <span class="result-type">{{ item.type_label || item.type }}</span>
+              <span class="result-type">{{ resultType(item) }}</span>
               <strong>
                 <template
                   v-for="(seg, idx) in highlightSegments(item.title, query)"
@@ -142,11 +142,11 @@
               </template>
             </p>
             <div class="result-meta-line">
-              <span v-if="item.location_label">位置：{{ item.location_label }}</span>
+              <span v-if="item.location_label && item.type !== 'practice_link'">位置：{{ item.location_label }}</span>
               <span v-if="item.author?.username">作者：{{ item.author.username }}</span>
               <span v-if="item.status_label">{{ item.status_label }}</span>
               <span v-if="formatDate(item.updated_at || item.created_at)">
-                {{ formatDate(item.updated_at || item.created_at) }}
+                {{ item.type === 'practice_link' ? '资料更新于 ' : '' }}{{ formatDate(item.updated_at || item.created_at) }}
               </span>
               <span
                 v-for="meta in displayMeta(item)"
@@ -187,6 +187,7 @@ import { formatDate } from "../utils/format";
 import { useCompetitionZoneNav } from "../composables/useCompetitionZoneNav";
 import { useSectionNav } from "../composables/useSectionNav";
 import { zoneRoute } from "../utils/training";
+import { seriesOptions, stageOptions } from "../utils/practiceFilters";
 
 const route = useRoute();
 const router = useRouter();
@@ -438,8 +439,18 @@ function metaLabel(key) {
   return labels[key] || key;
 }
 
+function resultType(item) {
+  if (item.type !== "practice_link") return item.type_label || item.type;
+  const series = seriesOptions.find(option => option.key === item.meta?.series)?.name;
+  return [item.meta?.year, series, "补题"].filter(Boolean).join(" ");
+}
+
 function displayMeta(item) {
   const meta = item?.meta && typeof item.meta === "object" ? item.meta : {};
+  if (item.type === "practice_link") {
+    const stage = stageOptions.find(option => option.key === meta.stage)?.name;
+    return stage && !item.title?.includes(stage) ? [{ label: "赛制", value: stage }] : [];
+  }
   return Object.entries(meta)
     .map(([key, value]) => ({
       label: metaLabel(key),

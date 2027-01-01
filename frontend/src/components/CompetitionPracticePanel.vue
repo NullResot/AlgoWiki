@@ -21,7 +21,7 @@
       <form role="search" class="practice-search" @submit.prevent="apply({ search: keyword.trim() })">
         <div class="keyword">
           <input
-            v-model="keyword" class="input" type="search" placeholder="搜赛站、学校或场次，如 2024 西安"
+            v-model="keyword" class="input" type="search" placeholder="搜赛站或学校，如 2025 沈阳站"
             aria-label="搜索补题场次" maxlength="120" @search="submitClearedSearch"
           />
           <button type="submit" class="btn btn-accent">搜索</button>
@@ -45,7 +45,11 @@
 
     <div class="practice-actions">
       <div class="results-summary" role="status">
-        <strong>{{ loadingRows ? "查找中…" : rowsError ? "加载失败" : "找到 " + total + " 场" }}</strong>
+        <strong>{{ loadingRows ? "查找中…" : rowsError ? "加载失败" : "找到 " + total + " 条资料" }}</strong>
+        <button
+          v-if="foldedCount && !loadingRows && !rowsError" class="text-btn show-copies" type="button"
+          :aria-expanded="showCopies" aria-controls="practice-results" @click="showCopies = !showCopies"
+        >{{ showCopies ? "收起同场资料" : "展开同场资料（" + foldedCount + "）" }}</button>
         <span v-if="progressError">{{ progressError }} <button class="text-btn" type="button" @click="refreshProgress">重试</button></span>
         <span v-else>{{ auth.isAuthenticated ? "进度仅自己可见，可跨设备查看" : "游客进度仅存本机，登录后可导入账号" }}</span>
         <button v-if="guestCount" type="button" class="text-btn" :disabled="loadingProgress || Boolean(saving)" @click="importGuestProgress">
@@ -111,7 +115,7 @@
         </div>
       </form>
     </Transition>
-    <section ref="resultArea" class="practice-results" aria-label="补题场次" :aria-busy="loadingRows">
+    <section ref="resultArea" id="practice-results" class="practice-results" aria-label="补题场次" :aria-busy="loadingRows">
       <SkeletonBlock v-if="loadingRows" :lines="5" :line-height="35" label="正在查找补题场次" />
       <EmptyErrorState
         v-else-if="rowsError" tone="error" title="补题场次暂时无法加载" :description="rowsError"
@@ -128,9 +132,9 @@
           <span>年份 / 赛事</span><span>赛站与场次</span><span>外部题库 ↗</span><span>我的进度</span>
         </div>
         <article
-          v-for="row in rows" :key="row.id" class="round"
+          v-for="row in visibleRows" :key="row.id" class="round"
           :data-practice-id="focusedPracticeId || undefined"
-          :data-practice-title="focusedPracticeId ? row.year + ' ' + row.short_name : undefined"
+          :data-practice-title="focusedPracticeId ? row.year + ' ' + row.displayName : undefined"
         >
           <div class="round-info">
             <strong>{{ row.year }}</strong>
@@ -138,14 +142,17 @@
           </div>
           <details class="round-detail" :open="Boolean(focusedPracticeId)">
             <summary>
-              <strong>{{ row.short_name || row.official_name }}</strong>
-              <span class="round-label">{{ row.official_name }}</span>
+              <strong>{{ row.displayName }}</strong>
+              <span v-if="row.official_name !== row.displayName" class="round-label">{{ row.official_name }}</span>
             </summary>
             <div class="round-extra">
               <p v-if="row.event_date_text || row.event_date">{{ row.event_date_text || formatDate(row.event_date) }}</p>
-              <p v-if="row.organizer">承办单位 {{ row.organizer }}</p>
-              <p v-if="row.practice_links_note">原始备注 {{ row.practice_links_note }}</p>
-              <p>资料来源 {{ formatSource(row) }}</p>
+              <p v-if="row.organizer && !row.teamLink">承办或备注 {{ row.organizer }}</p>
+              <p v-if="row.practice_links_note && row.practice_links_note !== '待补充'">原始备注 {{ row.practice_links_note }}</p>
+              <p v-if="row.supplement">
+                根据 <a :href="row.supplement" target="_blank" rel="noopener noreferrer">题库目录 ↗</a> 补充入口，访问条件以题库为准。
+              </p>
+              <p v-if="formatSource(row)">资料来源 {{ formatSource(row) }}</p>
               <div class="editor-actions">
                 <a v-if="safeExternalHref(row.official_url)" :href="safeExternalHref(row.official_url)" target="_blank" rel="noopener noreferrer">赛事官网 ↗</a>
                 <RouterLink v-if="!focusedPracticeId" :to="{ name: 'competitions', query: { tab: route.query.tab, practice: row.id, source: row.source_key } }">单场链接</RouterLink>
@@ -159,8 +166,12 @@
           <div class="round-links">
             <a
               v-for="(link, index) in row.safeLinks" :key="index" :href="link.url" target="_blank" rel="noopener noreferrer"
-              :aria-label="row.short_name + '，前往 ' + link.label + '（新标签页）'"
+              :aria-label="row.displayName + '，前往 ' + link.label + '（新标签页）'"
             >{{ link.label }} <span aria-hidden="true">↗</span></a>
+            <a
+              v-if="row.teamLink" :href="row.teamLink" target="_blank" rel="noopener noreferrer"
+              :aria-label="row.displayName + '，在 QOJ 加入团队（新标签页）'"
+            >QOJ 加入团队 <span aria-hidden="true">↗</span></a>
             <span v-if="!row.safeLinks.length" class="no-links">暂无题目链接</span>
             <small v-if="row.displayNote && row.displayNote !== '待补充'">{{ row.displayNote }}</small>
           </div>
@@ -169,11 +180,11 @@
               v-if="!statusFor(row)"
               class="add-round" type="button"
               :disabled="Boolean(saving) || loadingProgress || Boolean(progressError)"
-              :aria-label="row.short_name + '，加入待补'"
+              :aria-label="row.displayName + '，加入待补'"
               @click="mark(row, 'planned')"
             >{{ saving === row.id ? "保存中…" : "＋ 加入待补" }}</button>
             <select
-              v-else :aria-label="row.short_name + '，我的进度'" class="progress-select"
+              v-else :aria-label="row.displayName + '，我的进度'" class="progress-select"
               :class="'is-' + statusFor(row)" :value="statusFor(row)"
               :disabled="Boolean(saving) || loadingProgress || Boolean(progressError)"
               @change="updateStatus(row, $event)"
@@ -245,7 +256,10 @@ import { useAuthStore } from "../stores/auth";
 import { useUiStore } from "../stores/ui";
 import { usePracticeProgress } from "../composables/usePracticeProgress";
 import { progressLabels } from "../utils/training";
-import { matchesProgress, practiceParams, readPracticeFilters, seriesOptions, stageOptions } from "../utils/practiceFilters";
+import {
+  collapseSameContest, matchesProgress, practiceParams, publishedTeamLink,
+  readPracticeFilters, seriesOptions, stageOptions,
+} from "../utils/practiceFilters";
 import { extractApiError, formatDate } from "../utils/format";
 import { safeScrollIntoView } from "../utils/motion";
 import { sanitizeHref } from "../utils/url";
@@ -261,7 +275,7 @@ const router = useRouter();
 const requests = useRequestControllers();
 const practiceSourceUrl =
   "https://github.com/hh2048/XCPC/tree/main/04%20-%20%E5%8E%86%E5%B9%B4XCPC%E8%B5%9B%E4%BA%8B%E8%A1%A5%E9%A2%98%E9%93%BE%E6%8E%A5%E6%95%B4%E7%90%86";
-const taxonomy = reactive({ count: 0, years: [], sources: [] });
+const taxonomy = reactive({ years: [] });
 const filters = computed(() => readPracticeFilters(route.query));
 const focusedPracticeId = computed(() => filters.value.practice);
 const filterActive = computed(() => Object.keys(practiceParams(filters.value)).length > 0);
@@ -276,8 +290,17 @@ const {
   items, active, statusFor, localItems, removeLocal, loading: loadingProgress, error: progressError,
   saving, refresh: refreshProgress, change, guestCount, importGuest,
 } = usePracticeProgress();
+const showCopies = ref(false);
+const foldedRows = computed(() => {
+  if (focusedPracticeId.value || filters.value.progress !== "all" || auth.isManager || progressError.value) {
+    return rows.value;
+  }
+  return collapseSameContest(rows.value, statusFor);
+});
+const foldedCount = computed(() => rows.value.length - foldedRows.value.length);
+const visibleRows = computed(() => showCopies.value ? rows.value : foldedRows.value);
 const tabs = computed(() => [
-  { key: "all", name: "全部场次", count: taxonomy.count || null },
+  { key: "all", name: "全部场次", count: null },
   ...(filters.value.progress === "active" ? [{ key: "active", name: "待完成", count: active.value.length }] : []),
   ...Object.entries(progressLabels).map(([key, name]) => ({
     key, name, count: items.value.filter((item) => item.status === key).length,
@@ -305,7 +328,7 @@ async function turnPage(offset) {
 }
 
 async function mark(row, status) {
-  if (!await change(row, status)) return;
+  if (!await change({ ...row, short_name: row.displayName }, status)) return;
   ui.success(status ? "已标记为「" + progressLabels[status] + "」" : "已移除补题记录");
   if (filters.value.progress !== "all" && auth.isAuthenticated) await loadRows();
 }
@@ -352,7 +375,7 @@ function labelOf(options, key) {
 }
 
 function formatSource(row) {
-  return [row.source_file, row.source_section].filter(Boolean).join(" / ") || "-";
+  return [row.source_file, row.source_section].filter(Boolean).join(" / ");
 }
 
 function nextPageFromUrl(value) {
@@ -398,9 +421,7 @@ async function loadTaxonomy() {
       signal: controller.signal,
     });
     if (!requests.isCurrent("taxonomy", controller)) return;
-    taxonomy.count = Number(data?.count || 0);
     taxonomy.years = (Array.isArray(data?.years) ? data.years : []).map(Number).filter(Number.isFinite);
-    taxonomy.sources = Array.isArray(data?.sources) ? data.sources : [];
   } catch (error) {
     if (isRequestCanceled(error) || !requests.isCurrent("taxonomy", controller)) return;
     throw error;
@@ -425,13 +446,20 @@ async function loadRows() {
       : focusedPracticeId.value && route.query.source
         ? results.filter((row) => row.source_key === route.query.source)
         : results;
-    rows.value = matching.map((row) => ({
-      ...row,
-      displayNote: row.practice_display?.note ?? row.practice_links_note,
-      safeLinks: (row.practice_display?.links ?? (Array.isArray(row.practice_links) ? row.practice_links : []))
+    rows.value = matching.map((row) => {
+      const links = row.practice_display?.links ?? row.practice_links;
+      const safeLinks = (Array.isArray(links) ? links : [])
         .map((link) => ({ label: link?.label || "打开题库", url: safeExternalHref(link?.url) }))
-        .filter((link) => link.url),
-    }));
+        .filter((link) => link.url);
+      return {
+        ...row,
+        displayName: row.practice_display?.title || row.short_name || row.official_name,
+        supplement: safeExternalHref(row.practice_display?.source_url),
+        displayNote: row.practice_display?.note ?? row.practice_links_note,
+        teamLink: safeExternalHref(publishedTeamLink(row.organizer, safeLinks)),
+        safeLinks,
+      };
+    });
     total.value = Number(data?.count ?? results.length) - (results.length - matching.length);
     hasNext.value = Boolean(data?.next);
   } catch (error) {
@@ -650,6 +678,7 @@ watch(() => filters.value.search, (value) => { keyword.value = value; });
 watch(
   [() => JSON.stringify(listParams.value), () => route.query.source, () => auth.user?.id],
   () => {
+    showCopies.value = false;
     if (route.name === "competitions") loadRows();
   },
   { immediate: true }
@@ -698,6 +727,7 @@ onMounted(async () => {
 .has-links input { accent-color: var(--accent); width: 16px; height: 16px; }
 .results-summary { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 16px; }
 .results-summary span { font-size: 13px; color: var(--muted); }
+.results-summary .show-copies { font-size: 14px; padding-inline: 0; min-height: 34px; justify-self: start; }
 .practice-results { min-width: 0; scroll-margin-top: 90px; border: 1px solid var(--panel-border); background: var(--surface); border-radius: var(--radius-md); }
 .practice-results[aria-busy="true"] { min-height: 52vh; padding: 20px; }
 .row-head, .round {

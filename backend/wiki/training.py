@@ -13,6 +13,7 @@ from .models import (
     CompetitionPracticeLinkProposal, CompetitionScheduleEntry, PracticeProgress,
 )
 from .permissions import AuthenticatedAndNotBanned
+from .practice_search import practice_title
 from .serializers import CompetitionCalendarEventSerializer
 from .throttles import PracticeProgressRateThrottle
 
@@ -46,8 +47,11 @@ class TrainingOverview(APIView):
 class ProgressSerializer(serializers.ModelSerializer):
     id = serializers.IntegerField(source="entry_id", read_only=True)
     year = serializers.IntegerField(source="entry.year", read_only=True)
-    short_name = serializers.CharField(source="entry.short_name", read_only=True)
+    short_name = serializers.SerializerMethodField()
     source_key = serializers.CharField(source="entry.source_key", read_only=True)
+
+    def get_short_name(self, obj):
+        return practice_title(obj.entry)
 
     class Meta:
         model = PracticeProgress
@@ -71,7 +75,7 @@ class PracticeProgressList(APIView):
         rows = (
             PracticeProgress.objects.filter(user=request.user)
             .select_related("entry")
-            .only("entry__year", "entry__short_name", "entry__source_key", "status", "updated_at")
+            .only("entry__year", "entry__short_name", "entry__official_name", "entry__source_key", "status", "updated_at")
             .order_by("-updated_at", "-pk")
         )
         return Response(ProgressSerializer(rows, many=True).data, headers={"Cache-Control": "private, no-store"})

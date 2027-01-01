@@ -4,6 +4,7 @@ These guides only use public content and links. They never inspect the viewer's 
 """
 
 import re
+import unicodedata
 from dataclasses import dataclass
 from datetime import datetime, time, timedelta
 from urllib.parse import urlencode
@@ -11,7 +12,8 @@ from urllib.parse import urlencode
 from django.utils import timezone
 
 from .models import Article, CompetitionPracticeLink, CompetitionZoneSection
-from .practice_display import practice_display
+from .practice_display import present_practice
+from .practice_search import practice_query, public_station_names
 
 
 @dataclass(frozen=True, slots=True)
@@ -96,8 +98,11 @@ def _practice_guide(text):
     aliases = {
         re.sub(r"(?:邀请赛|预选赛|区域赛|站)$", "", re.sub(r"^20\d\d", "", name)).strip() for name in names
     }
+    stations = public_station_names(text)
     places = sorted(
-        (x for x in aliases if len(x) >= 2 and x.casefold() in text), key=lambda x: (-len(x), x)
+        {x for x in aliases if len(x) >= 2 and x.casefold() in text and not (x.isascii() and stations)}
+        | stations,
+        key=lambda x: (-len(x), x),
     )
     location = places[0] if places and all(place in places[0] for place in places) else ""
     if not location and "题库" in text and "补" not in text and not (years or series):
@@ -107,7 +112,7 @@ def _practice_guide(text):
     matches = CompetitionPracticeLink.objects.all()
     if location:
         filters["search"] = location
-        matches = matches.filter(short_name__icontains=location)
+        matches = matches.filter(practice_query(location))
     if len(series) == 1:
         filters["series"] = next(iter(series))
         matches = matches.filter(series=filters["series"])
@@ -121,8 +126,12 @@ def _practice_guide(text):
         ("网络赛", "network"),
     ):
         if phrase in text:
-            filters["stage"] = value
-            matches = matches.filter(stage=value)
+            if location and phrase == "省赛" and location in stations:
+                filters["search"] = location + phrase
+                matches = matches.filter(practice_query(filters["search"]))
+            else:
+                filters["stage"] = value
+                matches = matches.filter(stage=value)
             break
 
     if not filters:
@@ -140,11 +149,7 @@ def _practice_guide(text):
     if location:
         if "昨天" in text:
             matches = matches.filter(event_date=timezone.localdate() - timedelta(days=1))
-        rows = list(
-            matches.order_by("-year", "-id").values(
-                "id", "year", "series", "short_name", "practice_links", "practice_links_note"
-            )[:2]
-        )
+        rows = list(matches.order_by("-year", "-id")[:2])
         if not rows:
             return _section(
                 "practice",
@@ -154,14 +159,14 @@ def _practice_guide(text):
             )
         if len(rows) == 1 and len(years) <= 1 and len(series) <= 1:
             row = rows[0]
-            label = f"{row['year']} {row['series'].upper()} {row['short_name']}"
-            links, _ = practice_display(row["practice_links"], row["practice_links_note"])
+            display = present_practice(row)
+            label = f"{row.year} {row.series.upper()} {display.get('title', row.short_name)}"
             note = (
                 "打开场次后选择题库，也可以先记为「待补」。"
-                if links
+                if display["links"]
                 else "这场还没有题库链接。可在场次详情查看官网或提交补充。"
             )
-            return _section("practice", "历年补题", f"找到「{label}」。{note}", practice=row["id"])
+            return _section("practice", "历年补题", f"找到「{label}」。{note}", practice=row.id)
     return _section(
         "practice",
         "历年补题",
@@ -205,7 +210,7 @@ def _glossary_entry(question):
 
 
 def student_guide(question):
-    text = re.sub(r"[\s，。！？、,.?!]+", "", question.casefold())
+    text = re.sub(r"[\s，。！？、,.?!]+", "", unicodedata.normalize("NFKC", question).casefold())
     if not text or len(text) > 100 or "\x60" in text:
         return None
 

@@ -20,7 +20,8 @@ from ..models import (
     TrickEntry,
     TrickTerm,
 )
-from ..practice_display import practice_display, with_practice_links
+from ..practice_display import present_practice, with_practice_links
+from ..practice_search import practice_query
 from ..trick_terms import (
     FIXED_TRICK_TERM_SLUG_TO_ORDER,
     FIXED_TRICK_TERM_SLUGS,
@@ -519,7 +520,7 @@ def _serialize_practice_link(
     ctx: McpContext,
 ) -> dict[str, Any]:
     path = f"/competitions?tab=practice&practice={item.id}"
-    links, note = practice_display(item.practice_links, item.practice_links_note)
+    display = present_practice(item)
     return {
         "id": item.id,
         "year": item.year,
@@ -533,8 +534,10 @@ def _serialize_practice_link(
         "event_date": _iso_date(item.event_date),
         "event_date_text": item.event_date_text,
         "organizer": item.organizer,
-        "practice_links": links,
-        "practice_links_note": note,
+        "practice_links": display["links"],
+        "practice_links_note": display["note"],
+        "display_name": display.get("title", item.short_name),
+        "supplement_source": display.get("source_url", ""),
         "source_section": item.source_section,
         "path": path,
         "url": ctx.build_url(path),
@@ -930,20 +933,7 @@ def tool_list_practice_links(
     if stage:
         queryset = queryset.filter(stage=stage)
     if search:
-        queryset = queryset.filter(
-            _build_token_query(
-                search,
-                [
-                    "short_name",
-                    "official_name",
-                    "organizer",
-                    "practice_links_note",
-                    "source_section",
-                ],
-                max_tokens=4,
-                id_field="pk",
-            )
-        )
+        queryset = queryset.filter(practice_query(search))
     if has_links_only:
         queryset = with_practice_links(queryset)
 
@@ -1312,20 +1302,8 @@ def tool_search_algowiki(
 
     if "practice_links" in scopes:
         rows = list(
-            CompetitionPracticeLink.objects.filter(
-                _build_token_query(
-                    query,
-                    [
-                        "short_name",
-                        "official_name",
-                        "organizer",
-                        "practice_links_note",
-                        "source_section",
-                    ],
-                    max_tokens=3,
-                    id_field="pk",
-                )
-            ).order_by("-year", "display_order", "id")[: limit_per_scope + 1]
+            CompetitionPracticeLink.objects.filter(practice_query(query))
+            .order_by("-year", "display_order", "id")[: limit_per_scope + 1]
         )
         has_more = len(rows) > limit_per_scope
         items = [
