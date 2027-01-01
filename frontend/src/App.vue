@@ -2,6 +2,12 @@
   <div class="app-shell" :class="`app-shell--${theme.currentTheme}`">
     <a class="skip-content" href="#main-content">跳到正文</a>
     <TopNav />
+    <aside v-if="assetWarning && route.name" role="alert" class="asset-warning">
+      <span>{{ assetWarning.partial ? "部分内容未加载。请先保存正在编辑的内容，再重新加载。" : "页面未能加载。请检查网络后重试。" }}</span>
+      <button class="btn" type="button" @click="assetWarning.retry()">重新加载</button>
+      <a href="/">返回首页</a>
+      <button class="dismiss" type="button" @click="dismissAssetWarning">稍后处理</button>
+    </aside>
     <AnnouncementBanner
       ref="bannerRef"
       v-if="route.name && !isPulseLayout && route.name !== 'auth'"
@@ -21,8 +27,17 @@
         'page-shell--pulse': isPulseLayout,
       }"
     >
-      <RouterView v-slot="{ Component, route: viewRoute }">
-        <Transition name="aw-route" mode="out-in">
+      <section v-if="assetWarning && !route.name" class="asset-warning asset-unavailable" role="alert">
+        <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M20 10a8 8 0 0 0-14-3L3 10m0-5v5h5M4 14a8 8 0 0 0 14 3l3-3m0 5v-5h-5" />
+        </svg>
+        <h1>暂时打不开这个页面</h1>
+        <p>请检查网络连接后重试。重新加载会保留当前网址中的筛选条件。</p>
+        <button class="btn btn-accent" type="button" @click="assetWarning.retry()">重新加载</button>
+        <a href="/">返回首页</a>
+      </section>
+      <RouterView v-else v-slot="{ Component, route: viewRoute }">
+        <Transition name="aw-route" mode="out-in" :css="viewRoute.meta.animateRoute === true">
           <component :is="Component" :key="resolveRouteViewKey(viewRoute) + '-' + (auth.user?.id || 'guest')" />
         </Transition>
       </RouterView>
@@ -50,6 +65,7 @@
 <script setup>
 import { computed, defineAsyncComponent, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { RouterView, useRoute, useRouter } from "vue-router";
+import { assetWarning } from "./router";
 import AnnouncementBanner from "./components/AnnouncementBanner.vue";
 import BackToTop from "./components/BackToTop.vue";
 import CaptchaDialog from "./components/captcha/CaptchaDialog.vue";
@@ -63,6 +79,9 @@ import { useUiStore } from "./stores/ui";
 import { resolveSafeRedirect } from "./utils/format";
 
 const AnnouncementModal = defineAsyncComponent(() => import("./components/AnnouncementModal.vue"));
+function dismissAssetWarning() {
+  assetWarning.value = null;
+}
 const route = useRoute();
 const router = useRouter();
 const auth = useAuthStore();
@@ -142,6 +161,45 @@ onBeforeUnmount(() => {
   min-height: 100vh;
   flex-direction: column;
 }
+
+.asset-warning {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  padding: 12px 16px;
+  color: var(--text-strong);
+  background: var(--surface-soft);
+  border-bottom: 1px solid var(--panel-border);
+}
+.asset-warning a, .asset-warning .dismiss {
+  color: var(--accent);
+  font: inherit;
+  font-weight: 600;
+  text-decoration: underline;
+}
+.asset-warning .dismiss {
+  background: none;
+  border: 0;
+  cursor: pointer;
+  min-height: 40px;
+}
+
+.asset-unavailable {
+  max-width: 520px;
+  margin: clamp(28px, 10vh, 100px) auto;
+  padding: clamp(26px, 5vw, 48px);
+  text-align: center;
+  gap: 15px 24px;
+  background: var(--surface);
+  border: 1px solid var(--panel-border);
+  border-radius: var(--radius-lg);
+}
+.asset-unavailable svg { color: var(--accent); }
+.asset-unavailable h1, .asset-unavailable p { width: 100%; margin: 0; }
+.asset-unavailable h1 { font-size: clamp(21px, 4vw, 28px); }
+.asset-unavailable p { color: var(--text-soft); line-height: 1.7; margin-bottom: 9px; }
 
 .page-shell {
   flex: 1 0 auto;
