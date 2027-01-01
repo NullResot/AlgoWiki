@@ -236,11 +236,13 @@ const { sectionNav } = useSectionNav();
 const suggestions = computed(() => {
   const stage = sectionNav.value.find((item) => item.label.includes("阶段任务"));
   const entries = [
-    { label: "入门路线", match: /入门|萌新|新手|怎么学|零基础|训练路线/, to: { name: "wiki", query: stage ? { category: stage.slug } : {} } },
+    { label: "入门题单", match: /入门|萌新|新手|怎么学|零基础|题单|第一道题|P1001/i, to: "/training/start" },
     { label: "历年补题", match: /补题|真题|往年|历年|题库|回放|upsolve/i, to: zoneRoute(competitionZoneNav.value, "practice") },
     { label: "线上赛历", match: /赛历|日历|线上赛|比赛时间|codeforces|atcoder|牛客|洛谷/i, to: zoneRoute(competitionZoneNav.value, "calendar") },
     { label: "解题技巧", match: /技巧|trick|解法|二分|图论|动态规划/i, to: zoneRoute(competitionZoneNav.value, "tricks") },
     { label: "线下赛程", match: /区域赛|邀请赛|icpc|ccpc|赛站|线下赛/i, to: zoneRoute(competitionZoneNav.value, "schedule") },
+    { label: "基础题单", match: /入门|语法|基础|模拟|题单|训练路线/, to: "/training/basics" },
+    { label: "Wiki 训练路线", match: /入门|萌新|新手|怎么学|零基础|训练路线|阶段任务/, to: { name: "wiki", query: stage ? { category: stage.slug } : {} } },
     { label: "赛事公告", match: /报名|公告|通知|邀请函/, to: zoneRoute(competitionZoneNav.value, "notice") },
     { label: "高校校队调研", match: /学校|高校|校队|保研|经费|问卷|大学/, to: { name: "school-surveys" } },
     { label: "每日讨论", match: /讨论|话题|每日一问/, to: { name: "pulse-discussions" } },

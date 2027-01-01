@@ -69,6 +69,27 @@ export function readingRoute(row) {
     : { name: "article", params: { id: row.id } };
 }
 
+function warmupKey(userId) {
+  return userId ? "algowiki_warmup_user_" + userId : "algowiki_warmup_guest";
+}
+
+export function rememberWarmup(userId, level, task) {
+  try {
+    if (!task) localStorage.removeItem(warmupKey(userId));
+    else localStorage.setItem(warmupKey(userId), JSON.stringify({ level, id: task.id }));
+  } catch { /* Training remains usable with storage disabled. */ }
+}
+
+export function lastWarmup(userId) {
+  try {
+    const saved = JSON.parse(localStorage.getItem(warmupKey(userId)));
+    if (["start", "basics"].includes(saved?.level) && typeof saved.id === "string" && /^P\d{4,6}$/.test(saved.id)) {
+      return { level: saved.level, id: saved.id };
+    }
+  } catch { /* No usable local record. */ }
+  return null;
+}
+
 // Keep custom titles configured by the site owner, but disambiguate the original labels.
 const sectionNames = {
   calendar: ["线上赛历", "常规赛", "比赛日历表", "比赛日历"],

@@ -44,7 +44,9 @@ class StudentAssistantTests(APITestCase):
             builtin_view="practice", defaults={"key": "archive", "title": "历年训练", "is_visible": True}
         )
         for question, source in (
-            ("刚入门，第一道题怎么选？", f"/wiki/{self.article.pk}"),
+            ("刚入门，第一道题怎么选？", "/training/start"),
+            ("会写循环，接下来练什么？", "/training/basics"),
+            ("代码提交后显示 WA 怎么办？", "/training/basics"),
             ("怎么开始赛后补题？", "/competitions?tab=archive"),
             ("怎么绑定 Codeforces？", "/profile/codeforces"),
         ):
@@ -57,7 +59,7 @@ class StudentAssistantTests(APITestCase):
         provider.assert_not_called()
         self.article.status = "hidden"
         self.article.save()
-        self.assertEqual(build_training_digest("刚入门，第一道题怎么选？")["sources"][0]["url"], "/wiki")
+        self.assertEqual(build_training_digest("刚入门，第一道题怎么选？")["sources"][0]["url"], "/training/start")
 
     def test_corpus_points_to_individual_entries_and_context_respects_boundaries(self):
         competition = CompetitionPracticeLink.objects.create(

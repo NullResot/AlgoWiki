@@ -171,6 +171,8 @@ test("auth clearAuth removes user-scoped storage and initAuthStorageSync syncs l
   localStorage.setItem("algowiki_qa_question_draft_7", '{"title":"secret"}');
   localStorage.setItem("algowiki_qa_answer_draft_7_99", '{"content_md":"secret"}');
   localStorage.setItem("announcement_banner_user_7_1", "1");
+  localStorage.setItem("algowiki_warmup_user_7", '{"id":"P5710","level":"start"}');
+  localStorage.setItem("algowiki_warmup_guest", '{"id":"P5720","level":"start"}');
   localStorage.setItem("algowiki-theme", "midnight");
   sessionStorage.setItem("algowiki_phone_verification_prompted", "1");
 
@@ -187,6 +189,8 @@ test("auth clearAuth removes user-scoped storage and initAuthStorageSync syncs l
   assert.equal(localStorage.getItem("algowiki_qa_question_draft_7"), null);
   assert.equal(localStorage.getItem("algowiki_qa_answer_draft_7_99"), null);
   assert.equal(localStorage.getItem("announcement_banner_user_7_1"), null);
+  assert.equal(localStorage.getItem("algowiki_warmup_user_7"), null);
+  assert.ok(localStorage.getItem("algowiki_warmup_guest"));
   assert.equal(sessionStorage.getItem("algowiki_phone_verification_prompted"), null);
   // Device UI theme preference stays intact.
   assert.equal(localStorage.getItem("algowiki-theme"), "midnight");

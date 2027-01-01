@@ -60,7 +60,14 @@
       </section>
     </div>
 
-    <section v-if="resume || pending || progressError || guestCount" class="resume" aria-label="继续上次的训练">
+    <section v-if="warmup || resume || pending || progressError || guestCount" class="resume" aria-label="继续上次的训练">
+      <div v-if="warmup" class="resume-line">
+        <span>上次练习</span>
+        <RouterLink :to="{ name: 'training', params: { level: warmup.level }, query: { task: warmup.id } }">
+          {{ warmup.level === "start" ? "入门题单" : "基础训练" }} · {{ warmup.id }}
+        </RouterLink>
+        <button type="button" class="forget" aria-label="清除上次练习记录" title="清除本机练习记录" @click="forgetWarmup">×</button>
+      </div>
       <div v-if="resume" class="resume-line">
         <span>上次阅读</span>
         <RouterLink :to="readingRoute(resume)">{{ resume.title }}</RouterLink>
@@ -97,7 +104,7 @@ import { useAuthStore } from "../../stores/auth";
 import { useCompetitionZoneNav } from "../../composables/useCompetitionZoneNav";
 import { usePracticeProgress } from "../../composables/usePracticeProgress";
 import { contestUrl } from "../../utils/contestCalendar";
-import { lastReading, readingKey, readingRoute, progressLabels, stageRoute, zoneRoute } from "../../utils/training";
+import { lastReading, lastWarmup, readingKey, readingRoute, rememberWarmup, progressLabels, stageRoute, zoneRoute } from "../../utils/training";
 import api from "../../services/api";
 import ContestDesk from "./ContestDesk.vue";
 import CalendarDownload from "./CalendarDownload.vue";
@@ -114,6 +121,7 @@ const calendar = computed(() => zoneRoute(competitionZoneNav.value, "calendar"))
 const practice = computed(() => zoneRoute(competitionZoneNav.value, "practice"));
 const pending = computed(() => practice.value && active.value[0]);
 const resume = shallowRef<Guide | null>(null);
+const warmup = shallowRef<{ level: string; id: string } | null>(null);
 const guides = shallowRef<Guide[]>([]);
 const events = shallowRef<Contest[]>([]);
 const loading = ref(true);
@@ -126,13 +134,13 @@ let clock: number | undefined;
 const choices = computed(() => [
   {
     key: "start", label: "刚入门", title: "从第一道题开始",
-    description: "先练输入输出和条件判断。再从题单里挑一道题，提交第一份代码。",
-    action: "看入门题单", to: stageRoute(guides.value, "start"),
+    description: "从两个数相加开始。先手算一个样例，再到洛谷提交第一份代码。",
+    action: "看入门题单", to: { name: "training", params: { level: "start" } },
   },
   {
     key: "basics", label: "会写代码", title: "把学过的语法用起来",
-    description: "从简单模拟开始，先自己写一遍。卡住时看一个提示，再关掉题解重做。",
-    action: "看基础训练路线", to: stageRoute(guides.value, "basics"),
+    description: "从计数到模拟，练习怎么处理边界。遇到卡点可以先看一个提示。",
+    action: "看基础题单", to: { name: "training", params: { level: "basics" } },
   },
   {
     key: "team", label: "组队备赛", title: "挑一场真题，和队友一起练",
@@ -160,12 +168,18 @@ function choose(key: string) {
 
 watch(preferenceKey, () => {
   resume.value = lastReading(auth.user?.id);
+  warmup.value = lastWarmup(auth.user?.id);
   selected.value = "start";
   try {
     const saved = localStorage.getItem(preferenceKey.value);
     if (saved && choices.value.some((item) => item.key === saved)) selected.value = saved;
   } catch { /* Keep the default */ }
 }, { immediate: true });
+
+function forgetWarmup() {
+  warmup.value = null;
+  rememberWarmup(auth.user?.id, null, null);
+}
 
 function forget() {
   resume.value = null;
