@@ -138,7 +138,7 @@ onBeforeUnmount(() => controller.abort());
 .tasks strong, .tasks small { display: block; line-height: 1.5; color: var(--text-strong); }
 .tasks small { margin-top: 3px; font-weight: 400; color: var(--text-soft); }
 .tasks .number { display: grid; place-items: center; width: 34px; height: 34px; border-radius: 50%; background: var(--surface); border: 1px solid var(--panel-border); }
-.tasks a[aria-current="step"] .number { color: var(--accent-contrast); background: var(--accent); border-color: transparent; }
+.tasks a[aria-current="step"] .number { color: var(--accent-contrast); background: var(--accent-fill); border-color: transparent; }
 .reading { padding: 20px 16px 0; border-top: 1px solid var(--hairline); font-size: 15px; }
 .reading h2 { font-size: 17px; }
 .reading p { margin: 10px 0 14px; color: var(--text-soft); }

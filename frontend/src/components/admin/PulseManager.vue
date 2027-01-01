@@ -546,7 +546,7 @@ onMounted(loadBindings);
   transition: background-color var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out), transform var(--dur-fast) var(--ease-out);
 }
 .manager-tabs button:active { transform: scale(0.97); }
-.manager-tabs button.active { color: var(--accent-contrast); background: var(--accent); font-weight: 600; }
+.manager-tabs button.active { color: var(--accent-contrast); background: var(--accent-fill); font-weight: 600; }
 .manager-panel { display: grid; gap: 16px; }
 .search-row { display: flex; gap: 7px; }
 .data-list { display: grid; gap: 8px; }

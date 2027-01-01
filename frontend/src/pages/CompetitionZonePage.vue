@@ -1676,7 +1676,7 @@ onMounted(async () => {
   color: color-mix(in srgb, #ec4899 55%, var(--text-strong));
 }
 .schedule-filter-tag.is-active {
-  background: var(--accent);
+  background: var(--accent-fill);
   color: var(--accent-contrast, #fff);
   border-color: color-mix(in srgb, var(--accent) 70%, var(--text-strong));
 }
