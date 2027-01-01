@@ -236,6 +236,7 @@ from .visibility import (
     public_competition_schedules,
 )
 from .practice_display import with_practice_links
+from .practice_search import practice_query, practice_title, split_season
 from .assistant import (
     AssistantProviderError,
     build_training_digest,
@@ -2235,7 +2236,8 @@ def split_global_search_terms(value):
     text = str(value or "").strip()
     if not text:
         return []
-    return [
+    season, text = split_season(text)
+    return ([season] if season else []) + [
         term
         for term in re.split(r"[\s\u3000,.;:!?()\[\]{}<>\"'，。；：！？（）【】、/\\|+-]+", text)
         if term
@@ -2718,16 +2720,7 @@ class GlobalSearchView(APIView):
                 "announcement__title",
             ],
         )
-        practice_query = build_global_search_query(
-            query,
-            [
-                "short_name",
-                "official_name",
-                "organizer",
-                "practice_links_note",
-                "source_section",
-            ],
-        )
+        practice_filter = practice_query(query)
         calendar_query = build_global_search_query(
             query,
             ["title", "organizer", "source_id"],
@@ -2796,7 +2789,7 @@ class GlobalSearchView(APIView):
 
         practices = (
             CompetitionPracticeLink.objects.select_related("created_by")
-            .filter(practice_query)
+            .filter(practice_filter)
             .order_by("-year", "display_order", "id")[: limit + 1]
         )
         for item in practices:
@@ -2805,7 +2798,7 @@ class GlobalSearchView(APIView):
                     item_type="practice_link",
                     item_type_label="补题入口",
                     item_id=item.id,
-                    title=item.short_name or item.official_name,
+                    title=practice_title(item),
                     summary=item.official_name or item.practice_links_note,
                     url=f"/competitions?tab=practice&practice={item.id}",
                     status_value="published",
@@ -14187,20 +14180,8 @@ class CompetitionPracticeLinkViewSet(viewsets.ReadOnlyModelViewSet):
             queryset = queryset.filter(stage=stage)
 
         search = self.request.query_params.get("search", "").strip()[:120]
-        for token in search.split()[:6]:
-            query = (
-                Q(short_name__icontains=token)
-                | Q(official_name__icontains=token)
-                | Q(organizer__icontains=token)
-                | Q(practice_links_note__icontains=token)
-                | Q(source_section__icontains=token)
-                | Q(series__iexact=token)
-            )
-            if re.fullmatch(r"[0-9]{1,18}", token):
-                query |= Q(pk=int(token))
-                if len(token) == 4:
-                    query |= Q(year=int(token))
-            queryset = queryset.filter(query)
+        if search:
+            queryset = queryset.filter(practice_query(search))
 
         if self.request.query_params.get("has_links") == "1":
             queryset = with_practice_links(queryset)

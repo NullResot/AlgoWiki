@@ -5,6 +5,9 @@ from urllib.parse import urlsplit
 
 from django.db.models import Q
 
+from .practice_search import practice_title
+from .practice_sources import JUDGE_ENTRIES, supplement_for
+
 _GENERIC_LABELS = {"", "链接", "补题链接", "题目链接", "URL"}
 # Only explicitly labelled, complete contest addresses are extracted from notes.
 # General advice, restrictions and arbitrary URLs remain plain text.
@@ -95,12 +98,37 @@ def practice_display(links, note):
     return actions, "；".join(remaining)
 
 
+def present_practice(row):
+    """Construct the same non-editable projection for REST, search, MCP and chat."""
+    links, note = practice_display(row.practice_links, row.practice_links_note)
+    result = {"links": links, "note": note}
+    title = practice_title(row)
+    if title != row.short_name:
+        result["title"] = title
+    source = supplement_for(row)
+    if source:
+        result["links"] = [source.link]
+        result["source_url"] = source.source_url
+        if note == "待补充":
+            result["note"] = ""
+    return result
+
+
 def with_practice_links(queryset):
-    """Filter before pagination, fetching only candidate legacy notes for validation."""
+    """Validate legacy notes and reviewed sources before paginating the result."""
     candidates = (
-        queryset.filter(practice_links_note__icontains="https://")
+        queryset.filter(Q(practice_links_note__icontains="https://") | Q(source_key__in=JUDGE_ENTRIES))
+        .select_related(None)
+        .prefetch_related(None)
+        .only(
+            "pk", "source_key", "year", "series", "stage", "short_name", "official_name",
+            "event_date", "event_date_text", "organizer", "official_url",
+            "practice_links", "practice_links_note",
+        )
         .order_by()
-        .values_list("pk", "practice_links_note")
     )
-    legacy = [pk for pk, note in candidates if practice_display([], note)[0]]
-    return queryset.filter(Q(practice_links__0__url__isnull=False) | Q(pk__in=legacy))
+    extra = [
+        item.pk for item in candidates
+        if supplement_for(item) or practice_display([], item.practice_links_note)[0]
+    ]
+    return queryset.filter(Q(practice_links__0__url__isnull=False) | Q(pk__in=extra))

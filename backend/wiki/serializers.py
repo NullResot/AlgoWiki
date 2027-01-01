@@ -22,7 +22,7 @@ from rest_framework.authtoken.models import Token
 from rest_framework.exceptions import Throttled
 
 from .competition_practice import parse_practice_links_text, practice_links_to_text
-from .practice_display import practice_display
+from .practice_display import present_practice
 from .visibility import filter_articles_visible_to
 from .models import (
     Announcement,
@@ -3475,10 +3475,10 @@ class CompetitionPracticeLinkSerializer(serializers.ModelSerializer):
         return practice_links_to_text(obj.practice_links, obj.practice_links_note)
 
     def get_practice_display(self, obj):
-        links, note = practice_display(obj.practice_links, obj.practice_links_note)
-        if links == obj.practice_links and note == obj.practice_links_note:
+        display = present_practice(obj)
+        if display == {"links": obj.practice_links, "note": obj.practice_links_note}:
             return None
-        return {"links": links, "note": note}
+        return display
 
     def get_contributors(self, obj):
         contributor_map = {}

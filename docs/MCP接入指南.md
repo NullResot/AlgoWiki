@@ -30,6 +30,8 @@ AlgoWiki 提供内置的**无状态 Streamable HTTP MCP 服务端点**，面向�
 | `get_competition_notice` | 获取单篇公开赛事公告完整 Markdown 正文与关联时刻表 | `notice_id` |
 | `search_algowiki` | 跨 Wiki、Trick、赛事公告、线下时刻表、补题链接一次统一检索 | `query`, `scopes`, `unfinished_schedules_only`, `limit_per_scope` |
 
+在 `list_practice_links` 中使用 `search`，或在 `search_algowiki` 中使用 `query` 并指定范围 `practice_links`，均可查找「2025 沈阳」等场次。`short_name` 保留原简称，`display_name` 适合显示。补题入口在 `practice_links` 中，有 `supplement_source` 时可据此核对来源。题库可能要求登录或加入团队。工具只读，不能代表使用者报名或加入团队。
+
 ## 3. 客户端配置示例
 
 ### 通用 Streamable HTTP 配置（Cursor / Antigravity / Cherry Studio 等）
