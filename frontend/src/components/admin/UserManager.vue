@@ -98,9 +98,9 @@
           @click="openUserModal(item)"
         >
           <span class="sr-only">管理用户</span>
-          <img
+          <AvatarImage
             class="user-avatar"
-            :src="avatarSrc(item)"
+            :src="item?.avatar_url"
             :alt="`${item.username || '用户'} 头像`"
             loading="lazy"
           />
@@ -134,9 +134,9 @@
             tabindex="-1"
           >
         <header class="user-modal-head">
-          <img
+          <AvatarImage
             class="user-modal-avatar"
-            :src="avatarSrc(activeUserDetails)"
+            :src="activeUserDetails?.avatar_url"
             :alt="`${activeUserDetails.username || '用户'} 头像`"
           />
           <div class="user-modal-title">
@@ -242,6 +242,7 @@
 </template>
 
 <script setup>
+import AvatarImage from "../AvatarImage.vue";
 import { extractApiError as getErrorText } from "../../utils/format";
 import { computed, onMounted, reactive, ref, watch } from "vue";
 import { useRoute } from "vue-router";
@@ -271,7 +272,6 @@ const loadError = ref("");
 const bulkBusy = ref(false);
 const modalActionBusy = ref(false);
 const sendingNotificationUserId = ref(null);
-const DEFAULT_AVATAR_URL = "/wiki-assets/default-avatar.svg";
 const notificationForm = reactive({
   title: "",
   content: "",
@@ -766,10 +766,6 @@ function formatRole(value) {
     superadmin: "超级管理员",
   };
   return map[value] || value || "-";
-}
-
-function avatarSrc(item) {
-  return String(item?.avatar_url || "").trim() || DEFAULT_AVATAR_URL;
 }
 
 function formatUserState(item) {
