@@ -103,7 +103,7 @@
             <header class="article-header">
               <h1 :data-public-id="article.status === 'published' ? article.id : undefined">{{ article.title }}</h1>
               <div class="article-actions">
-                <span v-if="articleCategoryLabel" class="pill">{{ articleCategoryLabel }}</span>
+                <span v-if="articleCategoryLabel && articleCategoryLabel !== article.title" class="pill">{{ articleCategoryLabel }}</span>
                 <span v-if="isDemoArticle" class="pill article-demo-pill">开发环境示例</span>
                 <button
                   v-if="auth.isAuthenticated && !isDemoArticle"
@@ -161,7 +161,10 @@
             </div>
             <SkeletonBlock v-if="rendering" :lines="6" :line-height="20" label="正在排版正文" />
             <pre v-else-if="displayFailed" class="unformatted">{{ article.content_md }}</pre>
-            <section v-else ref="articleMarkdownRef" class="markdown article-markdown" v-html="renderedHtml"></section>
+            <template v-else>
+              <GlossaryLookup v-if="glossary.length" :entries="glossary" />
+              <section ref="articleMarkdownRef" class="markdown article-markdown" v-html="renderedHtml"></section>
+            </template>
           </article>
 
           <aside class="side-panel side-panel--right" :class="{ collapsed: rightCollapsed }">
@@ -244,11 +247,12 @@
 </template>
 
 <script setup>
-import { computed, nextTick, reactive, ref, watch } from "vue";
+import { computed, nextTick, reactive, ref, shallowRef, watch } from "vue";
 import { RouterLink, useRoute, useRouter } from "vue-router";
 
 import ContributorsPanel from "../components/ContributorsPanel.vue";
 import EmptyErrorState from "../components/EmptyErrorState.vue";
+import GlossaryLookup from "../components/GlossaryLookup.vue";
 import SkeletonBlock from "../components/SkeletonBlock.vue";
 import { useMarkdownCodeCopy } from "../composables/useMarkdownCodeCopy";
 import { useRequestControllers } from "../composables/useRequestControllers";
@@ -260,6 +264,7 @@ import { readerFor } from "../services/markdownReader";
 import { useAuthStore } from "../stores/auth";
 import { useUiStore } from "../stores/ui";
 import { extractApiError, formatDate } from "../utils/format";
+import { indexGlossary } from "../utils/glossary";
 import { rememberArticle } from "../utils/training";
 import { safeScrollIntoView } from "../utils/motion";
 
@@ -324,6 +329,7 @@ const leftCollapsed = ref(false);
 const rightCollapsed = ref(true);
 const editReason = ref("");
 const articleMarkdownRef = ref(null);
+const glossary = shallowRef([]);
 const editorPreviewRef = ref(null);
 const commentInputRef = ref(null);
 
@@ -359,6 +365,10 @@ const { confirmDiscard } = useUnsavedGuard(isEditorDirty, {
 const editorPreviewHtml = useMarkdownPreview(() => showEditor.value ? editForm.content_md : "", 180);
 useMarkdownCodeCopy(articleMarkdownRef, renderedHtml);
 useMarkdownCodeCopy(editorPreviewRef, editorPreviewHtml);
+
+watch([articleMarkdownRef, renderedHtml], ([root]) => {
+  glossary.value = indexGlossary(root, article.value?.title);
+}, { flush: "post" });
 
 const canModerateArticle = computed(() => Boolean(article.value?.can_edit));
 const canDeleteArticle = computed(() => auth.isManager && Boolean(article.value?.id));
@@ -1800,6 +1810,66 @@ watch(
 .article-markdown :deep(img) {
   background: transparent;
   box-shadow: none;
+}
+
+/* Retain the original heading anchor even when the article already names it. */
+.article-markdown :deep(.glossary-anchor) {
+  overflow: hidden;
+  height: 1px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  clip-path: inset(50%);
+}
+.article-markdown :deep(.glossary-anchor + :is(h2, h3)) { margin-top: 0; }
+.article-markdown :deep(tr[tabindex="-1"]:focus) {
+  background: var(--accent-soft);
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+@media (min-width: 761px) {
+  .article-markdown :deep(.glossary-abbreviations th:first-child) { width: 10%; min-width: 5.6rem; }
+  .article-markdown :deep(.glossary-abbreviations th:nth-child(2)) { width: 22%; }
+  .article-markdown :deep(.glossary-abbreviations th:nth-child(3)) { width: 20%; }
+  .article-markdown :deep(.glossary-terms th:first-child) { width: 16%; min-width: 7.5rem; }
+}
+@media (max-width: 760px) {
+  .article-markdown :deep(.glossary-terms) { display: table; table-layout: fixed; }
+  .article-markdown :deep(.glossary-terms :is(td, th)) {
+    min-width: 0;
+    padding: 10px 8px;
+    overflow-wrap: anywhere;
+  }
+  .article-markdown :deep(.glossary-terms :is(td, th):first-child) { width: 25%; }
+  .article-markdown :deep(.glossary-abbreviations) { display: block; }
+  .article-markdown :deep(.glossary-abbreviations thead) {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .article-markdown :deep(.glossary-abbreviations tbody) { display: block; }
+  .article-markdown :deep(.glossary-abbreviations tbody tr) {
+    display: grid;
+    grid-template-columns: fit-content(34%) minmax(0, 1fr);
+    gap: 3px 12px;
+    align-items: baseline;
+    padding: 14px 4px;
+  }
+  .article-markdown :deep(.glossary-abbreviations tr + tr) { border-top: 1px solid var(--hairline-strong); }
+  .article-markdown :deep(.glossary-abbreviations tbody tr td) {
+    display: block;
+    min-width: 0;
+    padding: 0;
+    border: 0;
+    line-height: 1.7;
+    overflow-wrap: anywhere;
+  }
+  .article-markdown :deep(.glossary-abbreviations td:first-child) { font-size: 18px; font-weight: 750; }
+  .article-markdown :deep(.glossary-abbreviations td:nth-child(2)) { grid-column: 1 / -1; color: var(--muted); font-size: 14px; }
+  .article-markdown :deep(.glossary-abbreviations td:nth-child(3)) { grid-area: 1 / 2; font-weight: 600; }
+  .article-markdown :deep(.glossary-abbreviations td:last-child) { grid-column: 1 / -1; margin-top: 3px; }
 }
 
 @media (max-width: 1260px) {
