@@ -1,4 +1,5 @@
 import axios, { AxiosHeaders } from "axios";
+import { clearSession, readStoredToken } from "./authSession.js";
 
 const METHOD_OVERRIDE_HEADER = "X-HTTP-Method-Override";
 const OVERRIDDEN_METHODS = new Set(["put", "patch", "delete"]);
@@ -63,7 +64,9 @@ function normalizeRateLimitError(error) {
     ? `操作过于频繁，请在 ${waitSeconds} 秒后重试。`
     : "操作过于频繁，请稍后再试。";
 
-  if (requestUrl.includes("/auth/login/")) {
+  if (response.data?.code === "image_upload_limited" && typeof response.data.detail === "string" && response.data.detail.trim()) {
+    detail = response.data.detail.trim();
+  } else if (requestUrl.includes("/auth/login/")) {
     detail = waitSeconds
       ? `登录尝试过于频繁，请在 ${waitSeconds} 秒后重试。`
       : "登录尝试过于频繁，请稍后再试。";
@@ -102,8 +105,7 @@ api.interceptors.request.use((config) => {
     config.method = "post";
   }
 
-  const token =
-    typeof localStorage !== "undefined" ? localStorage.getItem("algowiki_token") : "";
+  const token = readStoredToken();
   if (token && !config.__retryWithoutAuth) {
     headers.set("Authorization", `Token ${token}`);
   } else {
@@ -130,16 +132,12 @@ api.interceptors.response.use(
     const method = (config.method || "get").toLowerCase();
 
     if (status === 401) {
-      const hasStoredToken =
-        typeof localStorage !== "undefined" && Boolean(localStorage.getItem("algowiki_token"));
-      const requestHeaders = AxiosHeaders.from(config.headers);
-      const sentAuthHeader = Boolean(requestHeaders.get("Authorization"));
-      const hadAuthContext = hasStoredToken || sentAuthHeader;
-
-      if (hasStoredToken && typeof localStorage !== "undefined") {
-        localStorage.removeItem("algowiki_token");
-        localStorage.removeItem("algowiki_user");
-      }
+      const currentToken = readStoredToken();
+      const sent = AxiosHeaders.from(config.headers).get("Authorization");
+      // A slow response from the previous account must not log out the next one.
+      if (currentToken && sent !== "Token " + currentToken) throw normalizeServerError(error);
+      const hadAuthContext = Boolean(sent);
+      if (currentToken && hadAuthContext) clearSession();
       if (hadAuthContext && typeof window !== "undefined") {
         window.dispatchEvent(new CustomEvent("algowiki:auth-invalid"));
       }

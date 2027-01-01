@@ -69,7 +69,7 @@
                 <th>比赛名字</th>
                 <th>开始时间 - 结束时间</th>
                 <th>持续时间</th>
-                <th>跳转链接</th>
+                <th>操作</th>
               </tr>
             </thead>
             <tbody>
@@ -85,7 +85,7 @@
                 </td>
                 <td class="tabular-nums" data-label="开始时间 - 结束时间">{{ timeRange(item) }}</td>
                 <td class="tabular-nums" data-label="持续时间">{{ duration(item) }}</td>
-                <td data-label="跳转链接">
+                <td data-label="操作">
                   <a
                     v-if="resolveContestUrl(item)"
                     class="table-link"
@@ -117,7 +117,7 @@
                 <th>比赛名字</th>
                 <th>开始时间 - 结束时间</th>
                 <th>持续时间</th>
-                <th>跳转链接</th>
+                <th>操作</th>
               </tr>
             </thead>
             <tbody>
@@ -133,7 +133,8 @@
                 </td>
                 <td class="tabular-nums" data-label="开始时间 - 结束时间">{{ timeRange(item) }}</td>
                 <td class="tabular-nums" data-label="持续时间">{{ duration(item) }}</td>
-                <td data-label="跳转链接">
+                <td data-label="操作">
+                  <div class="contest-actions">
                   <a
                     v-if="resolveContestUrl(item)"
                     class="table-link"
@@ -142,6 +143,8 @@
                     rel="noopener noreferrer"
                   >前往比赛</a>
                   <span v-else class="meta">-</span>
+                  <CalendarDownload :event="item" />
+                  </div>
                 </td>
               </tr>
               <tr v-if="!upcomingRows.length" class="empty-row">
@@ -168,7 +171,7 @@
                 <th>比赛名字</th>
                 <th>开始时间 - 结束时间</th>
                 <th>持续时间</th>
-                <th>跳转链接</th>
+                <th>操作</th>
               </tr>
             </thead>
             <tbody>
@@ -184,7 +187,7 @@
                 </td>
                 <td class="tabular-nums" data-label="开始时间 - 结束时间">{{ timeRange(item) }}</td>
                 <td class="tabular-nums" data-label="持续时间">{{ duration(item) }}</td>
-                <td data-label="跳转链接">
+                <td data-label="操作">
                   <a
                     v-if="resolveContestUrl(item)"
                     class="table-link"
@@ -215,7 +218,8 @@ import { useRequestControllers } from "../composables/useRequestControllers";
 import api, { isRequestCanceled } from "../services/api";
 import { useUiStore } from "../stores/ui";
 import { extractApiError, formatDateTime, formatDurationZh } from "../utils/format";
-import { sanitizeHref } from "../utils/url";
+import { contestUrl } from "../utils/contestCalendar";
+import CalendarDownload from "../components/training/CalendarDownload.vue";
 
 const ui = useUiStore();
 
@@ -270,14 +274,6 @@ async function fetchAll(path, params = {}, signal) {
     page = nextPageFromUrl(data?.next);
   }
   return merged;
-}
-
-function getErrorText(error, fallback = "加载失败") {
-  const payload = error?.response?.data;
-  if (!payload) return fallback;
-  if (typeof payload === "string") return payload;
-  if (typeof payload?.detail === "string") return payload.detail;
-  return fallback;
 }
 
 const sourceOptions = computed(() => {
@@ -374,20 +370,7 @@ function timeRange(item) {
 }
 
 function resolveContestUrl(item) {
-  const fallbackUrl = sanitizeHref(item?.url, { allowRelative: false });
-  if (item?.source_site !== "codeforces") {
-    return fallbackUrl;
-  }
-
-  const contestId = String(item?.source_id || "").trim();
-  if (!contestId) {
-    return fallbackUrl;
-  }
-
-  const path = toTimeMs(item?.start_time) > nowTick.value ? "contests" : "contest";
-  return sanitizeHref(`https://codeforces.com/${path}/${encodeURIComponent(contestId)}`, {
-    allowRelative: false,
-  });
+  return contestUrl(item, nowTick.value);
 }
 
 function isSiteSelected(key) {
@@ -447,7 +430,7 @@ async function loadRows() {
   loadingRows.value = true;
   loadError.value = "";
   try {
-    const nextRows = await fetchAll("/competition-calendar/", { order: "asc" }, controller.signal);
+    const nextRows = await fetchAll("/competition-calendar/", { order: "asc", page_size: 100 }, controller.signal);
     if (!requests.isCurrent("rows", controller)) return;
     rows.value = nextRows;
   } catch (error) {
@@ -665,6 +648,7 @@ onBeforeUnmount(() => {
   line-height: 1.45;
 }
 
+.contest-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 .table-link {
   color: var(--link);
   text-decoration: underline;

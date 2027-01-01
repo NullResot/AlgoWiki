@@ -151,11 +151,7 @@ jobs:
         run: npm ci
 
       - name: Run frontend test suites
-        run: |
-          npm run test:security
-          npm run test:pulse
-          npm run test:pulse-discussions
-          node --test tests/deployment-readiness.test.mjs
+        run: npm test
 
       - name: Build frontend
         run: npm run build

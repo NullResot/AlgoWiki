@@ -1,10 +1,14 @@
 import mimetypes
+import os
+import re
+from functools import lru_cache
 from pathlib import Path
 from urllib.parse import urlparse
 
 from django.conf import settings
 from django.http import FileResponse, Http404, HttpResponseForbidden
 from django.views import View
+from django.utils.cache import patch_vary_headers
 
 
 class SafeFileView(View):
@@ -35,8 +39,81 @@ class SafeFileView(View):
         return response
 
 
+@lru_cache(maxsize=4)
+def _asset_index(directory: Path, directory_mtime_ns: int):
+    """Index flat Vite output by public URL. The timestamp invalidates local rebuilds."""
+    with os.scandir(directory) as entries:
+        files = {
+            entry.name: Path(entry.path)
+            for entry in entries
+            if entry.is_file(follow_symlinks=False)
+        }
+    assets = {}
+    for name, source in files.items():
+        if source.suffix in (".gz", ".br"):
+            continue
+        variants = {}
+        if source.suffix in (".js", ".css"):
+            for encoding, suffix in (("br", ".br"), ("gzip", ".gz")):
+                compressed = files.get(name + suffix)
+                if compressed is not None:
+                    variants[encoding] = compressed
+        assets["assets/" + name] = (source, variants)
+    return assets
+
+
 class FrontendDistView(SafeFileView):
     index_name = "index.html"
+
+    @staticmethod
+    def _accepted_encodings(header):
+        weights = {}
+        for part in header.lower().split(","):
+            name, _, params = part.strip().partition(";")
+            name = name.strip()
+            if name not in ("br", "gzip", "identity", "*"):
+                continue
+            if not params:
+                weights[name] = 1.0
+            else:
+                match = re.fullmatch(r"q\s*=\s*(0(?:\.\d{0,3})?|1(?:\.0{0,3})?)", params.strip())
+                weights[name] = float(match.group(1)) if match else 0
+        candidates = [
+            (weights.get(name, weights.get("*", 0)), name)
+            for name in ("br", "gzip")
+        ]
+        return [
+            name for weight, name in sorted(candidates, key=lambda pair: -pair[0])
+            if weight > 0 and weight >= weights.get("identity", 0)
+        ]
+
+    def _serve_asset(self, request, dist_root, public_name):
+        # Both keys are selectors only. All opened paths come from the build directory.
+        directory = dist_root / "assets"
+        if directory.resolve() != directory:
+            raise Http404("Invalid asset directory.")
+        try:
+            index = _asset_index(directory, directory.stat().st_mtime_ns)
+            source, variants = index[public_name]
+            for encoding in self._accepted_encodings(request.headers.get("Accept-Encoding", "")):
+                compressed = variants.get(encoding)
+                if compressed is None:
+                    continue
+                response = FileResponse(
+                    compressed.open("rb"),
+                    filename=source.name,
+                    content_type="text/javascript" if source.suffix == ".js" else "text/css",
+                )
+                response["Content-Encoding"] = encoding
+                response["Cache-Control"] = "public, max-age=31536000, immutable"
+                break
+            else:
+                response = self._build_response(source, cache_forever=True)
+        except (KeyError, FileNotFoundError, NotADirectoryError):
+            raise Http404("Frontend asset not found.") from None
+        if source.suffix in (".js", ".css"):
+            patch_vary_headers(response, ("Accept-Encoding",))
+        return response
 
     def get(self, request, path=""):
         if not getattr(settings, "SERVE_FRONTEND", False):
@@ -49,8 +126,12 @@ class FrontendDistView(SafeFileView):
         relative_path = str(path or "").lstrip("/")
         if relative_path in {"replay", "replay/", "replay/index.html"}:
             return self.serve_file(dist_root, "replay/index.html")
+        if relative_path.startswith("assets/"):
+            return self._serve_asset(request, dist_root, relative_path)
         if relative_path:
             candidate = self._safe_join(dist_root, relative_path)
+            if candidate.is_relative_to(dist_root / "assets"):
+                raise Http404("Invalid asset name.")
             if candidate.is_file():
                 return self._build_response(candidate, cache_forever=relative_path != self.index_name)
             if Path(relative_path).suffix:

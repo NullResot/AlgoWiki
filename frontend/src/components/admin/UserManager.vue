@@ -11,19 +11,19 @@
     </header>
 
     <div class="toolbar">
-      <select v-model="filters.role" class="select" @change="loadUsers(1, false)">
+      <select aria-label="筛选用户角色" v-model="filters.role" class="select" @change="loadUsers(1, false)">
         <option value="">全部角色</option>
         <option value="normal">普通用户 (normal)</option>
         <option value="school">学校用户 (school)</option>
         <option value="admin">管理员 (admin)</option>
         <option value="superadmin">超级管理员 (superadmin)</option>
       </select>
-      <select v-model="filters.is_active" class="select" @change="loadUsers(1, false)">
+      <select aria-label="筛选启用状态" v-model="filters.is_active" class="select" @change="loadUsers(1, false)">
         <option value="">全部激活状态</option>
         <option value="1">正常激活</option>
         <option value="0">已删除 / 停用</option>
       </select>
-      <select v-model="filters.is_banned" class="select" @change="loadUsers(1, false)">
+      <select aria-label="筛选封禁状态" v-model="filters.is_banned" class="select" @change="loadUsers(1, false)">
         <option value="">全部封禁状态</option>
         <option value="1">已封禁</option>
         <option value="0">未封禁</option>
@@ -56,7 +56,7 @@
         批量删除 ({{ selectedUserIds.length }})
       </button>
       <template v-if="auth.isSuperAdmin">
-        <select v-model="bulkRole" class="select">
+        <select aria-label="批量调整用户角色" v-model="bulkRole" class="select">
           <option value="normal">普通用户</option>
           <option value="school">学校用户</option>
           <option value="admin">管理员</option>
@@ -94,9 +94,10 @@
         <button
           type="button"
           class="user-card-trigger"
-          :aria-label="`管理用户 ${item.username}`"
+          title="管理此用户"
           @click="openUserModal(item)"
         >
+          <span class="sr-only">管理用户</span>
           <img
             class="user-avatar"
             :src="avatarSrc(item)"
@@ -217,7 +218,7 @@
           <h4>发送站内通知</h4>
           <div class="modal-notice-form">
             <input v-model="notificationForm.title" class="input" placeholder="通知标题" />
-            <select v-model="notificationForm.level" class="select">
+            <select aria-label="通知级别" v-model="notificationForm.level" class="select">
               <option value="info">普通</option>
               <option value="warning">提醒</option>
             </select>
@@ -241,6 +242,7 @@
 </template>
 
 <script setup>
+import { extractApiError as getErrorText } from "../../utils/format";
 import { computed, onMounted, reactive, ref, watch } from "vue";
 import { useRoute } from "vue-router";
 
@@ -300,26 +302,6 @@ const activeUserDetails = computed(() => {
     activeUserSnapshot.value
   );
 });
-
-function getErrorText(error, fallback = "操作失败") {
-  const payload = error?.response?.data;
-  if (!payload) return error?.message || fallback;
-  if (typeof payload === "string") return payload;
-  if (typeof payload.detail === "string") return payload.detail;
-  if (Array.isArray(payload)) return payload.join("；");
-  if (typeof payload === "object") {
-    const parts = [];
-    for (const [field, value] of Object.entries(payload)) {
-      if (Array.isArray(value)) {
-        parts.push(`${field}: ${value.join("，")}`);
-      } else if (typeof value === "string") {
-        parts.push(`${field}: ${value}`);
-      }
-    }
-    if (parts.length) return parts.join("；");
-  }
-  return fallback;
-}
 
 function unpackListPayload(data) {
   if (Array.isArray(data)) {

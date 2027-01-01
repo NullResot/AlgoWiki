@@ -1,10 +1,21 @@
 ﻿<template>
   <section class="wiki-layout">
-    <aside class="wiki-toc" :class="{ 'is-mobile-open': mobileTocOpen }">
+    <aside ref="tocPanel" class="wiki-toc" :class="{ 'is-mobile-open': mobileTocOpen }"
+      @keydown.esc="closeMobileToc" @focusout="onTocFocusOut">
+      <label class="chapter-picker">
+        <span>竞赛 Wiki</span>
+        <select :value="currentCategory?.slug || ''" aria-label="切换 Wiki 章节" @change="openCategory">
+          <option v-if="!currentCategory" value="" disabled>选择章节</option>
+          <option v-for="category in effectiveCategories" :key="category.id" :value="category.slug">
+            {{ formatCategoryLabel(category.name) }}
+          </option>
+        </select>
+      </label>
       <section class="wiki-toc-block">
         <div class="wiki-toc-section-head wiki-toc-section-head--primary">
           <button
             class="wiki-toc-mobile-toggle"
+            ref="tocButton"
             type="button"
             :aria-expanded="mobileTocOpen"
             aria-controls="wiki-chapter-toc-body"
@@ -12,7 +23,7 @@
           >
             <span class="wiki-toc-title-wrap">
               <span class="wiki-toc-title-icon" aria-hidden="true"></span>
-              <span>当前章节目录</span>
+              <span>目录</span>
             </span>
             <span class="wiki-toc-mobile-right">
               <span class="toc-count tabular-nums">{{ chapterTocVisibleItems.length }}</span>
@@ -62,6 +73,7 @@
               <button
                 class="toc-sub-link"
                 type="button"
+                :aria-current="node.anchorId === activeChapterAnchorId ? 'location' : undefined"
                 @click="handleTocNodeClick(node)"
               >
                 {{ node.text }}
@@ -75,7 +87,10 @@
 
     <div class="wiki-main">
       <header class="wiki-head">
-        <p class="head-line">{{ summaryLine }}</p>
+        <p class="head-line">
+          {{ currentThemeName }}
+          <span v-if="chapterArticles.length"> · 第 {{ currentIndex + 1 }} / {{ chapterArticles.length }} 篇</span>
+        </p>
       </header>
 
       <section v-if="auth.isSchoolOrHigher" class="publish-zone">
@@ -149,18 +164,32 @@
           >
             <ArticlePage
               :id="item.id"
-              :article-data="item"
+              :article-data="item.content_md != null ? item : null"
+              @loaded="updateOutline"
               :embedded="true"
               @deleted="handleEmbeddedArticleDeleted"
             />
           </div>
+          <nav v-if="currentOutline && currentOutline.id === selectedChapterArticle?.id && !usingDemoArticles" class="chapter-steps" aria-label="章节导航">
+            <RouterLink v-if="previousArticle" :to="articleRoute(previousArticle)">
+              <small>上一篇</small>
+              <strong>{{ previousArticle.title }}</strong>
+            </RouterLink>
+            <RouterLink v-if="nextArticle" class="chapter-next" :to="articleRoute(nextArticle)">
+              <small>下一篇</small>
+              <strong>{{ nextArticle.title }}</strong>
+            </RouterLink>
+            <RouterLink v-else class="chapter-next" :to="{ name: 'home' }">
+              <small>本章最后一篇</small><strong>回首页选择训练</strong>
+            </RouterLink>
+          </nav>
           <p v-if="usingDemoArticles" class="chapter-demo-tip">
             当前展示的是开发环境演示正文，用于验收主题、表格和代码块样式。
           </p>
           <EmptyErrorState
             v-if="!chapterArticles.length"
             title="当前章节暂无可展示内容"
-            description="该分类下还没有已发布的条目，你可以切换左侧其他章节浏览。"
+            description="这个章节可能已调整。请使用章节菜单切换，或回首页选择训练。"
           />
         </template>
       </section>
@@ -169,6 +198,7 @@
 </template>
 
 <script setup>
+import { extractApiError as getErrorText } from "../utils/format";
 import {
   computed,
   nextTick,
@@ -186,6 +216,7 @@ import { useRequestControllers } from "../composables/useRequestControllers";
 import api from "../services/api";
 import { isRequestCanceled } from "../services/api";
 import { safeScrollBehavior, safeScrollTo } from "../utils/motion";
+import { stageKeywords } from "../utils/training";
 import {
   DEMO_WIKI_CATEGORY,
   buildDemoWikiArticle,
@@ -202,11 +233,29 @@ const requests = useRequestControllers();
 
 const categories = ref([]);
 const articles = ref([]);
+const currentOutline = ref(null);
+const requestedLevel = ref(typeof route.query.level === "string" ? route.query.level : "");
 const loadingArticles = ref(true);
 const articlesError = ref("");
 const publishingArticle = ref(false);
 const loadedCategoryKey = ref("");
 const mobileTocOpen = ref(false);
+const tocPanel = ref(null);
+const tocButton = ref(null);
+
+function closeMobileToc() {
+  if (!mobileTocOpen.value) return;
+  mobileTocOpen.value = false;
+  tocButton.value?.focus({ preventScroll: true });
+}
+
+function onTocFocusOut(event) {
+  if (event.relatedTarget && !tocPanel.value?.contains(event.relatedTarget)) mobileTocOpen.value = false;
+}
+
+function onOutsidePointer(event) {
+  if (mobileTocOpen.value && !tocPanel.value?.contains(event.target)) mobileTocOpen.value = false;
+}
 const showPublish = ref(false);
 const syncingRoute = ref(false);
 const fallbackSummary = ref(null);
@@ -240,19 +289,6 @@ function formatCategoryLabel(value) {
     .replace(/^\s*\d+(?:\.\d+)*\s*[.．、]\s*/u, "")
     .trim();
 }
-
-const summaryLine = computed(() => {
-  if (filters.category) {
-    const activeCategory = currentCategory.value;
-    if (activeCategory) {
-      const articleTitle = selectedChapterArticle.value?.title
-        ? ` · ${selectedChapterArticle.value.title}`
-        : "";
-      return `当前展示“${formatCategoryLabel(activeCategory.name)}${articleTitle}”章节内容`;
-    }
-  }
-  return "选择左侧章节后，右侧直接展示全文与互动功能";
-});
 
 const currentThemeName = computed(() => {
   if (currentCategory.value)
@@ -315,6 +351,24 @@ const selectedChapterArticle = computed(() => {
 const visibleChapterArticles = computed(() =>
   selectedChapterArticle.value ? [selectedChapterArticle.value] : [],
 );
+const currentIndex = computed(() => chapterArticles.value.indexOf(selectedChapterArticle.value));
+const previousArticle = computed(() => chapterArticles.value[currentIndex.value - 1]);
+const nextArticle = computed(() => chapterArticles.value[currentIndex.value + 1]);
+
+function articleRoute(article) {
+  return { name: "wiki", query: { category: filters.category, article: String(article.id) } };
+}
+
+function openCategory(event) {
+  mobileTocOpen.value = false;
+  router.push({ name: "wiki", query: { category: event.target.value } });
+}
+
+function updateOutline(article) {
+  if (article?.id !== selectedChapterArticle.value?.id) return;
+  currentOutline.value = article;
+}
+
 const chapterTocTree = computed(() =>
   buildChapterTocTree(chapterArticles.value),
 );
@@ -377,7 +431,7 @@ async function loadCategories() {
     } catch (fallbackError) {
       notifyLoadError(
         fallbackError,
-        "分类加载失败，请确认后端服务已启动并执行 migrate",
+        "章节目录暂时无法加载，请稍后重试。",
       );
     }
   } finally {
@@ -386,6 +440,7 @@ async function loadCategories() {
 }
 
 function applyQueryToState() {
+  requestedLevel.value = typeof route.query.level === "string" ? route.query.level : "";
   filters.category =
     typeof route.query.category === "string" ? route.query.category : "";
   selectedChapterArticleId.value =
@@ -401,10 +456,14 @@ function buildParams() {
 async function loadArticles() {
   const controller = requests.replace("articles");
   const requestCategoryKey = String(filters.category || "");
+  if (requestCategoryKey !== loadedCategoryKey.value) {
+    articles.value = [];
+    currentOutline.value = null;
+  }
   loadingArticles.value = true;
   articlesError.value = "";
   try {
-    const params = buildParams();
+    const params = { ...buildParams(), view: "outline", page_size: 100 };
     const items = [];
     let page = 1;
     let totalCount = 0;
@@ -456,7 +515,7 @@ async function loadArticles() {
     } catch (fallbackError) {
       articlesError.value = getErrorText(
         fallbackError,
-        "条目加载失败，请确认后端服务已启动并执行 migrate",
+        "暂时无法加载这一章。请稍后重试或选择其他章节。",
       );
       notifyLoadError(fallbackError, articlesError.value);
     }
@@ -484,66 +543,6 @@ function sortCategories(a, b) {
   );
 }
 
-function stripInlineMarkdown(text) {
-  return String(text || "")
-    .replace(/`([^`]+)`/g, "$1")
-    .replace(/\*\*([^*]+)\*\*/g, "$1")
-    .replace(/\*([^*]+)\*/g, "$1")
-    .replace(/\[([^\]]+)\]\(([^)]+)\)/g, "$1")
-    .replace(/!\[[^\]]*\]\([^)]*\)/g, "[图片]")
-    .trim();
-}
-
-function normalizeAnchorText(text) {
-  return String(text || "")
-    .trim()
-    .toLowerCase()
-    .replace(/[^\w\u4e00-\u9fa5\s-]/g, "")
-    .replace(/\s+/g, "-")
-    .slice(0, 64);
-}
-
-function parseArticleHeadingLines(contentMd) {
-  const lines = String(contentMd || "").split(/\r?\n/);
-  const items = [];
-  let index = 0;
-  let fencedCode = null;
-  for (const line of lines) {
-    const fenceMatch = line.match(/^\s{0,3}(`{3,}|~{3,})/);
-    if (fenceMatch) {
-      const marker = fenceMatch[1];
-      const markerChar = marker[0];
-      if (!fencedCode) {
-        fencedCode = { char: markerChar, length: marker.length };
-      } else if (
-        markerChar === fencedCode.char &&
-        marker.length >= fencedCode.length
-      ) {
-        fencedCode = null;
-      }
-      continue;
-    }
-    if (fencedCode) continue;
-    const match = line.match(/^(#{1,6})\s+(.+)$/);
-    if (!match) continue;
-    const level = match[1].length;
-    const text = stripInlineMarkdown(match[2]);
-    if (!text) continue;
-    index += 1;
-    items.push({ level, text, index });
-  }
-  return items;
-}
-
-function normalizeHeadingAnchorId(text, articleId, counts) {
-  const base = normalizeAnchorText(text) || "section";
-  const count = counts.get(base) || 0;
-  const nextCount = count + 1;
-  counts.set(base, nextCount);
-  const normalizedId = nextCount === 1 ? base : `${base}-${nextCount}`;
-  return `article-${articleId}-${normalizedId}`;
-}
-
 function isSelectedChapterNode(node) {
   if (!node?.articleId || !selectedChapterArticle.value?.id) return false;
   return String(node.articleId) === String(selectedChapterArticle.value.id);
@@ -561,6 +560,16 @@ function getSelectedChapterRootNode() {
 
 function ensureSelectedChapterArticle() {
   if (!chapterArticles.value.length) return false;
+  if (requestedLevel.value && !selectedChapterArticleId.value) {
+    const keyword = stageKeywords[requestedLevel.value];
+    const match = typeof keyword === "string" && chapterArticles.value.find((item) => item.title.includes(keyword));
+    requestedLevel.value = "";
+    if (match) {
+      selectedChapterArticleId.value = String(match.id);
+      return true;
+    }
+    ui.info("该阶段的题单暂不可用，可以从目录选择其他章节。");
+  }
   const nextId = String(selectedChapterArticle.value?.id || "");
   if (!nextId || selectedChapterArticleId.value === nextId) return false;
   selectedChapterArticleId.value = nextId;
@@ -578,16 +587,13 @@ function buildHeadingTree(articleItem) {
     children: [],
   };
   const stack = [root];
-  const headingIdCounts = new Map();
-  const items = parseArticleHeadingLines(articleItem?.content_md);
-
-  for (const item of items) {
+  for (const item of articleItem?.headings || []) {
     const node = {
       id: `a-${articleId}-h-${item.index}`,
       articleId,
       text: item.text,
       level: item.level,
-      anchorId: normalizeHeadingAnchorId(item.text, articleId, headingIdCounts),
+      anchorId: item.anchorId,
       children: [],
     };
 
@@ -600,11 +606,15 @@ function buildHeadingTree(articleItem) {
     stack.push(node);
   }
 
+  const only = root.children.length === 1 && root.children[0];
+  if (only && root.text.split("｜").pop().trim() === only.text) root.children = only.children;
   return root;
 }
 
 function buildChapterTocTree(chapterItems) {
-  return chapterItems.map((item) => buildHeadingTree(item));
+  return chapterItems.map((item) =>
+    buildHeadingTree(currentOutline.value?.id === item.id ? currentOutline.value : item),
+  );
 }
 
 function findTocNodeById(nodes, targetId) {
@@ -679,8 +689,15 @@ function flattenMajorChapterNodes(nodes, output = []) {
 }
 
 function buildDefaultExpandedIds(tree) {
-  void tree;
-  return new Set();
+  const expanded = new Set();
+  const selected = tree.find(isSelectedChapterNode);
+  if (selected?.children.length) {
+    expanded.add(selected.id);
+    for (const section of selected.children) {
+      if (section.children.length) expanded.add(section.id);
+    }
+  }
+  return expanded;
 }
 
 function buildCategoryDirectoryTree(list) {
@@ -809,11 +826,11 @@ async function handleTocNodeClick(node) {
     nextArticleId &&
     String(selectedChapterArticle.value?.id || "") !== nextArticleId;
   if (articleChanged) {
-    saveCurrentCategoryScrollPosition();
-    selectedChapterArticleId.value = nextArticleId;
-    await syncRoute();
-    await nextTick();
+    // Let the route watcher save the previous article before changing ids.
+    await router.push(articleRoute({ id: nextArticleId }));
+    return;
   }
+  await nextTick();
   if (node.hasChildren && !isTocExpanded(node.id)) {
     const next = new Set(chapterTocExpandedIds.value);
     next.add(node.id);
@@ -841,6 +858,7 @@ function getCurrentCategoryScrollKey() {
 
 function saveCurrentCategoryScrollPosition() {
   if (typeof window === "undefined") return;
+  if (!currentOutline.value || currentOutline.value.id !== selectedChapterArticle.value?.id) return;
   const key = getCurrentCategoryScrollKey();
   if (!key) return;
   categoryScrollPositions.set(key, window.scrollY || 0);
@@ -853,7 +871,8 @@ function restoreCurrentCategoryScrollPosition() {
     key && categoryScrollPositions.has(key)
       ? Number(categoryScrollPositions.get(key) || 0)
       : 0;
-  window.scrollTo({ top: nextTop, behavior: "auto" });
+  // The site's default smooth scrolling would save intermediate positions.
+  window.scrollTo({ top: nextTop, behavior: "instant" });
   chapterLastScrollY = nextTop;
 }
 
@@ -865,7 +884,9 @@ function scrollToAnchor(anchorId) {
     window.clearTimeout(anchorRevealTimerId);
     anchorRevealTimerId = 0;
   }
-  const safeTop = PAGE_SCROLL_TOP_OFFSET + PAGE_SCROLL_REVEAL_PADDING;
+  const stickyBottom = window.innerWidth <= 1200 && tocPanel.value
+    ? parseFloat(getComputedStyle(tocPanel.value).top) + tocPanel.value.offsetHeight : 0;
+  const safeTop = Math.max(PAGE_SCROLL_TOP_OFFSET, stickyBottom || 0) + PAGE_SCROLL_REVEAL_PADDING;
   const targetTop = Math.max(
     0,
     window.scrollY + node.getBoundingClientRect().top - safeTop,
@@ -1107,7 +1128,9 @@ function toggleCategoryExpand(id) {
 
 function ensureDefaultCategory() {
   if (filters.category) return false;
-  const firstChapter = chapterCategories.value[0];
+  const firstChapter = chapterCategories.value.find((item) =>
+    item.slug === "xcpc-stages" || formatCategoryLabel(item.name) === "阶段任务",
+  ) || chapterCategories.value[0];
   if (!firstChapter) return false;
   filters.category = firstChapter.slug || String(firstChapter.id);
   return true;
@@ -1180,29 +1203,6 @@ async function handleEmbeddedArticleDeleted() {
   await loadArticles();
 }
 
-function getErrorText(error, fallback = "操作失败") {
-  const payload = error?.response?.data;
-  if (!payload) {
-    if (error?.message) return `${fallback}（${error.message}）`;
-    return fallback;
-  }
-  if (typeof payload === "string") return payload;
-  if (typeof payload.detail === "string") return payload.detail;
-  if (Array.isArray(payload)) return payload.join("；");
-  if (typeof payload === "object") {
-    const parts = [];
-    for (const [field, value] of Object.entries(payload)) {
-      if (Array.isArray(value)) {
-        parts.push(`${field}: ${value.join("，")}`);
-      } else if (typeof value === "string") {
-        parts.push(`${field}: ${value}`);
-      }
-    }
-    if (parts.length) return parts.join("；");
-  }
-  return fallback;
-}
-
 function notifyLoadError(error, fallback) {
   if (isRequestCanceled(error)) {
     return;
@@ -1220,14 +1220,17 @@ function notifyLoadError(error, fallback) {
 }
 
 onMounted(async () => {
+  document.addEventListener("pointerdown", onOutsidePointer);
   try {
-    await loadCategories();
+    // A direct link already supplies the category, so fetch both in parallel.
+    const knownCategory = Boolean(filters.category);
+    await Promise.all([loadCategories(), knownCategory ? loadArticles() : Promise.resolve()]);
     applyQueryToState();
-    if (ensureDefaultCategory()) {
+    if (ensureDefaultCategory() && !requestedLevel.value) {
       await syncRoute();
     }
-    await loadArticles();
-    if (ensureSelectedChapterArticle()) {
+    if (!knownCategory) await loadArticles();
+    if (ensureSelectedChapterArticle() || route.query.level) {
       await syncRoute();
     }
   } finally {
@@ -1236,6 +1239,7 @@ onMounted(async () => {
 });
 
 onBeforeUnmount(() => {
+  document.removeEventListener("pointerdown", onOutsidePointer);
   saveCurrentCategoryScrollPosition();
   stopChapterScrollSync();
 });
@@ -1247,7 +1251,9 @@ watch(
     chapterTocExpandedIds.value = buildDefaultExpandedIds(tree);
     activeChapterAnchorId.value =
       getSelectedChapterRootNode()?.anchorId || tree[0]?.anchorId || "";
+    if (!currentOutline.value || currentOutline.value.id !== selectedChapterArticle.value?.id) return;
     await nextTick();
+    if (tree !== chapterTocTree.value) return;
     restoreCurrentCategoryScrollPosition();
     startChapterScrollSync();
   },
@@ -1256,17 +1262,11 @@ watch(
 
 watch(
   () => selectedChapterArticle.value?.id,
-  async (id, previousId) => {
-    if (!id) return;
-    const rootAnchorId = getSelectedChapterRootNode()?.anchorId || "";
-    if (rootAnchorId) {
-      activeChapterAnchorId.value = rootAnchorId;
-    }
-    await nextTick();
-    if (previousId && id !== previousId) {
-      restoreCurrentCategoryScrollPosition();
-    }
-    startChapterScrollSync();
+  () => {
+    stopChapterScrollSync();
+    currentOutline.value = null;
+    mobileTocOpen.value = false;
+    chapterActiveLockUntil = 0;
   },
 );
 
@@ -1293,7 +1293,7 @@ watch(
     if (syncingRoute.value) return;
     saveCurrentCategoryScrollPosition();
     applyQueryToState();
-    if (ensureDefaultCategory()) {
+    if (ensureDefaultCategory() && !requestedLevel.value) {
       await syncRoute();
     }
     const nextCategoryKey = String(filters.category || "");
@@ -1303,7 +1303,7 @@ watch(
     ) {
       await loadArticles();
     }
-    if (ensureSelectedChapterArticle()) {
+    if (ensureSelectedChapterArticle() || route.query.level) {
       await syncRoute();
     }
   },
@@ -1322,6 +1322,27 @@ watch(
 </script>
 
 <style scoped>
+.chapter-picker { display: grid; gap: 8px; margin-bottom: 14px; }
+.chapter-picker span { font-size: 14px; color: var(--muted); font-weight: 600; }
+.chapter-picker select {
+  background: var(--surface-strong); color: var(--text-strong);
+  padding: 9px 12px; border: 1px solid var(--hairline-strong);
+  border-radius: var(--radius-sm); width: 100%; min-width: 0; cursor: pointer;
+}
+.chapter-steps { display: flex; align-items: stretch; gap: 14px; margin-top: 24px; }
+.chapter-steps a {
+  flex: 1; display: grid; gap: 3px; background: var(--surface-strong); color: var(--accent);
+  border: 1px solid var(--hairline); border-radius: var(--radius-md); padding: 15px 18px;
+  font-size: 15px; overflow-wrap: anywhere;
+}
+.chapter-steps a:hover { border-color: var(--accent); }
+.chapter-steps small { color: var(--muted); }
+.chapter-next { text-align: right; }
+@media (max-width: 760px) {
+  .chapter-picker { grid-template-columns: auto minmax(0,1fr); align-items: center; margin: 0 0 5px; }
+  .chapter-steps a { padding: 10px; font-size: 14px; }
+}
+
 .wiki-layout {
   display: grid;
   grid-template-columns: 260px minmax(0, 1fr);
@@ -1940,6 +1961,7 @@ watch(
 
 .chapter-view {
   margin-top: 0;
+  min-height: 68vh;
   transition: opacity var(--dur-fast, 150ms) var(--ease-standard, ease);
 }
 
@@ -2230,5 +2252,47 @@ watch(
     padding-left: 0;
     padding-top: 14px;
   }
+}
+@media (max-width: 1200px) {
+  .wiki-layout { gap: 16px; }
+  .wiki-layout .wiki-toc {
+    z-index: 12;
+    position: sticky;
+    top: 72px;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 12px;
+    padding: 7px 10px;
+    border: 1px solid var(--hairline);
+    border-radius: var(--radius-sm);
+    background: var(--surface);
+    box-shadow: var(--shadow-sm);
+  }
+  .chapter-picker { display: block; min-width: 0; margin: 0; }
+  .chapter-picker span { display: none; }
+  .chapter-picker select { font-size: 16px; height: 42px; }
+  .wiki-toc-block { display: block; }
+  .wiki-toc-title-wrap { gap: 6px; }
+  .wiki-toc-mobile-toggle { display: flex; min-height: 42px; }
+  .wiki-toc-desktop-title, .wiki-toc-desktop-count { display: none; }
+  .wiki-toc-body:not(.is-mobile-open) { display: none; }
+  .wiki-toc-body.is-mobile-open {
+    position: absolute; top: 100%; inset-inline: 0; padding: 8px;
+    border: 1px solid var(--hairline);
+    border-radius: var(--radius-sm);
+    background: var(--surface);
+    box-shadow: var(--shadow-md);
+  }
+  .toc-chapter-list {
+    max-height: 48vh;
+    max-height: min(52dvh, calc(100dvh - 160px));
+    overscroll-behavior: contain;
+  }
+}
+@media (max-width: 1100px) {
+  .wiki-layout .wiki-toc { top: 62px; }
+}
+@media (max-width: 620px) {
+  .wiki-layout .wiki-toc { top: 58px; }
 }
 </style>

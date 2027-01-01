@@ -2,6 +2,14 @@
   <section v-if="profile" class="profile-layout">
     <article class="profile-main">
       <div class="profile-shell">
+        <label class="profile-picker">
+          <span>个人中心</span>
+          <select class="select" :value="activeTab" @change="activateTab($event.target.value)">
+            <optgroup v-for="group in profileNavGroups" :key="group.title" :label="group.title">
+              <option v-for="item in group.items" :key="item.key" :value="item.key">{{ item.label }}</option>
+            </optgroup>
+          </select>
+        </label>
         <aside class="profile-sidebar" aria-label="个人中心分区导航">
           <section class="sidebar-card sidebar-summary">
             <div class="sidebar-profile">
@@ -36,6 +44,7 @@
                 v-for="item in group.items"
                 :key="item.key"
                 class="profile-nav-item"
+                :aria-current="activeTab === item.key ? 'page' : null"
                 :class="{ 'is-active': activeTab === item.key }"
                 type="button"
                 @click="activateTab(item.key)"
@@ -47,7 +56,7 @@
           </nav>
         </aside>
 
-        <div ref="profileContentRef" class="profile-content">
+        <div class="profile-content">
       <header class="profile-headline">
         <div>
           <p class="kicker">个人中心</p>
@@ -148,7 +157,8 @@
               <article class="profile-info-item">
                 <span>邮箱</span>
                 <strong>{{ formatPrivateEmailLabel() }}</strong>
-                <small>{{ profile.profile_settings?.email_verified ? "已验证" : "未验证" }}</small>
+                <small v-if="profile.profile_settings?.email_verified">已验证</small>
+                <RouterLink v-else class="star-link" to="/profile/security?focus=email">验证邮箱以便找回密码</RouterLink>
               </article>
               <article class="profile-info-item">
                 <span>学习 / 学校</span>
@@ -270,9 +280,9 @@
             <div>
               <strong>尚未绑定活跃账号</strong>
               <p v-if="pulse.state.binding?.rebind_not_before" class="meta">最近解绑 Handle：{{ pulse.state.binding.handle }} · 冷却至 {{ formatTime(pulse.state.binding.rebind_not_before) }}</p>
-              <p v-else class="meta">前往午夜脉冲，通过 10 分钟内重新 AC CF 4A 完成验证。</p>
+              <p v-else class="meta">准备好提交代码后再开始。验证需要在 10 分钟内重新通过 Codeforces 4A。</p>
             </div>
-            <RouterLink class="btn btn-accent" :to="{ name: 'pulse' }">去绑定</RouterLink>
+            <RouterLink class="btn btn-accent" :to="{ name: 'pulse', query: { focus: 'challenge' } }">去绑定</RouterLink>
           </div>
           <div v-if="pulse.state.binding?.is_active" class="settings-grid codeforces-unbind-grid">
             <input v-model="codeforcesUnbindPassword" class="input" type="password" autocomplete="current-password" placeholder="输入当前 AlgoWiki 密码确认解绑" />
@@ -333,7 +343,10 @@
         </section>
 
         <section v-show="activeTab === 'stars'" class="section-block" id="profile-stars">
-          <h3>&#x6536;&#x85CF;&#x6761;&#x76EE;</h3>
+          <div class="section-head">
+            <h3>收藏的 Wiki 文章</h3>
+            <RouterLink class="btn btn-mini" :to="{ name: 'moments', query: { feed: 'favorites' } }">查看收藏的动态</RouterLink>
+          </div>
           <div class="event-filters">
             <input
               class="input"
@@ -359,11 +372,15 @@
           <button v-if="starredMeta.next" class="btn" @click="loadMoreStarredArticles">
             {{ starredMeta.loadingMore ? "加载中..." : "加载更多" }}
           </button>
-          <p v-if="!starredArticles.length" class="meta">暂无收藏条目。</p>
+          <p v-if="!starredArticles.length" class="meta">
+            {{ starFilters.search ? "没有匹配的收藏。" : "阅读文章时点「收藏」，就可以在这里找到它。" }}
+            <RouterLink class="star-link" to="/wiki">浏览竞赛 Wiki</RouterLink>
+          </p>
         </section>
 
-        <section v-show="activeTab === 'security'" class="section-block">
-          <h3>&#x90AE;&#x7BB1;&#x9A8C;&#x8BC1; / &#x4FEE;&#x6539;</h3>
+        <section v-show="activeTab === 'security'" class="section-block" ref="emailSection">
+          <h3>邮箱验证与修改</h3>
+          <p class="meta" v-if="!profile.profile_settings?.email_verified">填写邮箱和当前登录密码，验证后就可以用邮箱登录或找回密码。</p>
           <p class="meta">
             当前邮箱：{{ maskPrivateContact(profile.profile_settings?.email, 8) }}
             <span class="pill" :class="{ 'pill-success': profile.profile_settings?.email_verified }">
@@ -380,6 +397,8 @@
             <input
               class="input"
               v-model="emailChangeForm.email"
+              inputmode="email" autocomplete="email" aria-label="要验证的邮箱"
+              :readonly="sendingEmailCode || changingEmail"
               placeholder="新邮箱，或输入当前邮箱重新验证"
               @input="clearEmailChangeSession"
             />
@@ -387,19 +406,21 @@
               class="input"
               type="password"
               v-model="emailChangeForm.current_password"
+              autocomplete="current-password" aria-label="验证邮箱所需的当前密码"
+              :readonly="sendingEmailCode || changingEmail"
               placeholder="当前密码"
               @input="clearEmailChangeSession"
             />
           </div>
           <div v-if="emailChangeTicket.token" class="email-verify-card">
             <p class="meta">验证码已发送至 {{ emailChangeTicket.masked_email }}。</p>
-            <input class="input" v-model="emailChangeForm.code" placeholder="邮箱验证码" inputmode="numeric" />
+            <input class="input" v-model="emailChangeForm.code" aria-label="邮箱验证码" placeholder="邮箱验证码" inputmode="numeric" autocomplete="one-time-code" />
           </div>
           <div class="settings-actions">
-            <button class="btn" :disabled="sendingEmailCode" @click="sendEmailChangeCode">
+            <button class="btn" :disabled="sendingEmailCode || changingEmail" @click="sendEmailChangeCode">
               {{ sendingEmailCode ? "发送中..." : emailChangeTicket.token ? "重新发送验证码" : "发送验证码" }}
             </button>
-            <button class="btn btn-accent" :disabled="changingEmail || !emailChangeTicket.token" @click="confirmEmailChange">
+            <button class="btn btn-accent" :disabled="changingEmail || sendingEmailCode || !emailChangeTicket.token" @click="confirmEmailChange">
               {{ changingEmail ? "更新中..." : "确认邮箱" }}
             </button>
           </div>
@@ -481,7 +502,7 @@
           <h3>社区互动记录</h3>
           <p class="meta">这里记录你在站内的收藏、评论、修订和管理类操作轨迹。</p>
           <div class="event-filters">
-            <select class="select" v-model="eventFilters.event_type" @change="loadMyEvents()">
+            <select class="select" aria-label="互动记录类型" v-model="eventFilters.event_type" @change="loadMyEvents()">
               <option value="">全部事件</option>
               <option value="star">收藏</option>
               <option value="comment">评论</option>
@@ -536,7 +557,7 @@
           </div>
           <p class="meta" v-if="mySecuritySummary?.since">统计起点：{{ formatTime(mySecuritySummary.since) }}</p>
           <div class="event-filters">
-            <select class="select" v-model="securityEventFilters.event_type" @change="loadMySecurityEvents()">
+            <select class="select" aria-label="安全事件类型" v-model="securityEventFilters.event_type" @change="loadMySecurityEvents()">
               <option value="">全部事件类型</option>
               <option value="login_success">登录成功</option>
               <option value="login_failed">登录失败</option>
@@ -552,7 +573,7 @@
               <option value="email_change_requested">邮箱验证码发送</option>
               <option value="email_changed">邮箱变更</option>
             </select>
-            <select class="select" v-model="securityEventFilters.success" @change="loadMySecurityEvents()">
+            <select class="select" aria-label="安全事件结果" v-model="securityEventFilters.success" @change="loadMySecurityEvents()">
               <option value="">全部结果</option>
               <option value="1">成功</option>
               <option value="0">失败</option>
@@ -642,7 +663,7 @@
           <h3>我发布的帖子</h3>
           <p class="meta">已删除的帖子不会再跳转回动态页，仅管理员可以在删除内容管理中查看。</p>
           <div class="event-filters">
-            <select class="select" v-model="momentPostFilters.status" @change="loadMyMomentPosts()">
+            <select class="select" aria-label="动态发布状态" v-model="momentPostFilters.status" @change="loadMyMomentPosts()">
               <option value="">全部状态</option>
               <option value="pending">待审核</option>
               <option value="published">已发布</option>
@@ -687,7 +708,7 @@
           <h3>我发布的动态评论</h3>
           <p class="meta">已删除的评论不会再跳转回动态页，仅管理员可以在删除内容管理中查看。</p>
           <div class="event-filters">
-            <select class="select" v-model="momentCommentFilters.status" @change="loadMyMomentComments()">
+            <select class="select" aria-label="动态评论状态" v-model="momentCommentFilters.status" @change="loadMyMomentComments()">
               <option value="">全部状态</option>
               <option value="pending">待审核</option>
               <option value="visible">可见</option>
@@ -812,15 +833,20 @@
       </section>
 
       <section v-show="activeTab === 'learning'" class="tab-panel">
-        <section class="section-block">
-          <h3>我的补题链接</h3>
+        <TrainingHistory v-if="activeTab === 'learning'" class="section-block" />
+        <div v-if="historyError" class="section-block" role="alert">
+          {{ historyError }} <button type="button" class="btn" @click="loadCompetitionHistory">重试</button>
+        </div>
+        <p v-else-if="historyLoading" role="status">正在加载赛事投稿…</p>
+        <section v-else class="section-block">
+          <h3>我提交的补题链接</h3>
           <p class="meta tabular-nums">共 {{ myPracticeMeta.count }} 条</p>
           <article class="history-row" v-for="item in myPracticeProposals" :key="item.id">
             <strong>{{ item.proposed_short_name || item.proposed_official_name }}</strong>
             <div class="meta">
               {{ formatModerationStatus(item.status) }} | {{ item.proposed_year || "-" }} |
-              {{ item.proposed_series_label || item.proposed_series || "-" }} ·
-              {{ item.proposed_stage_label || item.proposed_stage || "-" }}
+              {{ seriesNames[item.proposed_series] || item.proposed_series || "-" }} ·
+              {{ stageNames[item.proposed_stage] || item.proposed_stage || "-" }}
             </div>
             <p class="meta" v-if="item.review_note">审核批注：{{ item.review_note }}</p>
             <p class="meta" v-else-if="item.reason">提交说明：{{ item.reason }}</p>
@@ -829,7 +855,16 @@
         </section>
       </section>
 
-      <section v-show="activeTab === 'learning'" class="tab-panel">
+      <section v-if="activeTab === 'learning' && !historyError && !historyLoading" class="tab-panel">
+        <section class="section-block">
+          <h3>我提交的赛程</h3>
+          <article class="history-row" v-for="item in mySchedules" :key="item.id">
+            <strong>{{ item.competition_type }}</strong>
+            <p class="meta">{{ formatModerationStatus(item.status) }} · {{ item.event_date }} · {{ item.location }}</p>
+            <p class="meta" v-if="item.review_note">审核批注：{{ item.review_note }}</p>
+          </article>
+          <p v-if="!mySchedules.length" class="meta">还没有提交过比赛日程。</p>
+        </section>
         <section class="section-block">
           <h3>我的赛事公告</h3>
           <p class="meta tabular-nums">共 {{ myNoticeMeta.count }} 条</p>
@@ -837,9 +872,9 @@
             <strong>{{ item.title }}</strong>
             <div class="meta">
               {{ formatModerationStatus(item.status) }} | {{ item.year || "-" }} |
-              {{ item.series_label || item.series || "-" }} · {{ item.stage_label || item.stage || "-" }}
+              {{ seriesNames[item.series] || item.series || "-" }} · {{ stageNames[item.stage] || item.stage || "-" }}
             </div>
-            <p class="meta" v-if="item.revision_of_title">修订目标：{{ item.revision_of_title }}</p>
+            <p class="meta" v-if="item.revision_of_id">修订目标为公告 #{{ item.revision_of_id }}</p>
             <p class="meta" v-if="item.review_note">审核批注：{{ item.review_note }}</p>
           </article>
           <p v-if="!myCompetitionNotices.length" class="meta">暂无赛事公告记录。</p>
@@ -870,12 +905,21 @@
         </section>
       </section>
 
-      <section v-show="activeTab === 'learning'" class="tab-panel">
+      <section v-show="activeTab === 'wiki'" class="tab-panel">
         <section class="section-block">
-          <h3>&#x6211;&#x7684;&#x4FEE;&#x8BA2;&#x610F;&#x89C1;</h3>
+          <h3>我创建的文章</h3>
+          <p v-if="!ownArticles.length && !ownArticleLoading" class="meta">还没有创建文章。可以在已有条目中提交修订建议。</p>
+          <article v-for="article in ownArticles" :key="article.id" class="star-row">
+            <RouterLink class="star-link" :to="{ name: 'article', params: { id: article.id } }">{{ article.title }}</RouterLink>
+            <span class="meta">{{ article.status === "published" ? "已发布" : article.status === "draft" ? "草稿" : "已隐藏" }}</span>
+          </article>
+          <button v-if="ownArticleNext" class="btn" :disabled="ownArticleLoading" @click="loadOwnArticles(ownArticleNext)">加载更多</button>
+        </section>
+        <section class="section-block">
+          <h3>我的修订意见</h3>
           <p class="meta tabular-nums">共 {{ myRevisionsMeta.count }} 条 · 待审核 {{ pendingRevisionCount }}/5</p>
           <div class="revision-filters">
-            <select class="select" v-model="revisionFilters.status" @change="loadMyRevisions()">
+            <select class="select" aria-label="修订审核状态" v-model="revisionFilters.status" @change="loadMyRevisions()">
               <option value="">全部状态</option>
               <option value="pending">审核中</option>
               <option value="approved">通过</option>
@@ -954,40 +998,40 @@
         </section>
       </section>
 
-      <section v-show="activeTab === 'learning'" class="tab-panel">
+      <section v-show="activeTab === 'feedback'" class="tab-panel">
         <section class="section-block my-issues">
-          <h3>&#x6211;&#x7684; Issue / Request</h3>
-          <p class="meta tabular-nums">共 {{ issuesMeta.count }} 条</p>
+          <h3>提交反馈</h3>
           <div class="issue-form">
-            <select class="select" v-model="issueForm.kind">
+            <select class="select" aria-label="反馈类型" v-model="issueForm.kind">
               <option value="issue">问题</option>
               <option value="request">需求</option>
             </select>
-            <select class="select" v-model="issueForm.visibility">
+            <select class="select" aria-label="反馈可见范围" v-model="issueForm.visibility">
               <option value="public">公开</option>
               <option value="private">个人</option>
             </select>
-            <input class="input" v-model="issueForm.title" placeholder="标题" />
-            <textarea class="textarea" v-model="issueForm.content" placeholder="描述"></textarea>
-            <button class="btn" @click="submitIssue">提交</button>
+            <input class="input" v-model="issueForm.title" aria-label="反馈标题" placeholder="一句话说明问题" />
+            <textarea class="textarea" v-model="issueForm.content" aria-label="反馈说明" placeholder="在哪个页面、做了什么、遇到什么问题？"></textarea>
+            <button class="btn btn-accent" :disabled="sendingIssue" @click="submitIssue">{{ sendingIssue ? "正在提交…" : "提交反馈" }}</button>
           </div>
 
+          <h3>反馈记录（{{ issuesMeta.count }}）</h3>
           <div class="issue-filters">
-            <select class="select" v-model="issueFilters.scope" @change="loadIssues()">
+            <select class="select" aria-label="反馈来源" v-model="issueFilters.scope" @change="loadIssues()">
               <option value="mine">我的</option>
               <option value="all">全部</option>
             </select>
-            <select class="select" v-model="issueFilters.kind" @change="loadIssues()">
+            <select class="select" aria-label="筛选反馈类型" v-model="issueFilters.kind" @change="loadIssues()">
               <option value="">全部类型</option>
               <option value="issue">问题</option>
               <option value="request">需求</option>
             </select>
-            <select class="select" v-model="issueFilters.visibility" @change="loadIssues()">
+            <select class="select" aria-label="筛选反馈可见性" v-model="issueFilters.visibility" @change="loadIssues()">
               <option value="">全部可见性</option>
               <option value="private">个人</option>
               <option value="public">公开</option>
             </select>
-            <select class="select" v-model="issueFilters.status" @change="loadIssues()">
+            <select class="select" aria-label="筛选处理状态" v-model="issueFilters.status" @change="loadIssues()">
               <option value="">全部状态</option>
               <option value="pending">审核中</option>
               <option value="open">开放</option>
@@ -1110,12 +1154,14 @@
 
 
 <script setup>
+import { extractApiError as getErrorText } from "../utils/format";
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from "vue";
 import { RouterLink, useRoute, useRouter } from "vue-router";
+import TrainingHistory from "../components/training/TrainingHistory.vue";
 
 import { getCaptchaProof, captchaErrorMessage } from "../composables/useCaptcha";
 import { useOverlayA11y } from "../composables/useOverlayA11y";
-import { safeScrollIntoView, safeScrollTo } from "../utils/motion";
+import { safeScrollTo } from "../utils/motion";
 import api from "../services/api";
 import {
   beginPhoneVerificationCheck,
@@ -1152,15 +1198,17 @@ const baseProfileNavGroups = [
   {
     title: "社区内容",
     items: [
-      { key: "published", label: "我的发布", icon: "✎", title: "我的发布", description: "管理动态、评论、Trick 和 Wiki 修订记录。" },
+      { key: "published", label: "我的发布", icon: "✎", title: "我的发布", description: "查看自己的动态、解题技巧和评论记录。" },
       { key: "interaction", label: "我的互动", icon: "◎", title: "我的互动", description: "查看收藏、评论、修订、管理等社区行为记录。" },
-      { key: "stars", label: "我的收藏", icon: "☆", title: "我的收藏", description: "查看并管理你收藏的 Wiki 条目。" },
+      { key: "stars", label: "我的收藏", icon: "☆", title: "我的收藏", description: "管理收藏的 Wiki 文章，或打开社区里收藏的动态。" },
     ],
   },
   {
     title: "学习与协作",
     items: [
-      { key: "learning", label: "竞赛与学习", icon: "△", title: "竞赛与学习", description: "查看补题链接、赛事公告、协作工单和学习贡献概览。" },
+      { key: "learning", label: "学习记录", icon: "△", title: "学习记录", description: "继续未完成的补题，查看自己提交的赛事资料。" },
+      { key: "wiki", label: "Wiki 投稿", icon: "✎", title: "Wiki 投稿", description: "查看自己创建的文章和修订建议，处理审核反馈。" },
+      { key: "feedback", label: "问题反馈", icon: "◇", title: "问题反馈", description: "报告页面问题、提出需求或跟进工单。请勿提交密码、验证码等敏感信息。" },
     ],
   },
 ];
@@ -1190,6 +1238,24 @@ function normalizeProfileSection(value) {
 }
 const profile = ref(null);
 const issues = ref([]);
+const sendingIssue = ref(false);
+const ownArticles = ref([]);
+const ownArticleNext = ref(null);
+const ownArticleLoading = ref(false);
+
+async function loadOwnArticles(page = 1) {
+  if (ownArticleLoading.value) return;
+  ownArticleLoading.value = true;
+  try {
+    const { data } = await api.get("/articles/mine/", { params: { view: "outline", page } });
+    ownArticles.value = page === 1 ? data.results : [...ownArticles.value, ...data.results];
+    ownArticleNext.value = data.next ? nextPageFromUrl(data.next) : null;
+  } catch (error) {
+    ui.error(getErrorText(error, "文章列表加载失败"));
+  } finally {
+    ownArticleLoading.value = false;
+  }
+}
 const myComments = ref([]);
 const myMomentPosts = ref([]);
 const myMomentComments = ref([]);
@@ -1203,6 +1269,14 @@ const myTricks = ref([]);
 const myTrickTerms = ref([]);
 const myPracticeProposals = ref([]);
 const myCompetitionNotices = ref([]);
+const mySchedules = ref([]);
+const historyError = ref("");
+const historyLoading = ref(false);
+const seriesNames = { icpc: "ICPC", ccpc: "CCPC", lanqiao: "蓝桥杯", tianti: "天梯赛" };
+const stageNames = {
+  general: "通用", regional: "区域赛", invitational: "邀请赛", provincial: "省赛",
+  network: "网络赛", national: "国赛", popular: "普及赛", standard: "标准赛",
+};
 const expandedRevisionId = ref(null);
 const editingRevisionId = ref(null);
 const editingMyTrickRecordId = ref("");
@@ -1224,14 +1298,12 @@ const savingMyTrickRecordId = ref("");
 const securitySummaryWindow = ref(24);
 const securitySchemaOutdated = ref(false);
 const pendingRevisionTotal = ref(0);
-const profileContentRef = ref(null);
 const loadedProfileSections = new Set();
 const phoneVerificationModalOpen = ref(false);
 const accountCancellationModalOpen = ref(false);
 const sendingPhoneCode = ref(false);
 const checkingPhoneCode = ref(false);
 const cancellingAccount = ref(false);
-const phoneVerificationPromptKey = "algowiki_phone_verification_prompted";
 const ACCOUNT_CANCELLATION_CONFIRM_TEXT = "注销账户";
 const profileEditVisible = ref(false);
 const genderOptions = [
@@ -1316,7 +1388,7 @@ const myNoticeMeta = reactive({
 
 const issueForm = reactive({
   kind: "issue",
-  visibility: "public",
+  visibility: "private",
   title: "",
   content: "",
 });
@@ -1431,6 +1503,15 @@ const accountCancellationForm = reactive({
 
 const pendingRevisionCount = computed(() => pendingRevisionTotal.value);
 const activeTab = ref(normalizeProfileSection(route.params.section));
+const emailSection = ref(null);
+watch([emailSection, activeTab, () => route.query.focus], async ([section, tab, focus]) => {
+  if (!section || tab !== "security" || focus !== "email") return;
+  await nextTick();
+  if (!section.isConnected || activeTab.value !== "security" || route.query.focus !== "email") return;
+  section.scrollIntoView({ block: "center" });
+  section.querySelector(emailChangeForm.email ? 'input[type="password"]' : 'input[autocomplete="email"]')
+    ?.focus({ preventScroll: true });
+}, { flush: "post" });
 const activeProfileSection = computed(
   () => profileSections.value.find((item) => item.key === activeTab.value) || profileSections.value[0],
 );
@@ -1451,7 +1532,7 @@ async function ensureProfileSectionLoaded(sectionKey) {
   loadedProfileSections.add(key);
   try {
     if (key === "codeforces") {
-      await pulse.initialize().catch(() => null);
+      await pulse.initialize(auth.token || "anonymous").catch(() => null);
     } else if (key === "invitation") {
       await loadMyInvitation();
     } else if (key === "stars") {
@@ -1468,16 +1549,16 @@ async function ensureProfileSectionLoaded(sectionKey) {
         loadMyTrickTerms(),
         loadMyComments(),
       ]);
+    } else if (key === "feedback") {
+      await loadIssues();
+    } else if (key === "wiki") {
+      await Promise.all([loadMyRevisions(), loadOwnArticles()]);
     } else if (key === "learning") {
-      await Promise.all([
-        loadIssues(),
-        loadMyRevisions(),
-        loadMyPracticeProposals(),
-        loadMyCompetitionNotices(),
-      ]);
+      await loadCompetitionHistory();
     }
   } catch {
     loadedProfileSections.delete(key);
+    ui.error("个人中心资料暂时无法加载，请稍后重试。");
   }
 }
 
@@ -1498,11 +1579,7 @@ async function activateTab(key) {
   if (route.name !== "profile-section" || route.params.section !== nextKey) {
     await router.push(nextKey === "profile" ? { name: "profile" } : { name: "profile-section", params: { section: nextKey } });
   }
-  if (typeof window !== "undefined" && window.innerWidth <= 1080 && profileContentRef.value) {
-    safeScrollIntoView(profileContentRef.value, { behavior: "smooth", block: "start" });
-  } else {
-    safeScrollTo({ top: 0, behavior: "smooth" });
-  }
+  safeScrollTo({ top: 0, behavior: "smooth" });
 }
 
 function canOpenMomentPost(item) {
@@ -1701,26 +1778,6 @@ function unpackListPayload(data, currentLength = 0) {
   };
 }
 
-function getErrorText(error, fallback = "操作失败") {
-  const payload = error?.response?.data;
-  if (!payload) return fallback;
-  if (typeof payload === "string") return payload;
-  if (typeof payload.detail === "string") return payload.detail;
-  if (Array.isArray(payload)) return payload.join("；");
-  if (typeof payload === "object") {
-    const parts = [];
-    for (const [field, value] of Object.entries(payload)) {
-      if (Array.isArray(value)) {
-        parts.push(`${field}: ${value.join("，")}`);
-      } else if (typeof value === "string") {
-        parts.push(`${field}: ${value}`);
-      }
-    }
-    if (parts.length) return parts.join("；");
-  }
-  return fallback;
-}
-
 function summarizeText(value, maxLength = 160) {
   const text = String(value || "").replace(/\s+/g, " ").trim();
   if (!text) return "暂无内容。";
@@ -1786,7 +1843,6 @@ function clearPhoneVerificationSession() {
 }
 
 function openPhoneVerificationModal() {
-  sessionStorage.setItem(phoneVerificationPromptKey, "1");
   phoneVerificationModalOpen.value = true;
 }
 
@@ -1835,7 +1891,6 @@ async function submitAccountCancellation() {
     accountCancellationModalOpen.value = false;
     resetAccountCancellationForm();
     clearPhoneVerificationSession();
-    sessionStorage.removeItem(phoneVerificationPromptKey);
     auth.clearAuth();
     ui.success("账号已注销");
     await router.replace({ name: "home" });
@@ -1991,17 +2046,14 @@ function cancelRevisionEdit() {
 }
 
 async function loadProfile() {
-  const { data } = await api.get("/me/");
+  const { data } = await api.get("/me/", { params: { view: "profile" } });
   profile.value = data;
   const settings = data.profile_settings || data.user || {};
   applyProfileForm(data);
   applyEmailChangeDefaults(settings);
   if (phoneVerification.status === "verified") {
     clearPhoneVerificationSession();
-    sessionStorage.removeItem(phoneVerificationPromptKey);
     closePhoneVerificationModal();
-  } else if (!sessionStorage.getItem(phoneVerificationPromptKey)) {
-    openPhoneVerificationModal();
   }
 }
 
@@ -2057,7 +2109,6 @@ async function checkPhoneVerificationCode() {
     Object.assign(phoneVerification, data || {});
     if (data?.status === "verified") {
       clearPhoneVerificationSession();
-      sessionStorage.removeItem(phoneVerificationPromptKey);
       phoneVerificationForm.phone_number = "";
       closePhoneVerificationModal();
       ui.success("手机号验证已通过");
@@ -2206,7 +2257,7 @@ async function loadMySecuritySummary() {
 async function loadStarredArticles(page = 1, append = false) {
   const params = { page };
   if (starFilters.search.trim()) params.search = starFilters.search.trim();
-  const { data } = await api.get("/articles/starred/", { params });
+  const { data } = await api.get("/articles/starred/", { params: { ...params, view: "outline" } });
   const parsed = unpackListPayload(data, starredArticles.value.length);
   starredArticles.value = append ? [...starredArticles.value, ...parsed.results] : parsed.results;
   starredMeta.count = parsed.count;
@@ -2229,18 +2280,21 @@ async function loadMyTrickTerms() {
   myTrickTerms.value = parsed.results;
 }
 
-async function loadMyPracticeProposals() {
-  const { data } = await api.get("/me/competition-practice-proposals/");
-  const parsed = unpackListPayload(data, 0);
-  myPracticeProposals.value = parsed.results;
-  myPracticeMeta.count = parsed.count;
-}
-
-async function loadMyCompetitionNotices() {
-  const { data } = await api.get("/me/competition-notices/");
-  const parsed = unpackListPayload(data, 0);
-  myCompetitionNotices.value = parsed.results;
-  myNoticeMeta.count = parsed.count;
+async function loadCompetitionHistory() {
+  historyLoading.value = true;
+  historyError.value = "";
+  try {
+    const { data } = await api.get("/me/competition-history/");
+    myPracticeProposals.value = data.practice;
+    myPracticeMeta.count = data.practice.length;
+    myCompetitionNotices.value = data.notices;
+    myNoticeMeta.count = data.notices.length;
+    mySchedules.value = data.schedules;
+  } catch (err) {
+    historyError.value = getErrorText(err, "读取个人赛事投稿失败。");
+  } finally {
+    historyLoading.value = false;
+  }
 }
 
 async function loadMoreIssues() {
@@ -2517,7 +2571,7 @@ async function saveProfile() {
 }
 
 async function sendEmailChangeCode() {
-  if (sendingEmailCode.value) return;
+  if (sendingEmailCode.value || changingEmail.value) return;
   if (!emailChangeForm.email.trim() || !emailChangeForm.current_password) {
     ui.info("请填写目标邮箱和当前密码");
     return;
@@ -2547,7 +2601,7 @@ async function sendEmailChangeCode() {
 }
 
 async function confirmEmailChange() {
-  if (changingEmail.value) return;
+  if (changingEmail.value || sendingEmailCode.value) return;
   if (!emailChangeTicket.token || !emailChangeForm.code.trim()) {
     ui.info("请先发送验证码并填写收到的验证码");
     return;
@@ -2604,11 +2658,13 @@ async function sendPasswordChangeCode() {
 }
 
 async function submitIssue() {
+  if (sendingIssue.value) return;
   if (!issueForm.title.trim() || !issueForm.content.trim()) {
     ui.info("请填写标题和问题描述");
     return;
   }
   try {
+    sendingIssue.value = true;
     const { data } = await api.post("/issues/", {
       kind: issueForm.kind,
       visibility: issueForm.visibility,
@@ -2618,13 +2674,15 @@ async function submitIssue() {
     issueForm.title = "";
     issueForm.content = "";
     if (data?.status === "pending") {
-      ui.success("Issue/Request 已提交（审核中）");
+      ui.success("反馈已提交（审核中）");
     } else {
-      ui.success("Issue/Request 已提交");
+      ui.success("反馈已提交");
     }
     await loadIssues(1, false);
   } catch (error) {
     ui.error(getErrorText(error, "提交失败"));
+  } finally {
+    sendingIssue.value = false;
   }
 }
 
@@ -2816,7 +2874,6 @@ onMounted(async () => {
   try {
     await Promise.all([
       loadProfile(),
-      loadMyRevisionPendingCount(),
       ensureProfileSectionLoaded(activeTab.value),
     ]);
   } catch (error) {
@@ -2865,6 +2922,8 @@ onBeforeUnmount(() => {
 .profile-sidebar {
   position: sticky;
   top: 84px;
+  max-height: calc(100dvh - 105px);
+  overflow-y: auto;
   display: grid;
   gap: 14px;
 }
@@ -3978,6 +4037,18 @@ onBeforeUnmount(() => {
   .summary-mini-grid {
     grid-template-columns: 1fr;
   }
+}
+
+.profile-picker { display: none; }
+.my-issues h3 + .issue-form { margin-bottom: 18px; }
+@media (max-width: 1080px) {
+  .profile-sidebar { display: none; }
+  .profile-picker { display: flex; align-items: center; gap: 12px; min-width: 0; }
+  .profile-picker span { font-size: 14px; color: var(--muted); flex: none; }
+  .profile-picker select { min-height: 42px; flex: 1; min-width: 0; }
+  .profile-headline .kicker { display: none; }
+  .profile-shell, .profile-content { gap: 16px; }
+  .profile-content { grid-template-columns: minmax(0, 1fr); }
 }
 </style>
 

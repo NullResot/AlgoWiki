@@ -4,6 +4,7 @@ import api from "../services/api";
 
 const BUILTIN_SECTION_TITLES = {
   calendar: "常规赛",
+  practice: "历年补题",
   tricks: "trick技巧",
   schedule: "锦标赛",
   notice: "赛事公告",
@@ -52,6 +53,17 @@ const fallbackSections = [
     page_slug: "",
     page_title: "",
     display_order: 4,
+    is_visible: true,
+  },
+  {
+    id: "fallback-practice",
+    title: BUILTIN_SECTION_TITLES.practice,
+    key: "practice",
+    target_type: "builtin",
+    builtin_view: "practice",
+    page_slug: "",
+    page_title: "",
+    display_order: 5,
     is_visible: true,
   },
 ];

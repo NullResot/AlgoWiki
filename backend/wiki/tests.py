@@ -6,7 +6,7 @@ import re
 import ssl
 import tempfile
 import urllib.error
-from datetime import timedelta
+from datetime import date, timedelta
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
@@ -1648,7 +1648,7 @@ class ImageUploadApiTests(APITestCase):
         self.client.credentials(HTTP_AUTHORIZATION=f"Token {self.admin_token.key}")
         with patch(
             "wiki.views.enforce_image_upload_rate_limit",
-            side_effect=ImageUploadRateLimitError("上传过快，请稍后再试。"),
+            side_effect=ImageUploadRateLimitError("上传过快，请稍后再试。", retry_after=9),
         ):
             response = self.client.post(
                 "/api/uploads/image/",
@@ -1657,6 +1657,8 @@ class ImageUploadApiTests(APITestCase):
             )
         self.assertEqual(response.status_code, 429)
         self.assertEqual(response.data["detail"], "上传过快，请稍后再试。")
+        self.assertEqual(response.data["code"], "image_upload_limited")
+        self.assertEqual(response["Retry-After"], "9")
 
     def test_image_decoder_value_error_is_wrapped_in_public_message(self):
         with patch("wiki.image_security.Image.open", side_effect=ValueError("decoder-path=private-value")):
@@ -7182,46 +7184,39 @@ class AdminOverviewAndEventTests(APITestCase):
         forbidden_response = self.client.get("/api/site-visits/stats/")
         self.assertEqual(forbidden_response.status_code, 403)
 
-        today = timezone.localdate()
-        monday = today - timedelta(days=today.weekday())
-        month_start = today.replace(day=1)
-        expected_total = 0
-        expected_week = 6
-        expected_month = 6
-
-        SiteVisitDailyStat.objects.create(date=today, page_views=5)
-        expected_total += 5
-        if monday < today:
-            SiteVisitDailyStat.objects.create(
-                date=monday,
-                page_views=7,
-            )
-            expected_total += 7
-            expected_week += 7
-            expected_month += 7
-        if month_start < monday:
-            SiteVisitDailyStat.objects.create(
-                date=month_start,
-                page_views=9,
-            )
-            expected_total += 9
-            expected_month += 9
-        previous_month_day = month_start - timedelta(days=1)
-        SiteVisitDailyStat.objects.create(date=previous_month_day, page_views=11)
-        expected_total += 11
-
-        track_response = self.client.post("/api/site-visits/track/", {}, format="json")
-        self.assertEqual(track_response.status_code, 204)
-        expected_total += 1
-
-        self.client.credentials(HTTP_AUTHORIZATION=f"Token {self.superadmin_token.key}")
-        stats_response = self.client.get("/api/site-visits/stats/")
-        self.assertEqual(stats_response.status_code, 200)
-        self.assertEqual(stats_response.data["today"], 6)
-        self.assertEqual(stats_response.data["week"], expected_week)
-        self.assertEqual(stats_response.data["month"], expected_month)
-        self.assertEqual(stats_response.data["total"], expected_total)
-        self.assertEqual(len(stats_response.data["recent_days"]), 7)
+        # A week may cross the month and year. The 10th is a Sunday, the
+        # following day a Monday. May 1 is also a Monday.
+        cases = (
+            (date(2027, 1, 1), 24, 6, 24),
+            (date(2027, 1, 10), 13, 22, 33),
+            (date(2027, 1, 11), 6, 15, 26),
+            (date(2028, 5, 1), 6, 6, 17),
+            (date(2027, 6, 1), 17, 6, 17),
+        )
+        for today, week, month, total in cases:
+            with self.subTest(today=today), patch("wiki.views.timezone.localdate", return_value=today):
+                SiteVisitDailyStat.objects.all().delete()
+                monday = today - timedelta(days=today.weekday())
+                month_start = today.replace(day=1)
+                records = {today: 5, month_start - timedelta(days=1): 11}
+                if monday < today:
+                    records.setdefault(monday, 7)
+                if month_start < monday:
+                    records[month_start] = 9
+                SiteVisitDailyStat.objects.bulk_create([
+                    SiteVisitDailyStat(date=day, page_views=views) for day, views in records.items()
+                ])
+                self.client.credentials()
+                track = self.client.post("/api/site-visits/track/", {}, format="json")
+                self.assertEqual(track.status_code, 204)
+                self.client.credentials(HTTP_AUTHORIZATION=f"Token {self.superadmin_token.key}")
+                response = self.client.get("/api/site-visits/stats/")
+                self.assertEqual(response.status_code, 200)
+                self.assertEqual(response.data["today"], 6)
+                self.assertEqual(response.data["week"], week)
+                self.assertEqual(response.data["month"], month)
+                self.assertEqual(response.data["total"], total)
+                self.assertEqual(len(response.data["recent_days"]), 7)
 
     def test_replay_visits_are_a_subset_of_site_visits(self):
         today = timezone.localdate()
@@ -9163,15 +9158,10 @@ class AssistantApiTests(APITestCase):
         clear_public_corpus_cache()
         super().tearDown()
 
-    def assertHasBrattyTone(self, text):
-        self.assertIn("师兄", text)
-        self.assertTrue(
-            any(
-                marker in text
-                for marker in ("杂鱼", "不会吧", "可别逗我", "就这", "菜", "不让人省心")
-            ),
-            msg=f"Expected bratty taunt marker in: {text}",
-        )
+    def assertStudentFriendly(self, text):
+        self.assertTrue(text.strip())
+        for marker in ("杂鱼", "不会吧", "可别逗我", "这点可别记混", "太菜", "师兄"):
+            self.assertNotIn(marker, text)
 
     def test_public_config_and_admin_list_never_expose_api_key(self):
         public_response = self.client.get("/api/assistant/config/")
@@ -9183,7 +9173,7 @@ class AssistantApiTests(APITestCase):
         )
         self.assertEqual(
             public_response.data["teaser_message"],
-            "杂鱼师兄，想要更方便地了解AlgoWiki，可以点击询问小小丛雨我哦~",
+            "查赛程、找题目，或问一个训练问题",
         )
         self.assertNotIn("api_key_encrypted", public_response.data)
 
@@ -9197,7 +9187,7 @@ class AssistantApiTests(APITestCase):
         self.assertNotIn("api_key_encrypted", items[0])
         self.assertNotIn("api_key_input", items[0])
 
-    def test_chat_system_prompt_uses_brattish_tone(self):
+    def test_chat_system_prompt_gives_progressive_hints(self):
         messages = build_chat_messages_compact(
             config=self.config,
             message="AlgoWiki 是什么？",
@@ -9207,9 +9197,9 @@ class AssistantApiTests(APITestCase):
 
         self.assertTrue(messages)
         self.assertEqual(messages[0]["role"], "system")
-        self.assertIn("师兄", messages[0]["content"])
-        self.assertIn("雌小鬼", messages[0]["content"])
-        self.assertIn("杂鱼师兄", messages[0]["content"])
+        self.assertIn("先给一个提示", messages[0]["content"])
+        self.assertIn("证据不足", messages[0]["content"])
+        self.assertNotIn("杂鱼", messages[0]["content"])
         self.assertNotIn("主人", messages[0]["content"])
         self.assertNotIn("喵", messages[0]["content"])
 
@@ -9336,7 +9326,7 @@ class AssistantApiTests(APITestCase):
 
         self.assertEqual(response.status_code, 200)
         self.assertIn("比赛日历", response.data["answer"])
-        self.assertHasBrattyTone(response.data["answer"])
+        self.assertStudentFriendly(response.data["answer"])
         self.assertTrue(response.data["sources"])
         self.assertEqual(response.data["model"], "deepseek-chat")
         mocked_provider.assert_called_once()
@@ -9370,6 +9360,9 @@ class AssistantApiTests(APITestCase):
             )
 
         self.assertEqual(response.status_code, 502)
+        self.assertTrue(response.data["sources"])
+        for reference in response.data["sources"]:
+            self.assertEqual(set(reference), {"title", "url"})
         usage = AssistantDailyUsage.objects.get(config=self.config)
         self.assertEqual(usage.request_count, 1)
         self.assertGreater(usage.token_count, 0)
@@ -9401,7 +9394,7 @@ class AssistantApiTests(APITestCase):
         self.assertEqual(usage.request_count, 1)
         self.assertEqual(usage.token_count, 0)
 
-    def test_chat_endpoint_returns_brattish_fallback_when_no_sources_match(self):
+    def test_chat_endpoint_returns_helpful_fallback_when_no_sources_match(self):
         with patch("wiki.views.invoke_assistant_completion") as mocked_provider:
             response = self.client.post(
                 "/api/assistant/chat/",
@@ -9414,7 +9407,7 @@ class AssistantApiTests(APITestCase):
             )
 
         self.assertEqual(response.status_code, 200)
-        self.assertHasBrattyTone(response.data["answer"])
+        self.assertStudentFriendly(response.data["answer"])
         self.assertFalse(response.data["sources"])
         self.assertEqual(response.data["model"], "deepseek-chat")
         mocked_provider.assert_not_called()
@@ -9442,7 +9435,7 @@ class AssistantApiTests(APITestCase):
             )
 
         self.assertEqual(response.status_code, 200)
-        self.assertHasBrattyTone(response.data["answer"])
+        self.assertStudentFriendly(response.data["answer"])
         self.assertNotIn("主人", response.data["answer"])
         self.assertNotIn("喵", response.data["answer"])
         self.assertIn("线上", response.data["answer"])
@@ -9474,7 +9467,7 @@ class AssistantApiTests(APITestCase):
             )
 
         self.assertEqual(response.status_code, 200)
-        self.assertHasBrattyTone(response.data["answer"])
+        self.assertStudentFriendly(response.data["answer"])
         self.assertIn("GCD parity trick", response.data["answer"])
         self.assertEqual(response.data["model"], "builtin-trick-digest")
         self.assertTrue(response.data["sources"])
@@ -9503,7 +9496,7 @@ class AssistantApiTests(APITestCase):
 
         self.assertEqual(response.status_code, 200)
         self.assertIn("yuantiji.ac", response.data["answer"])
-        self.assertHasBrattyTone(response.data["answer"])
+        self.assertStudentFriendly(response.data["answer"])
         self.assertNotIn("主人", response.data["answer"])
         self.assertNotIn("喵", response.data["answer"])
         self.assertEqual(response.data["model"], "builtin-site-match")
@@ -9531,7 +9524,7 @@ class AssistantApiTests(APITestCase):
             )
 
         self.assertEqual(response.status_code, 200)
-        self.assertHasBrattyTone(response.data["answer"])
+        self.assertStudentFriendly(response.data["answer"])
         self.assertIn("OI 赛制", response.data["answer"])
         self.assertIn("最后一次提交", response.data["answer"])
         self.assertNotIn("主人", response.data["answer"])
@@ -9562,7 +9555,7 @@ class AssistantApiTests(APITestCase):
             )
 
         self.assertEqual(response.status_code, 200)
-        self.assertHasBrattyTone(response.data["answer"])
+        self.assertStudentFriendly(response.data["answer"])
         self.assertIn("蓝桥杯采用 OI 赛制", response.data["answer"])
         self.assertNotIn("欢迎来到 AlgoWiki", response.data["answer"])
         self.assertNotIn("主人", response.data["answer"])

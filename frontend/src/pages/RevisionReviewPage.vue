@@ -117,6 +117,7 @@
 </template>
 
 <script setup>
+import { extractApiError as getErrorText } from "../utils/format";
 import { computed, nextTick, onMounted, reactive, ref } from "vue";
 import { useRoute, useRouter } from "vue-router";
 
@@ -197,14 +198,6 @@ function toggleCompareMode() {
 
 function conflictFieldLabel(field) {
   return { title: "标题", summary: "摘要", content_md: "正文" }[field] || field;
-}
-
-function getErrorText(error, fallback = "操作失败") {
-  const payload = error?.response?.data;
-  if (!payload) return fallback;
-  if (typeof payload === "string") return payload;
-  if (typeof payload.detail === "string") return payload.detail;
-  return fallback;
 }
 
 function resetMergeConflict() {

@@ -70,6 +70,7 @@
 </template>
 
 <script setup>
+import { extractApiError as getErrorText } from "../../utils/format";
 import { computed, onMounted, reactive, ref } from "vue";
 
 import SkeletonBlock from "../SkeletonBlock.vue";
@@ -114,15 +115,6 @@ const orderedSections = computed(() =>
 
 const enabledPages = computed(() => pages.value.filter((item) => item.is_enabled));
 const builtinLabelMap = computed(() => new Map(builtinOptions.map((item) => [item.value, item.label])));
-
-function getErrorText(error, fallback = "操作失败") {
-  const payload = error?.response?.data;
-  if (!payload) return error?.message || fallback;
-  if (typeof payload === "string") return payload;
-  if (typeof payload.detail === "string") return payload.detail;
-  if (Array.isArray(payload)) return payload.join("；");
-  return fallback;
-}
 
 function resetForm() {
   editingSectionId.value = null;

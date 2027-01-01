@@ -1,4 +1,4 @@
-import { onMounted, ref, watch } from "vue";
+import { computed, ref, watch } from "vue";
 import { useRoute } from "vue-router";
 
 import api from "../services/api";
@@ -8,6 +8,11 @@ export function useAnnouncementPopup(auth) {
   const showAnnouncement = ref(false);
   const activeAnnouncement = ref(null);
   const loadedForAuthState = ref("");
+  const inlineAnnouncement = computed(() =>
+    ["important", "emergency"].includes(activeAnnouncement.value?.level)
+      ? null : activeAnnouncement.value
+  );
+  let generation = 0;
 
   function currentModeKey() {
     return auth?.isAuthenticated ? `auth:${auth.user?.id || "unknown"}` : "anon";
@@ -23,13 +28,14 @@ export function useAnnouncementPopup(auth) {
   }
 
   async function tryOpenAnnouncement() {
-    if (route?.name === "auth") return;
+    if (!route.name || route.name === "auth" || route.name === "pulse") return;
     const mode = currentModeKey();
     if (loadedForAuthState.value === mode) return;
     loadedForAuthState.value = mode;
 
+    const requestGeneration = ++generation;
     const candidate = await fetchCandidateAnnouncement();
-    if (!candidate) return;
+    if (!candidate || requestGeneration !== generation || mode !== currentModeKey()) return;
 
     if (!auth?.isAuthenticated) {
       const key = `anon_seen_announcement_${candidate.id}`;
@@ -41,13 +47,14 @@ export function useAnnouncementPopup(auth) {
     }
 
     activeAnnouncement.value = candidate;
-    showAnnouncement.value = true;
+    showAnnouncement.value = !inlineAnnouncement.value;
   }
 
   async function dismissAnnouncement() {
     const current = activeAnnouncement.value;
     showAnnouncement.value = false;
     if (!current) return;
+    activeAnnouncement.value = null;
 
     if (auth?.isAuthenticated) {
       try {
@@ -62,24 +69,24 @@ export function useAnnouncementPopup(auth) {
         // Ignore storage write errors.
       }
     }
-    activeAnnouncement.value = null;
   }
 
-  onMounted(() => {
-    tryOpenAnnouncement();
-  });
-
   watch(
-    () => [auth?.isAuthenticated, auth?.user?.id, route?.name],
-    () => {
-      if (route?.name === "auth") return;
-      if (loadedForAuthState.value !== currentModeKey()) {
-        tryOpenAnnouncement();
+    () => [currentModeKey(), route.name],
+    ([mode, name], previous) => {
+      if (mode !== previous?.[0] || name === "auth" || name === "pulse") {
+        generation++;
+        activeAnnouncement.value = null;
+        showAnnouncement.value = false;
+        loadedForAuthState.value = "";
       }
-    }
+      tryOpenAnnouncement();
+    },
+    { immediate: true }
   );
 
   return {
+    inlineAnnouncement,
     showAnnouncement,
     activeAnnouncement,
     dismissAnnouncement,

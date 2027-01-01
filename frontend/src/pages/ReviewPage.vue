@@ -2,8 +2,7 @@
   <section class="review-layout">
     <header class="review-card review-shell-head">
       <div>
-        <p class="review-kicker">{{ currentSectionConfig.label }}</p>
-        <h1>审核台</h1>
+        <h1>审核台 · {{ currentSectionConfig.label }}</h1>
         <p class="meta">{{ currentSectionConfig.description }}</p>
       </div>
       <button class="btn" type="button" :disabled="loadingSection" @click="reloadCurrentSection">
@@ -11,12 +10,22 @@
       </button>
     </header>
 
+    <label class="review-picker">
+      <span>审核分区</span>
+      <select class="select" :value="currentSection" @change="router.push(buildReviewRoute($event.target.value))">
+        <option v-for="section in reviewSections" :key="section.key" :value="section.key">
+          {{ section.label }}（{{ counts[section.key] }} 待审）
+        </option>
+      </select>
+    </label>
     <nav class="review-tabs" aria-label="审核分区">
       <RouterLink
         v-for="item in reviewSections"
         :key="item.key"
         :to="buildReviewRoute(item.key)"
         class="review-tab"
+        :title="item.description"
+        :aria-current="item.key === currentSection ? 'page' : null"
         :class="{ 'review-tab--active': item.key === currentSection }"
       >
         <div class="review-tab-head">
@@ -25,7 +34,6 @@
             formatCount(counts[item.key])
           }}</span>
         </div>
-        <span>{{ item.description }}</span>
       </RouterLink>
     </nav>
 
@@ -39,6 +47,7 @@
           v-for="statusItem in reviewStatusOptions"
           :key="statusItem.key"
           class="review-status-tab"
+          :aria-pressed="currentReviewStatus === statusItem.key"
           :class="{
             'review-status-tab--active': currentReviewStatus === statusItem.key,
           }"
@@ -128,7 +137,7 @@
             }}
           </p>
           <p class="meta">修订说明：{{ item.reason || "无" }}</p>
-          <div class="diff-preview" v-html="item._diffPreview"></div>
+          <div class="diff-preview" tabindex="0" role="region" aria-label="修订差异预览" v-html="item._diffPreview"></div>
         </div>
         <div class="review-actions">
           <button
@@ -881,6 +890,7 @@
 </template>
 
 <script setup>
+import { extractApiError as getErrorText } from "../utils/format";
 import { computed, reactive, ref, watch } from "vue";
 import { RouterLink, useRoute, useRouter } from "vue-router";
 
@@ -1128,25 +1138,6 @@ function getReviewStatusApiValues(section, reviewStatus) {
   }
 }
 
-async function fetchGroupedCount(path, params = {}, statuses = []) {
-  let total = 0;
-  for (const status of statuses) {
-    total += await fetchCount(path, { ...params, status });
-  }
-  return total;
-}
-
-async function fetchTrickPendingReviewCount(params = {}) {
-  const [pendingCount, deleteReviewCount] = await Promise.all([
-    fetchGroupedCount("/tricks/", params, ["pending"]),
-    fetchCount("/tricks/", {
-      ...params,
-      delete_vote_review_status: "pending",
-    }),
-  ]);
-  return pendingCount + deleteReviewCount;
-}
-
 async function fetchAllByStatuses(path, params = {}, statuses = []) {
   const merged = [];
   let total = 0;
@@ -1229,26 +1220,6 @@ function isAppendingReviewNote(section, itemId) {
   return appendingReviewNoteKey.value === `${section}:${itemId}`;
 }
 
-function getErrorText(error, fallback = "操作失败") {
-  const payload = error?.response?.data;
-  if (!payload) return error?.message || fallback;
-  if (typeof payload === "string") return payload;
-  if (typeof payload.detail === "string") return payload.detail;
-  if (Array.isArray(payload)) return payload.join("；");
-  if (typeof payload === "object") {
-    const parts = [];
-    for (const [field, value] of Object.entries(payload)) {
-      if (Array.isArray(value)) {
-        parts.push(`${field}: ${value.join("，")}`);
-      } else if (typeof value === "string") {
-        parts.push(`${field}: ${value}`);
-      }
-    }
-    if (parts.length) return parts.join("；");
-  }
-  return fallback;
-}
-
 function unpackListPayload(data) {
   if (Array.isArray(data)) {
     return { results: data, count: data.length, next: null };
@@ -1258,15 +1229,6 @@ function unpackListPayload(data) {
     count: Number.isFinite(data?.count) ? data.count : 0,
     next: data?.next || null,
   };
-}
-
-async function fetchCount(path, params = {}) {
-  try {
-    const { data } = await api.get(path, { params: { ...params, page: 1 } });
-    return unpackListPayload(data).count;
-  } catch {
-    return 0;
-  }
 }
 
 async function fetchAllPages(path, params = {}) {
@@ -1289,190 +1251,24 @@ async function fetchAllPages(path, params = {}) {
   };
 }
 
-async function loadCounts() {
-  const [
-    revisions,
-    practice,
-    notices,
-    schedules,
-    tickets,
-    comments,
-    moments,
-    momentComments,
-    momentReports,
-    tricks,
-  ] = await Promise.all([
-    fetchCount("/revisions/", { status: "pending" }),
-    fetchCount("/competition-practice-proposals/", { status: "pending" }),
-    fetchCount("/competition-notices/", { include_hidden: 1, status: "pending" }),
-    fetchCount("/competition-schedules/", { include_hidden: 1, status: "pending" }),
-    fetchCount("/issues/", { status: "pending" }),
-    fetchCount("/comments/", { status: "pending" }),
-    fetchCount("/moments/", { include_all: 1, status: "pending" }),
-    fetchCount("/moment-comments/", { include_all: 1, status: "pending" }),
-    fetchCount("/moment-reports/", { status: "pending" }),
-    fetchTrickPendingReviewCount({ include_all: 1 }),
-  ]);
-  counts.revisions = revisions;
-  counts.practice = practice;
-  counts.notices = notices;
-  counts.schedules = schedules;
-  counts.tickets = tickets;
-  counts.comments = comments;
-  counts.moments = moments;
-  counts.moment_comments = momentComments;
-  counts.moment_reports = momentReports;
-  counts.tricks = tricks;
-}
-
-async function loadCurrentHistoryCounts() {
-  const section = currentSection.value;
-  const loaders = {
-    revisions: () =>
-      Promise.all([
-        fetchGroupedCount("/revisions/", {}, getReviewStatusApiValues(section, "pending")),
-        fetchGroupedCount("/revisions/", {}, getReviewStatusApiValues(section, "approved")),
-        fetchGroupedCount("/revisions/", {}, getReviewStatusApiValues(section, "rejected")),
-      ]),
-    practice: () =>
-      Promise.all([
-        fetchGroupedCount(
-          "/competition-practice-proposals/",
-          {},
-          getReviewStatusApiValues(section, "pending"),
-        ),
-        fetchGroupedCount(
-          "/competition-practice-proposals/",
-          {},
-          getReviewStatusApiValues(section, "approved"),
-        ),
-        fetchGroupedCount(
-          "/competition-practice-proposals/",
-          {},
-          getReviewStatusApiValues(section, "rejected"),
-        ),
-      ]),
-    notices: () =>
-      Promise.all([
-        fetchGroupedCount(
-          "/competition-notices/",
-          { include_hidden: 1 },
-          getReviewStatusApiValues(section, "pending"),
-        ),
-        fetchGroupedCount(
-          "/competition-notices/",
-          { include_hidden: 1 },
-          getReviewStatusApiValues(section, "approved"),
-        ),
-        fetchGroupedCount(
-          "/competition-notices/",
-          { include_hidden: 1 },
-          getReviewStatusApiValues(section, "rejected"),
-        ),
-      ]),
-    schedules: () =>
-      Promise.all([
-        fetchGroupedCount(
-          "/competition-schedules/",
-          { include_hidden: 1 },
-          getReviewStatusApiValues(section, "pending"),
-        ),
-        fetchGroupedCount(
-          "/competition-schedules/",
-          { include_hidden: 1 },
-          getReviewStatusApiValues(section, "approved"),
-        ),
-        fetchGroupedCount(
-          "/competition-schedules/",
-          { include_hidden: 1 },
-          getReviewStatusApiValues(section, "rejected"),
-        ),
-      ]),
-    tickets: () =>
-      Promise.all([
-        fetchGroupedCount("/issues/", {}, getReviewStatusApiValues(section, "pending")),
-        fetchGroupedCount("/issues/", {}, getReviewStatusApiValues(section, "approved")),
-        fetchGroupedCount("/issues/", {}, getReviewStatusApiValues(section, "rejected")),
-      ]),
-    comments: () =>
-      Promise.all([
-        fetchGroupedCount("/comments/", {}, getReviewStatusApiValues(section, "pending")),
-        fetchGroupedCount("/comments/", {}, getReviewStatusApiValues(section, "approved")),
-        fetchGroupedCount("/comments/", {}, getReviewStatusApiValues(section, "rejected")),
-      ]),
-    moments: () =>
-      Promise.all([
-        fetchGroupedCount(
-          "/moments/",
-          { include_all: 1 },
-          getReviewStatusApiValues(section, "pending"),
-        ),
-        fetchGroupedCount(
-          "/moments/",
-          { include_all: 1 },
-          getReviewStatusApiValues(section, "approved"),
-        ),
-        fetchGroupedCount(
-          "/moments/",
-          { include_all: 1 },
-          getReviewStatusApiValues(section, "rejected"),
-        ),
-      ]),
-    moment_comments: () =>
-      Promise.all([
-        fetchGroupedCount(
-          "/moment-comments/",
-          { include_all: 1 },
-          getReviewStatusApiValues(section, "pending"),
-        ),
-        fetchGroupedCount(
-          "/moment-comments/",
-          { include_all: 1 },
-          getReviewStatusApiValues(section, "approved"),
-        ),
-        fetchGroupedCount(
-          "/moment-comments/",
-          { include_all: 1 },
-          getReviewStatusApiValues(section, "rejected"),
-        ),
-      ]),
-    moment_reports: () =>
-      Promise.all([
-        fetchGroupedCount(
-          "/moment-reports/",
-          {},
-          getReviewStatusApiValues(section, "pending"),
-        ),
-        fetchGroupedCount(
-          "/moment-reports/",
-          {},
-          getReviewStatusApiValues(section, "approved"),
-        ),
-        fetchGroupedCount(
-          "/moment-reports/",
-          {},
-          getReviewStatusApiValues(section, "rejected"),
-        ),
-      ]),
-    tricks: () =>
-      Promise.all([
-        fetchTrickPendingReviewCount({ include_all: 1 }),
-        fetchGroupedCount(
-          "/tricks/",
-          { include_all: 1 },
-          getReviewStatusApiValues(section, "approved"),
-        ),
-        fetchGroupedCount(
-          "/tricks/",
-          { include_all: 1 },
-          getReviewStatusApiValues(section, "rejected"),
-        ),
-      ]),
-  };
-
-  if (!loaders[section]) return;
-  const [pending, approved, rejected] = await loaders[section]();
-  historyCounts[section] = { pending, approved, rejected };
+async function loadCounts(requestId) {
+  try {
+    const { data } = await api.get("/admin/review-counts/");
+    if (requestId !== sectionRequestId) return;
+    for (const section of Object.keys(counts)) {
+      const values = data?.[section] || {};
+      const total = (state) => getReviewStatusApiValues(section, state)
+        .reduce((sum, key) => sum + Number(values[key] || 0), 0);
+      counts[section] = total("pending");
+      historyCounts[section] = {
+        pending: counts[section],
+        approved: total("approved"),
+        rejected: total("rejected"),
+      };
+    }
+  } catch (error) {
+    if (requestId === sectionRequestId) ui.error(getErrorText(error, "审核数量同步失败，请刷新后重试"));
+  }
 }
 
 function snapshotReviewNotes(list) {
@@ -1824,8 +1620,7 @@ async function reloadCurrentSection() {
   sectionError.value = "";
   try {
     await Promise.all([
-      loadCounts(),
-      loadCurrentHistoryCounts(),
+      loadCounts(currentId),
       ensureLoaded(currentSection.value),
     ]);
   } finally {
@@ -2320,14 +2115,15 @@ watch(
 }
 .review-tabs {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  grid-template-columns: repeat(5, minmax(0, 1fr));
   gap: 10px;
 }
 .review-tab {
   border: 1px solid var(--hairline);
   border-radius: 14px;
   background: var(--surface);
-  padding: 12px 14px;
+  padding: 9px 12px;
+  font-size: 14px;
   display: grid;
   gap: 6px;
   transition: transform var(--dur-fast) var(--ease-out), border-color var(--dur-fast) var(--ease-out), background-color var(--dur-fast) var(--ease-out);
@@ -2347,9 +2143,9 @@ watch(
   align-items: center;
 }
 .review-tab-count {
-  min-width: 34px;
+  min-width: 26px;
   text-align: center;
-  padding: 2px 10px;
+  padding: 2px 7px;
   border-radius: 999px;
   background: color-mix(in srgb, var(--accent) 14%, var(--surface-strong));
   font-weight: 700;
@@ -2526,5 +2322,26 @@ watch(
   .review-status-tab:active {
     transform: none;
   }
+}
+
+.review-layout { max-width: 1280px; margin: 0 auto; grid-template-columns: minmax(0, 1fr); }
+.review-shell-head h1 { font-size: clamp(22px, 2vw, 30px); }
+.review-shell-head .meta { margin: 0; }
+.review-picker { display: none; }
+.review-status-card { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; }
+.review-status-card p { margin: 0; font-size: 14px; }
+.review-status-tab { font-size: 14px; }
+.review-row, .review-card, .review-actions, .review-main { min-width: 0; overflow-wrap: anywhere; }
+.review-main :deep(pre) { overflow-x: auto; }
+@media (max-width: 950px) {
+  .review-tabs { display: none; }
+  .review-picker { display: flex; gap: 12px; align-items: center; grid-row: 1; }
+  .review-picker span { color: var(--muted); flex: none; font-size: 14px; }
+  .review-picker select { flex: 1; min-width: 0; min-height: 42px; }
+  .review-status-card > div:first-child { display: none; }
+  .review-status-tabs { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 6px; width: 100%; }
+  .review-status-tab { min-width: 0; justify-content: center; gap: 5px; padding: 9px 3px; font-size: 13px; }
+  .review-shell-head { gap: 10px; }
+  .review-layout { gap: 12px; }
 }
 </style>

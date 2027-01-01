@@ -108,6 +108,11 @@ const reviewSections = [
 const routes = [
   { path: "/", name: "home", component: HomePage },
   {
+    path: "/training/:level(start|basics)",
+    name: "training",
+    component: () => import("../pages/TrainingPage.vue"),
+  },
+  {
     path: "/pulse",
     name: "pulse",
     component: PulseDemoPage,
@@ -254,6 +259,7 @@ const routes = [
     meta: { requiresManager: true },
   },
   { path: "/auth", name: "auth", component: AuthPage },
+  { path: "/:pathMatch(.*)*", name: "not-found", component: () => import("../pages/NotFoundPage.vue") },
 ];
 
 const router = createRouter({
@@ -270,6 +276,7 @@ const router = createRouter({
         behavior: safeScrollBehavior("smooth"),
       };
     }
+    if (to.name === "competitions" && from.query.tab !== to.query.tab) return { top: 0 };
     if (to.path === from.path && to.name === from.name) {
       return false;
     }
@@ -341,8 +348,22 @@ router.afterEach((to, from, failure) => {
   if (failure || typeof window === "undefined") {
     return;
   }
+  const titles = {
+    home: "算法竞赛训练", training: to.params.level === "basics" ? "基础训练" : "入门题单",
+    pulse: "今日脉冲", announcements: "站内公告",
+    competitions: "比赛与补题", "school-surveys": "高校校队调研", contributions: "贡献榜",
+    search: "站内搜索", wiki: "竞赛 Wiki", article: "竞赛 Wiki", moments: "社区动态",
+    "pulse-discussions": "每日讨论", "pulse-discussion-detail": "每日讨论",
+    profile: "个人中心", "profile-section": "个人中心", extra: "文档", auth: "账号登录",
+    "not-found": "页面不存在",
+  };
+  const title = titles[to.name] || (to.meta.requiresManager ? "管理与审核" : "算法竞赛训练");
+  document.title = title + " · AlgoWiki";
   const isInitialNavigation = !from.name;
-  if (!isInitialNavigation && to.fullPath === from.fullPath) {
+  if (!isInitialNavigation && to.path === from.path &&
+      (!from.query.tab || to.query.tab === from.query.tab) &&
+      (!from.query.article || to.query.article === from.query.article) &&
+      (!from.query.doc || to.query.doc === from.query.doc)) {
     return;
   }
   const safePath = String(to.path || "/").split(/[?#]/, 1)[0] || "/";

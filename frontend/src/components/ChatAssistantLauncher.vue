@@ -1,22 +1,27 @@
 <template>
+  <button
+    v-if="config.enabled && !floating"
+    ref="triggerRef"
+    type="button"
+    class="assistant-trigger"
+    aria-label="打开 AlgoWiki 助手"
+    :aria-expanded="isOpen"
+    :title="config.teaser_message || '询问站内助手'"
+    @click="handleLauncherClick"
+  >
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linejoin="round" stroke-width="1.75" aria-hidden="true">
+      <path d="M19 12v3a3 3 0 0 1-3 3H9l-5 3V7a3 3 0 0 1 3-3h5M8 10h4m-4 4h7M18 1l1.4 3.6L23 6l-3.6 1.4L18 11l-1.4-3.6L13 6l3.6-1.4Z" />
+    </svg>
+    <span>问助手</span>
+  </button>
+  <Teleport to="body">
   <div v-if="config.enabled" class="assistant-root">
-    <Transition name="assistant-teaser">
-      <button
-        v-if="showTeaser && !isOpen"
-        type="button"
-        class="assistant-teaser"
-        :class="teaserClassName"
-        :style="teaserStyle"
-        @click="handleTeaserClick"
-      >
-        <span>{{ teaserText }}</span>
-      </button>
-    </Transition>
-
     <Transition name="assistant-panel">
       <section
         v-if="isOpen"
+        ref="panelRef"
         class="assistant-panel"
+        :aria-modal="isMobile"
         :class="{ 'is-resizing': resizeState.active }"
         :style="panelStyle"
         role="dialog"
@@ -29,12 +34,15 @@
               <img :src="assistantPortraitUrl" alt="" draggable="false" />
             </div>
             <div>
-              <p class="assistant-kicker">Site Assistant</p>
+              <p class="assistant-kicker">站内助手</p>
               <h3>{{ config.assistant_name }}</h3>
             </div>
           </div>
 
           <div class="assistant-header-actions">
+            <button type="button" class="assistant-clear" :aria-pressed="floating" @click="toggleFloating">
+              {{ floating ? "移到顶栏" : "悬浮" }}
+            </button>
             <button
               v-if="hasConversationMessages && !loading"
               type="button"
@@ -63,10 +71,14 @@
               fill="currentColor"
             />
           </svg>
-          <span>仅基于站内公开内容回答，并附上对应来源。</span>
+          <label v-if="pageContext.current_title" class="context-label">
+            <input type="checkbox" v-model="useContext" />
+            <span>参考当前页「{{ pageContext.current_title }}」</span>
+          </label>
+          <span v-else>根据站内公开内容回答，附可查看的来源。</span>
         </div>
 
-        <div ref="messageListRef" class="assistant-body">
+        <div ref="messageListRef" class="assistant-body" role="log" aria-live="polite">
           <article
             v-for="item in messages"
             :key="item.id"
@@ -74,13 +86,16 @@
             :class="`assistant-message--${item.role}`"
           >
             <div class="assistant-bubble">
-              <section v-if="item.role === 'assistant'" class="markdown" v-html="renderMarkdown(item.content)"></section>
+              <RichText v-if="item.role === 'assistant' && !item.isWelcome && !item.failed && hasMarkup(item.content)" :text="item.content" />
               <p v-else>{{ item.content }}</p>
+              <button v-if="item.failed && !loading" type="button" class="assistant-clear" @click="prepareQuestion(item.failed)">
+                重新编辑问题
+              </button>
 
-              <div v-if="getCompactSources(item).length" class="assistant-sources">
-                <strong>对应来源</strong>
+              <div v-if="getUniqueSources(item).length" class="assistant-sources">
+                <strong>{{ item.failed ? "相关站内资料" : "对应来源" }}</strong>
                 <a
-                  v-for="source in getCompactSources(item)"
+                  v-for="source in getUniqueSources(item)"
                   :key="`${item.id}-${source.url}-${source.title}`"
                   class="assistant-source"
                   :href="sanitizeHref(source.url, { allowRelative: true }) || undefined"
@@ -91,9 +106,6 @@
                 >
                   <span>{{ source.title }}</span>
                 </a>
-                <span v-if="getOverflowSourceCount(item) > 0" class="assistant-source assistant-source--overflow">
-                  +{{ getOverflowSourceCount(item) }}
-                </span>
               </div>
             </div>
           </article>
@@ -109,11 +121,11 @@
 
         <div v-if="showSuggestions" class="assistant-suggestions">
           <button
-            v-for="question in config.suggested_questions"
+            v-for="question in suggestions"
             :key="question"
             type="button"
             class="assistant-suggestion"
-            @click="sendSuggested(question)"
+            @click="prepareQuestion(question)"
           >
             {{ question }}
           </button>
@@ -127,7 +139,8 @@
               class="assistant-input"
               rows="1"
               maxlength="1500"
-              placeholder="输入你想了解的内容..."
+              aria-label="向站内助手提问"
+              placeholder="问比赛、补题或训练方法…"
               @input="handleComposerInput"
               @keydown="handleComposerKeydown"
             ></textarea>
@@ -166,12 +179,14 @@
     </Transition>
 
     <div
+      v-if="floating && !isOpen"
       class="assistant-launcher-wrap"
       :class="{ 'is-dragging': dragState.active }"
       :style="launcherStyle"
     >
       <button
         type="button"
+        ref="triggerRef"
         class="assistant-launcher"
         :aria-expanded="isOpen"
         aria-label="打开 AlgoWiki 助手"
@@ -185,19 +200,24 @@
       </button>
     </div>
   </div>
+  </Teleport>
 </template>
 
 <script setup>
-import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from "vue";
+import { computed, defineAsyncComponent, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 
 import { captchaErrorMessage, getCaptchaProof, isCaptchaCanceled } from "../composables/useCaptcha";
 import api from "../services/api";
-import { renderMarkdown } from "../services/markdown";
+import { hasActiveOverlay, useOverlayA11y } from "../composables/useOverlayA11y";
+import { useCompetitionZoneNav } from "../composables/useCompetitionZoneNav";
 import { useAuthStore } from "../stores/auth";
 import { useUiStore } from "../stores/ui";
 import { sanitizeHref, sanitizeInternalPath } from "../utils/url";
 
+const RichText = defineAsyncComponent(() => import("./RichText.vue"));
+const emit = defineEmits(["opened"]);
+const { competitionZoneNav } = useCompetitionZoneNav();
 const route = useRoute();
 const router = useRouter();
 const auth = useAuthStore();
@@ -212,16 +232,11 @@ const DESKTOP_PANEL_LAUNCHER_GAP = 10;
 const MIN_PANEL_WIDTH = 320;
 const MIN_PANEL_HEIGHT = 420;
 const VIEWPORT_MARGIN = 16;
-const TEASER_WIDTH = 280;
-const TEASER_APPROX_HEIGHT = 76;
-const TEASER_SHOW_DURATION_MS = 8000;
-const TEASER_INITIAL_DELAY_MS = 1200;
-const TEASER_REPEAT_INTERVAL_MS = 6 * 60 * 60 * 1000;
 const STORAGE_KEYS = {
   session: "algowiki_assistant_session_id_v1",
   position: "algowiki_assistant_position_v1",
   size: "algowiki_assistant_panel_size_v1",
-  teaserLastShown: "algowiki_assistant_teaser_last_shown_v1",
+  floating: "algowiki_assistant_floating",
 };
 
 const config = reactive({
@@ -260,29 +275,37 @@ const messages = ref([]);
 const draft = ref("");
 const loading = ref(false);
 const isOpen = ref(false);
-const showTeaser = ref(false);
+const floating = ref(false);
+const panelRef = ref(null);
+const triggerRef = ref(null);
+const useContext = ref(true);
+const pageContext = ref({});
+let generation = 0;
+let pendingChat;
+try {
+  floating.value = localStorage.getItem(STORAGE_KEYS.floating) === "1";
+} catch { /* Default to the header. */ }
+
+function toggleFloating() {
+  floating.value = !floating.value;
+  try { localStorage.setItem(STORAGE_KEYS.floating, floating.value ? "1" : "0"); } catch { /* Session only */ }
+}
 const suppressNextClick = ref(false);
 const inputRef = ref(null);
 const messageListRef = ref(null);
 const sessionId = ref("");
-const teaserText = computed(
-  () =>
-    String(config.teaser_message || "").trim() ||
-    "杂鱼师兄，想要更方便地了解AlgoWiki，可以点击询问小小丛雨我哦~"
-);
 let messageSeed = 1;
-let teaserDelayTimer = null;
-let teaserHideTimer = null;
-let teaserPollTimer = null;
 
 const launcherStyle = computed(() => ({
   transform: `translate3d(${position.x}px, ${position.y}px, 0)`,
 }));
 
-const isMobile = computed(() => viewport.width <= 640);
+const isMobile = computed(() => viewport.width <= 640 || viewport.height <= 480);
+useOverlayA11y({ isOpen: () => isOpen.value && isMobile.value, onClose: closePanel, containerRef: panelRef });
 const panelStyle = computed(() => {
   if (isMobile.value) {
-    return {};
+    return { inset: "max(8px, env(safe-area-inset-top)) 8px max(8px, env(safe-area-inset-bottom))",
+      maxHeight: "none", height: "auto", width: "auto" };
   }
 
   const width = clamp(panelSize.width, MIN_PANEL_WIDTH, Math.max(MIN_PANEL_WIDTH, viewport.width - VIEWPORT_MARGIN * 2));
@@ -305,8 +328,8 @@ const panelStyle = computed(() => {
   return {
     width: `${width}px`,
     height: `${height}px`,
-    left: `${left}px`,
-    bottom: `${bottom}px`,
+    left: (floating.value ? left : viewport.width - width - VIEWPORT_MARGIN) + "px",
+    bottom: (floating.value ? bottom : VIEWPORT_MARGIN) + "px",
   };
 });
 
@@ -314,43 +337,28 @@ const hasConversationMessages = computed(() =>
   messages.value.some((item) => item.role === "user" || !item.isWelcome)
 );
 
-const showSuggestions = computed(
-  () =>
-    !loading.value &&
-    messages.value.filter((item) => item.role === "user" || !item.isWelcome).length <= 1 &&
-    config.suggested_questions.length > 0
-);
-
-const teaserPlacement = computed(() => ({
-  horizontal: position.x > viewport.width / 2 ? "left" : "right",
-  vertical: position.y > viewport.height / 2 ? "top" : "bottom",
-}));
-
-const teaserClassName = computed(
-  () => `assistant-teaser--${teaserPlacement.value.horizontal} assistant-teaser--${teaserPlacement.value.vertical}`
-);
-
-const teaserStyle = computed(() => {
-  const width = Math.min(TEASER_WIDTH, Math.max(220, viewport.width - VIEWPORT_MARGIN * 2));
-  const bubbleLeft =
-    teaserPlacement.value.horizontal === "left"
-      ? position.x - width - 14
-      : position.x + LAUNCHER_WIDTH + 14;
-  const bubbleTop =
-    teaserPlacement.value.vertical === "top"
-      ? position.y - TEASER_APPROX_HEIGHT - 16
-      : position.y + LAUNCHER_HEIGHT + 16;
-
-  return {
-    width: `${width}px`,
-    left: `${clamp(bubbleLeft, VIEWPORT_MARGIN, viewport.width - width - VIEWPORT_MARGIN)}px`,
-    top: `${clamp(bubbleTop, 24, viewport.height - TEASER_APPROX_HEIGHT - 24)}px`,
-  };
+const suggestions = computed(() => {
+  const section = competitionZoneNav.value.find((item) => item.key === route.query.tab)?.builtin_view;
+  const page = route.name === "competitions" ? section : route.name;
+  const questions = {
+    home: ["刚入门，第一道题怎么选？", "最近有哪些线上比赛？", "怎么开始赛后补题？"],
+      training: ["代码提交后显示 WA 怎么办？", "会写循环，接下来练什么？"],
+    wiki: ["这篇文章的重点是什么？", "看完这篇文章，下一步怎么练？"],
+    article: ["这篇文章的重点是什么？", "看完这篇文章，下一步怎么练？"],
+    practice: ["怎么开始赛后补题？", "找不到补题链接怎么办？"],
+    calendar: ["最近有哪些线上比赛？", "比赛时间怎么加到日历？"],
+    schedule: ["最近有哪些线下比赛？", "ICPC 是什么赛制？"],
+    notice: ["最近有哪些线下比赛？", "赛事公告和赛程有什么区别？"],
+    tricks: ["给我一个二分查找的提示，不要代码", "有哪些图论技巧？"],
+    pulse: ["如何开始每日挑战？", "怎么绑定 Codeforces？"],
+  }[page] || [];
+  return [...new Set([...questions, ...config.suggested_questions])].slice(0, 4);
 });
+const showSuggestions = computed(() => !loading.value && !hasConversationMessages.value && suggestions.value.length > 0);
 
 const helperText = computed(() => {
   const remaining = 1500 - String(draft.value || "").length;
-  return `仅回答站内公开内容 · 剩余 ${remaining} 字`;
+  return `Enter 发送，Shift + Enter 换行 · 剩余 ${remaining} 字`;
 });
 
 function clamp(value, min, max) {
@@ -409,77 +417,12 @@ function loadPanelSize() {
 
 function persistLauncherPosition() {
   if (typeof window === "undefined") return;
-  window.localStorage.setItem(STORAGE_KEYS.position, JSON.stringify({ x: position.x, y: position.y }));
+  try { window.localStorage.setItem(STORAGE_KEYS.position, JSON.stringify({ x: position.x, y: position.y })); } catch { /* Session only */ }
 }
 
 function persistPanelSize() {
   if (typeof window === "undefined") return;
-  window.localStorage.setItem(STORAGE_KEYS.size, JSON.stringify({ width: panelSize.width, height: panelSize.height }));
-}
-
-function getTeaserLastShownAt() {
-  if (typeof window === "undefined") return 0;
-  const raw = Number(window.localStorage.getItem(STORAGE_KEYS.teaserLastShown) || 0);
-  return Number.isFinite(raw) ? raw : 0;
-}
-
-function persistTeaserLastShown(value = Date.now()) {
-  if (typeof window === "undefined") return;
-  window.localStorage.setItem(STORAGE_KEYS.teaserLastShown, String(value));
-}
-
-function clearTeaserTimers() {
-  if (teaserDelayTimer) {
-    window.clearTimeout(teaserDelayTimer);
-    teaserDelayTimer = null;
-  }
-  if (teaserHideTimer) {
-    window.clearTimeout(teaserHideTimer);
-    teaserHideTimer = null;
-  }
-  if (teaserPollTimer) {
-    window.clearInterval(teaserPollTimer);
-    teaserPollTimer = null;
-  }
-}
-
-function shouldShowTeaserNow() {
-  if (!config.enabled || isOpen.value || !teaserText.value) return false;
-  const lastShownAt = getTeaserLastShownAt();
-  return !lastShownAt || Date.now() - lastShownAt >= TEASER_REPEAT_INTERVAL_MS;
-}
-
-function hideTeaser() {
-  showTeaser.value = false;
-  if (teaserHideTimer) {
-    window.clearTimeout(teaserHideTimer);
-    teaserHideTimer = null;
-  }
-}
-
-function showTeaserNow() {
-  if (!shouldShowTeaserNow()) return;
-  showTeaser.value = true;
-  persistTeaserLastShown();
-  if (teaserHideTimer) {
-    window.clearTimeout(teaserHideTimer);
-  }
-  teaserHideTimer = window.setTimeout(() => {
-    hideTeaser();
-  }, TEASER_SHOW_DURATION_MS);
-}
-
-function queueTeaser(delay = TEASER_INITIAL_DELAY_MS) {
-  if (typeof window === "undefined") return;
-  if (teaserDelayTimer) {
-    window.clearTimeout(teaserDelayTimer);
-    teaserDelayTimer = null;
-  }
-  if (!shouldShowTeaserNow()) return;
-  teaserDelayTimer = window.setTimeout(() => {
-    teaserDelayTimer = null;
-    showTeaserNow();
-  }, delay);
+  try { window.localStorage.setItem(STORAGE_KEYS.size, JSON.stringify({ width: panelSize.width, height: panelSize.height })); } catch { /* Session only */ }
 }
 
 function getOrCreateSessionId() {
@@ -487,14 +430,16 @@ function getOrCreateSessionId() {
     return "assistant-session-server";
   }
 
-  const existing = window.localStorage.getItem(STORAGE_KEYS.session);
-  if (existing) return existing;
+  try {
+    const existing = window.localStorage.getItem(STORAGE_KEYS.session);
+    if (existing) return existing;
+  } catch { /* Session stays in memory. */ }
 
   const generated =
     typeof crypto !== "undefined" && crypto.randomUUID
       ? crypto.randomUUID()
       : `assistant-${Date.now()}-${Math.random().toString(16).slice(2)}`;
-  window.localStorage.setItem(STORAGE_KEYS.session, generated);
+  try { window.localStorage.setItem(STORAGE_KEYS.session, generated); } catch { /* Session only */ }
   return generated;
 }
 
@@ -526,46 +471,43 @@ function normalizeErrorText(error, fallback = "助手暂时不可用，请稍后
 
 function buildHistoryPayload() {
   return messages.value
-    .filter((item) => item.role === "user" || (item.role === "assistant" && !item.isWelcome))
+    .filter((item) => !item.failed && !item.isWelcome && !item.unsent)
     .slice(-8)
     .map((item) => ({
       role: item.role,
-      content: item.content,
+      content: String(item.content || "").slice(0, 1500),
     }));
 }
 
-function getCurrentPageTitle() {
-  if (typeof document === "undefined") return "";
-  const selectors = [
-    "main .article-header h1",
-    "main .qa-header h1",
-    "main .zone-header h1",
-    "main .extra-head .section-title",
-    "main h1",
-    "main .section-title",
-  ];
-  for (const selector of selectors) {
-    const text = String(document.querySelector(selector)?.textContent || "")
-      .replace(/\s+/g, " ")
-      .trim();
-    if (text) return text;
+function buildPageContextPayload() {
+  const currentPath = String(route.path || "").split(/[?#]/, 1)[0];
+  if (currentPath.startsWith("/manage") || currentPath.startsWith("/review")) return {};
+  if (["wiki", "article"].includes(route.name)) {
+    const heading = document.querySelector("main .article-header h1[data-public-id]");
+    const id = heading?.dataset.publicId;
+    if (id && /^\d+$/.test(id)) {
+      return { current_path: "/wiki/" + id, current_title: heading.textContent.trim().slice(0, 120) };
+    }
   }
-  return String(document.title || "")
-    .replace(/\s+/g, " ")
-    .trim()
-    .slice(0, 120);
+  if (route.name === "competitions") {
+    const section = competitionZoneNav.value.find((item) => item.key === route.query.tab && item.target_type === "builtin");
+    const detail = document.querySelector("main .round[data-practice-id]");
+    if (section?.builtin_view === "practice" && detail && detail.dataset.practiceId === route.query.practice) {
+      return {
+        current_path: "/competitions?tab=" + encodeURIComponent(section.key) + "&practice=" + detail.dataset.practiceId,
+        current_title: String(detail.dataset.practiceTitle || section.title).slice(0, 120),
+      };
+    }
+    if (section) return {
+      current_path: "/competitions?tab=" + encodeURIComponent(section.key),
+      current_title: String(section.title).slice(0, 120),
+    };
+  }
+  return {};
 }
 
-function buildPageContextPayload() {
-  const rawPath = String(route.path || route.fullPath || "").trim();
-  const currentPath = rawPath.split(/[?#]/, 1)[0].trim().slice(0, 255);
-  const isSensitiveRoute =
-    currentPath.startsWith("/manage") || currentPath.startsWith("/review");
-  const currentTitle = isSensitiveRoute ? "" : getCurrentPageTitle().slice(0, 120);
-  return {
-    current_path: currentPath,
-    current_title: currentTitle,
-  };
+function hasMarkup(text) {
+  return /[\\$*_#\[\]\x60]|^[-+>] |^\d+\. /m.test(text);
 }
 
 function normalizeSourceTitle(source) {
@@ -591,14 +533,6 @@ function getUniqueSources(item) {
     });
   }
   return unique;
-}
-
-function getCompactSources(item) {
-  return getUniqueSources(item).slice(0, 3);
-}
-
-function getOverflowSourceCount(item) {
-  return Math.max(0, getUniqueSources(item).length - 3);
 }
 
 function isInternalSourceUrl(value) {
@@ -683,7 +617,8 @@ async function focusInput() {
 }
 
 async function openPanel() {
-  hideTeaser();
+  emit("opened");
+  pageContext.value = buildPageContextPayload();
   isOpen.value = true;
   await focusInput();
   await scrollToBottom();
@@ -691,6 +626,7 @@ async function openPanel() {
 
 function closePanel() {
   isOpen.value = false;
+  nextTick(() => triggerRef.value?.focus({ preventScroll: true }));
 }
 
 async function clearConversation() {
@@ -705,10 +641,6 @@ async function clearConversation() {
   if (!confirmed) return;
   seedWelcomeMessage();
   await focusInput();
-}
-
-async function handleTeaserClick() {
-  await openPanel();
 }
 
 async function handleLauncherClick() {
@@ -738,7 +670,6 @@ function clampLauncherPosition() {
 
 function startDrag(event) {
   if (event.button !== undefined && event.button !== 0) return;
-  hideTeaser();
   dragState.active = true;
   dragState.pointerId = event.pointerId;
   dragState.originX = event.clientX;
@@ -816,7 +747,7 @@ function handleComposerInput() {
 }
 
 function handleComposerKeydown(event) {
-  if (event.key === "Enter" && !event.shiftKey) {
+  if (!event.isComposing && event.keyCode !== 229 && event.key === "Enter" && !event.shiftKey) {
     event.preventDefault();
     submitMessage();
   }
@@ -826,11 +757,15 @@ async function submitMessage(nextMessage = "") {
   const message = String(nextMessage || draft.value || "").trim();
   if (!message || loading.value || !config.enabled) return;
 
+  const current = ++generation;
+  const context = useContext.value ? pageContext.value : {};
   loading.value = true;
   let captcha = null;
   try {
     captcha = await getCaptchaProof("assistant_chat");
+    if (current !== generation) return;
   } catch (error) {
+    if (current !== generation) return;
     loading.value = false;
     if (isCaptchaCanceled(error)) {
       ui.info(captchaErrorMessage(error));
@@ -843,6 +778,7 @@ async function submitMessage(nextMessage = "") {
   const activeSessionId = sessionId.value || getOrCreateSessionId();
   sessionId.value = activeSessionId;
   const history = buildHistoryPayload();
+  const questionId = messageSeed;
   messages.value.push({
     id: messageSeed++,
     role: "user",
@@ -856,13 +792,17 @@ async function submitMessage(nextMessage = "") {
   await scrollToBottom();
 
   try {
+    if (current !== generation) return;
+    pendingChat = new AbortController();
+    const signal = pendingChat.signal;
     const { data } = await api.post("/assistant/chat/", {
       message,
       history,
       session_id: activeSessionId,
       captcha,
-      ...buildPageContextPayload(),
-    });
+      ...context,
+    }, { signal, timeout: 60000 });
+    if (current !== generation) return;
     messages.value.push({
       id: messageSeed++,
       role: "assistant",
@@ -872,25 +812,35 @@ async function submitMessage(nextMessage = "") {
     });
     await scrollToBottom();
   } catch (error) {
-    const detail = normalizeErrorText(error);
+    if (current !== generation) return;
+    const question = messages.value.find((item) => item.id === questionId);
+    if (question) question.unsent = true;
+    const links = error?.response?.data?.sources;
+    const detail = links?.length
+      ? "助手暂时无法生成回答。可以先查看下方资料，或调整问题后重试。"
+      : normalizeErrorText(error);
     messages.value.push({
       id: messageSeed++,
       role: "assistant",
       content: detail,
-      sources: [],
+      failed: message,
+      sources: Array.isArray(links) ? links : [],
       isWelcome: false,
     });
-    ui.error(detail);
+    if (!isOpen.value) ui.error(detail);
     await scrollToBottom();
   } finally {
-    loading.value = false;
-    await focusInput();
+    if (current === generation) {
+      loading.value = false;
+      pendingChat = null;
+      if (isOpen.value) await focusInput();
+    }
   }
 }
 
-async function sendSuggested(question) {
-  if (!question) return;
-  await submitMessage(question);
+async function prepareQuestion(question) {
+  draft.value = question;
+  await focusInput();
 }
 
 function handleResize() {
@@ -904,7 +854,7 @@ function handleResize() {
 }
 
 function handleKeydown(event) {
-  if (event.key === "Escape" && isOpen.value) {
+  if (event.key === "Escape" && isOpen.value && !hasActiveOverlay() && !event.defaultPrevented) {
     closePanel();
   }
 }
@@ -913,19 +863,6 @@ watch(
   () => messages.value.length,
   async () => {
     await scrollToBottom();
-  }
-);
-
-watch(
-  () => isOpen.value,
-  async (value) => {
-    if (value) {
-      hideTeaser();
-      await focusInput();
-      await scrollToBottom();
-      return;
-    }
-    queueTeaser(900);
   }
 );
 
@@ -941,6 +878,9 @@ watch(
   () => `${auth.isAuthenticated ? "auth" : "anon"}:${auth.user?.id || ""}`,
   (nextIdentity, prevIdentity) => {
     if (prevIdentity === undefined || nextIdentity === prevIdentity) return;
+    generation += 1;
+    pendingChat?.abort();
+    loading.value = false;
     sessionId.value = "";
     draft.value = "";
     seedWelcomeMessage();
@@ -950,34 +890,23 @@ watch(
 watch(
   () => route.fullPath,
   () => {
-    if (isOpen.value) return;
-    queueTeaser(900);
+    pageContext.value = {};
+    if (isOpen.value) closePanel();
   }
 );
 
-onMounted(async () => {
+onMounted(() => {
   clampLauncherPosition();
   clampPanelSize();
-  await loadAssistantConfig();
-  if (typeof window !== "undefined") {
-    teaserPollTimer = window.setInterval(() => {
-      if (!showTeaser.value && !isOpen.value) {
-        queueTeaser(0);
-      }
-    }, 60 * 1000);
-  }
-  queueTeaser();
-  await nextTick();
-  adjustComposerHeight();
-  if (typeof window !== "undefined") {
-    window.addEventListener("resize", handleResize);
-    window.addEventListener("keydown", handleKeydown);
-  }
+  loadAssistantConfig();
+  window.addEventListener("resize", handleResize);
+  window.addEventListener("keydown", handleKeydown);
 });
 
 onBeforeUnmount(() => {
   stopDrag();
-  clearTeaserTimers();
+  generation += 1;
+  pendingChat?.abort();
   if (typeof window !== "undefined") {
     window.removeEventListener("resize", handleResize);
     window.removeEventListener("keydown", handleKeydown);
@@ -1013,63 +942,19 @@ onBeforeUnmount(() => {
   user-select: none;
 }
 
-.assistant-teaser {
-  position: fixed;
-  z-index: 71;
-  border: 1px solid var(--panel-border-strong);
-  border-radius: 1.15rem;
-  padding: 0.82rem 0.95rem;
-  background: var(--surface-overlay);
-  color: var(--text);
-  font-size: 0.88rem;
-  line-height: 1.45;
-  text-align: left;
-  box-shadow: var(--shadow-md);
-  backdrop-filter: blur(18px) saturate(1.12);
-  pointer-events: auto;
-  cursor: pointer;
-  transition:
-    transform var(--dur-fast, 150ms) var(--ease-out, ease),
-    box-shadow var(--dur-fast, 150ms) var(--ease-standard, ease),
-    border-color var(--dur-fast, 150ms) var(--ease-standard, ease);
+.assistant-trigger {
+  min-width: 36px; min-height: 36px; display: inline-flex; align-items: center; gap: 6px;
+  justify-content: center; border: 1px solid var(--panel-border); background: var(--surface-strong);
+  padding: 7px 10px; color: var(--accent); font-size: 14px; border-radius: 10px;
+  white-space: nowrap; cursor: pointer; flex: none;
 }
-
-.assistant-teaser:hover {
-  transform: translate3d(0, -1px, 0);
-  border-color: var(--accent);
-}
-
-.assistant-teaser::after {
-  content: "";
-  position: absolute;
-  width: 0.9rem;
-  height: 0.9rem;
-  background: var(--surface-overlay);
-  border-right: 1px solid var(--panel-border-strong);
-  border-bottom: 1px solid var(--panel-border-strong);
-  transform: rotate(45deg);
-}
-
-.assistant-teaser--left.assistant-teaser--top::after {
-  right: 1rem;
-  bottom: -0.34rem;
-}
-
-.assistant-teaser--right.assistant-teaser--top::after {
-  left: 1rem;
-  bottom: -0.34rem;
-}
-
-.assistant-teaser--left.assistant-teaser--bottom::after {
-  right: 1rem;
-  top: -0.34rem;
-  transform: rotate(225deg);
-}
-
-.assistant-teaser--right.assistant-teaser--bottom::after {
-  left: 1rem;
-  top: -0.34rem;
-  transform: rotate(225deg);
+.assistant-trigger:hover { background: var(--accent-soft); }
+.context-label { display: flex; min-width: 0; align-items: center; cursor: pointer; gap: 5px; }
+.context-label span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.context-label input { accent-color: var(--accent); }
+@media (max-width: 1460px) {
+  .assistant-trigger span { display: none; }
+  .assistant-trigger { padding: 6px; }
 }
 
 .assistant-header {
@@ -1484,6 +1369,7 @@ onBeforeUnmount(() => {
 }
 
 .assistant-footer {
+  grid-row: 5;
   padding: 0.45rem 1.15rem 0.95rem;
   background: var(--surface-soft);
   border-top: 1px solid var(--hairline);
@@ -1707,24 +1593,20 @@ onBeforeUnmount(() => {
   object-fit: cover;
 }
 
-.assistant-panel-enter-active,
-.assistant-teaser-enter-active {
+.assistant-panel-enter-active {
   transition:
     opacity var(--dur-base, 220ms) var(--ease-out, cubic-bezier(0.22, 1, 0.36, 1)),
     transform var(--dur-panel, 260ms) var(--ease-out, cubic-bezier(0.22, 1, 0.36, 1));
 }
 
-.assistant-panel-leave-active,
-.assistant-teaser-leave-active {
+.assistant-panel-leave-active {
   transition:
     opacity var(--dur-exit, 135ms) var(--ease-in, ease),
     transform var(--dur-exit, 135ms) var(--ease-in, ease);
 }
 
 .assistant-panel-enter-from,
-.assistant-panel-leave-to,
-.assistant-teaser-enter-from,
-.assistant-teaser-leave-to {
+.assistant-panel-leave-to {
   opacity: 0;
   transform: translate3d(0, 10px, 0) scale(0.97);
 }
@@ -1732,8 +1614,6 @@ onBeforeUnmount(() => {
 @media (prefers-reduced-motion: reduce) {
   .assistant-panel-enter-from,
   .assistant-panel-leave-to,
-  .assistant-teaser-enter-from,
-  .assistant-teaser-leave-to,
   .assistant-launcher:hover,
   .assistant-launcher:active,
   .assistant-suggestion:hover {
@@ -1792,10 +1672,10 @@ onBeforeUnmount(() => {
     height: 3.35rem;
   }
 
-  .assistant-teaser {
-    max-width: min(15rem, calc(100vw - 1.5rem));
-    font-size: 0.8rem;
-    padding: 0.74rem 0.82rem;
-  }
+  .assistant-panel { border-radius: 16px; }
+  .assistant-header-actions { gap: 4px; }
+  .assistant-header h3 { font-size: 16px; }
+  .assistant-clear { padding: 5px 6px; }
+  .assistant-suggestions { max-height: 25dvh; overflow: auto; }
 }
 </style>

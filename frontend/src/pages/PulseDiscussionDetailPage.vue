@@ -33,14 +33,14 @@
             <span v-if="refreshing" class="refresh-pill">正在同步回答...</span>
           </header>
           <article v-for="answer in discussion.answers" :key="answer.id" class="answer-card" :class="{ pending: answer.status === 'pending' }">
-            <div class="answer-author"><strong>{{ answer.author.username }}</strong><time>{{ formatTime(answer.created_at) }}</time><span v-if="answer.status === 'pending'">AI 审核中 · pending</span></div>
+            <div class="answer-author"><strong>{{ answer.author.username }}</strong><time>{{ formatTime(answer.created_at) }}</time><span v-if="answer.status === 'pending'">AI 审核中</span></div>
             <p>{{ answer.content_md }}</p>
           </article>
           <div v-if="!discussion.answers.length" class="empty-answer">还没有公开回答，成为第一个留下思路的人。</div>
         </section>
 
         <form v-if="auth.isAuthenticated" class="answer-composer" aria-label="发表回答" @submit.prevent="submitAnswer">
-          <div><span class="eyebrow">YOUR SIGNAL</span><h2>留下一个可验证的思路</h2><p>历史话题仍可回答；只有话题当天的首次有效回答会获得换签券。</p></div>
+          <div><span class="eyebrow">YOUR SIGNAL</span><h2>留下一个可验证的思路</h2><p>历史话题仍可回答。只有话题当天的首次有效回答会获得换签券。</p></div>
           <textarea
             v-model.trim="content"
             maxlength="20000"
@@ -55,7 +55,7 @@
             <button type="submit" :disabled="submitting || content.length < 3">{{ submitting ? "提交审核中" : "提交回答" }}</button>
           </div>
         </form>
-        <RouterLink v-else :to="{ name: 'auth' }" class="login-card">登录后参与这场讨论</RouterLink>
+        <RouterLink v-else :to="{ name: 'auth', query: { redirect: route.fullPath } }" class="login-card">登录后参与这场讨论</RouterLink>
       </template>
     </div>
   </section>
@@ -113,7 +113,9 @@ async function submitAnswer() {
   try {
     const answer = await pulseApi.answerDiscussion(route.params.date, content.value);
     content.value = "";
-    submitMessage.value = answer.status === "visible" ? "回答已通过 AI 审核并公开。" : "回答已保存，正在等待 AI 审核。";
+    submitMessage.value = answer.status === "visible" ? "回答已公开。"
+      : answer.status === "hidden" ? "回答未通过审核，请查看站内通知。"
+      : "回答已保存，正在等待 AI 审核。";
     await load({ silent: true });
   } catch (requestError) {
     submitError.value = true;

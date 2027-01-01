@@ -1,13 +1,13 @@
 ﻿<template>
   <div class="article-page-root">
-    <section v-if="!embeddedMode && loadingArticle && !article" class="article-state-card card">
+    <section v-if="loadingArticle && !article" class="article-state-card card">
       <SkeletonBlock :lines="6" :line-height="20" label="正在加载条目内容" />
     </section>
 
-    <section v-else-if="!embeddedMode && articleLoadError && !article" class="article-state-card">
+    <section v-else-if="articleLoadError && !article" class="article-state-card">
       <EmptyErrorState
         tone="error"
-        title="条目暂时无法加载"
+        title="暂时无法打开这篇文章"
         :description="articleLoadError"
         action-label="重新加载"
         @action="initPage"
@@ -101,7 +101,7 @@
 
           <article class="article-main">
             <header class="article-header">
-              <h1>{{ article.title }}</h1>
+              <h1 :data-public-id="article.status === 'published' ? article.id : undefined">{{ article.title }}</h1>
               <div class="article-actions">
                 <span v-if="articleCategoryLabel" class="pill">{{ articleCategoryLabel }}</span>
                 <span v-if="isDemoArticle" class="pill article-demo-pill">开发环境示例</span>
@@ -151,11 +151,20 @@
                 <p class="meta article-updated-at tabular-nums">更新于 {{ formatTime(article.updated_at) }}</p>
               </div>
             </div>
-            <p v-if="article.summary" class="article-summary">{{ article.summary }}</p>
+            <RouterLink v-if="starterLevel" :to="'/training/' + starterLevel" class="starter-entry">
+              {{ starterLevel === "start" ? "先试一道入门题" : "先练计数与模拟" }} <span aria-hidden="true">→</span>
+            </RouterLink>
+            <div v-if="displayFailed || simplified" class="render-info" role="status">
+              {{ displayFailed ? "正文暂时无法排版，以下是文章原文。" : "部分公式或代码样式加载失败，已显示简化版。" }}
+              <button class="btn btn-mini" type="button" @click="renderAttempt++">重新排版</button>
+            </div>
+            <p v-if="summaryHtml" class="article-summary" v-html="summaryHtml"></p>
             <div v-if="isDemoArticle" class="article-demo-note">
               当前正文为本地验收用演示内容，仅在开发环境兜底展示，不会写入正式站点。
             </div>
-            <section ref="articleMarkdownRef" class="markdown article-markdown" v-html="renderedHtml"></section>
+            <SkeletonBlock v-if="rendering" :lines="6" :line-height="20" label="正在排版正文" />
+            <pre v-else-if="displayFailed" class="unformatted">{{ article.content_md }}</pre>
+            <section v-else ref="articleMarkdownRef" class="markdown article-markdown" v-html="renderedHtml"></section>
           </article>
 
           <aside class="side-panel side-panel--right" :class="{ collapsed: rightCollapsed }">
@@ -165,7 +174,7 @@
               :aria-expanded="!rightCollapsed"
               @click="rightCollapsed = !rightCollapsed"
             >
-              {{ rightCollapsed ? `展开评论 (${comments.length})` : `收起评论 (${comments.length})` }}
+              {{ rightCollapsed ? "展开评论" : "收起评论" }}{{ commentsLoaded ? " (" + comments.length + ")" : "" }}
             </button>
             <Transition name="aw-collapse">
               <div v-show="!rightCollapsed" class="side-content">
@@ -193,7 +202,9 @@
                     </div>
                     <p>{{ item.content }}</p>
                   </article>
-                  <p v-if="!comments.length" class="meta">暂无评论</p>
+                  <p v-if="loadingComments" class="meta" role="status">正在加载评论…</p>
+                  <button v-else-if="commentsFailed" type="button" class="btn" @click="loadComments">重新加载评论</button>
+                  <p v-else-if="!comments.length" class="meta">暂无评论</p>
 
                   <div v-if="auth.isAuthenticated && !isDemoArticle" class="comment-form">
                     <Transition name="aw-collapse">
@@ -236,7 +247,7 @@
 </template>
 
 <script setup>
-import { computed, nextTick, onBeforeUnmount, reactive, ref, watch } from "vue";
+import { computed, nextTick, reactive, ref, watch } from "vue";
 import { RouterLink, useRoute, useRouter } from "vue-router";
 
 import ContributorsPanel from "../components/ContributorsPanel.vue";
@@ -246,10 +257,13 @@ import { useMarkdownCodeCopy } from "../composables/useMarkdownCodeCopy";
 import { useRequestControllers } from "../composables/useRequestControllers";
 import { useUnsavedGuard } from "../composables/useUnsavedGuard";
 import api, { isRequestCanceled } from "../services/api";
-import { ARTICLE_HEADING_ID_PREFIX, renderMarkdown, sanitizeArticleHtml } from "../services/markdown";
+import { useMarkdownPreview } from "../composables/useMarkdownPreview";
+import { ARTICLE_HEADING_ID_PREFIX, sanitizeArticleHtml } from "../services/markdownCore";
+import { readerFor } from "../services/markdownReader";
 import { useAuthStore } from "../stores/auth";
 import { useUiStore } from "../stores/ui";
 import { extractApiError, formatDate } from "../utils/format";
+import { rememberArticle, stageKeywords } from "../utils/training";
 import { safeScrollIntoView } from "../utils/motion";
 
 const route = useRoute();
@@ -267,7 +281,7 @@ const props = defineProps({
     default: false,
   },
 });
-const emit = defineEmits(["deleted"]);
+const emit = defineEmits(["deleted", "loaded"]);
 const auth = useAuthStore();
 const ui = useUiStore();
 const router = useRouter();
@@ -281,12 +295,24 @@ const articleId = computed(() => {
 });
 
 const article = ref(null);
+const summaryRepeatsIntro = computed(() => {
+  const intro = String(article.value?.content_md || "").replace(/^(?:\s*#{1,6}[^\n]*\n)+/, "").trim();
+  const summary = String(article.value?.summary || "").replace(/[.…]+$/, "").trim();
+  return Boolean(summary && intro.startsWith(summary));
+});
 const loadingArticle = ref(false);
 const articleLoadError = ref("");
 const comments = ref([]);
+const loadingComments = ref(false);
+const commentsLoaded = ref(false);
+const commentsFailed = ref(false);
 const newComment = ref("");
 const renderedHtml = ref("");
-const editorPreviewHtml = ref("");
+const summaryHtml = ref("");
+const rendering = ref(false);
+const simplified = ref(false);
+const displayFailed = ref(false);
+const renderAttempt = ref(0);
 const tocTree = ref([]);
 const tocExpandedIds = ref(new Set());
 const showEditor = ref(false);
@@ -303,7 +329,7 @@ const editReason = ref("");
 const articleMarkdownRef = ref(null);
 const editorPreviewRef = ref(null);
 const commentInputRef = ref(null);
-let previewDebounceTimer = null;
+
 
 const editForm = reactive({
   title: "",
@@ -333,6 +359,7 @@ const { confirmDiscard } = useUnsavedGuard(isEditorDirty, {
   message: "当前修改尚未提交，离开后编辑内容将会丢失。",
 });
 
+const editorPreviewHtml = useMarkdownPreview(() => showEditor.value ? editForm.content_md : "", 180);
 useMarkdownCodeCopy(articleMarkdownRef, renderedHtml);
 useMarkdownCodeCopy(editorPreviewRef, editorPreviewHtml);
 
@@ -345,6 +372,10 @@ const articleCategoryLabel = computed(() =>
     .replace(/^\s*\d+(?:\.\d+)*\s*[.．、]\s*/u, "")
     .trim()
 );
+const starterLevel = computed(() => {
+  if (articleCategoryLabel.value !== "阶段任务" || article.value?.status !== "published") return "";
+  return ["start", "basics"].find((level) => article.value.title.includes(stageKeywords[level])) || "";
+});
 const articleContributors = computed(() => {
   if (Array.isArray(article.value?.contributors) && article.value.contributors.length) {
     return article.value.contributors;
@@ -368,35 +399,42 @@ const replyTarget = computed(() =>
 );
 const tocVisibleItems = computed(() => flattenVisibleToc(tocTree.value, tocExpandedIds.value));
 
-watch(
-  () => [showEditor.value, editForm.content_md],
-  ([editing, md]) => {
-    if (!editing) {
-      if (previewDebounceTimer) {
-        window.clearTimeout(previewDebounceTimer);
-        previewDebounceTimer = null;
-      }
-      return;
-    }
-    if (previewDebounceTimer) window.clearTimeout(previewDebounceTimer);
-    if (!editorPreviewHtml.value) {
-      editorPreviewHtml.value = renderMarkdown(md || "");
-      return;
-    }
-    previewDebounceTimer = window.setTimeout(() => {
-      editorPreviewHtml.value = renderMarkdown(md || "");
-      previewDebounceTimer = null;
-    }, 180);
-  },
-  { immediate: true }
-);
-
-onBeforeUnmount(() => {
-  if (previewDebounceTimer) {
-    window.clearTimeout(previewDebounceTimer);
-    previewDebounceTimer = null;
+watch([article, renderAttempt], async ([data], _, onCleanup) => {
+  let active = true;
+  onCleanup(() => { active = false; });
+  renderedHtml.value = "";
+  summaryHtml.value = "";
+  simplified.value = false;
+  displayFailed.value = false;
+  rendering.value = Boolean(data);
+  if (!data) return;
+  try {
+    const summary = summaryRepeatsIntro.value ? "" : data.summary || "";
+    const renderer = await readerFor(data.content_md, summary);
+    if (!active) return;
+    simplified.value = Boolean(renderer.degraded);
+    if (summary) summaryHtml.value = renderer.renderInlineMarkdown(summary);
+    buildRenderedContent(renderer.renderMarkdown(data.content_md || ""), data);
+    void scrollToRouteHash();
+  } catch {
+    if (active) displayFailed.value = true;
+  } finally {
+    if (active) rendering.value = false;
   }
 });
+
+// The embedded chapter can only measure headings after Vue has mounted the
+// final sanitized markup, which may depend on an asynchronous renderer.
+watch([articleMarkdownRef, renderedHtml, rendering, displayFailed, showEditor], () => {
+  if (!embeddedMode.value || !article.value || rendering.value || showEditor.value) return;
+  const root = articleMarkdownRef.value;
+  if (!root && !displayFailed.value) return;
+  const nodes = root?.querySelectorAll("h1[id], h2[id], h3[id], h4[id], h5[id], h6[id]") || [];
+  const headings = Array.from(nodes, (node, index) => ({
+    index, anchorId: node.id, level: Number(node.tagName[1]), text: node.textContent.trim(),
+  })).filter((item) => item.text && item.anchorId.startsWith(ARTICLE_HEADING_ID_PREFIX));
+  emit("loaded", { id: article.value.id, title: article.value.title, headings });
+}, { flush: "post" });
 
 function normalizeAnchorText(text) {
   return text
@@ -407,8 +445,7 @@ function normalizeAnchorText(text) {
     .slice(0, 64);
 }
 
-function buildRenderedContent(content, articleData = null) {
-  const html = renderMarkdown(content || "");
+function buildRenderedContent(html, articleData) {
   if (typeof DOMParser === "undefined") {
     tocTree.value = [];
     tocExpandedIds.value = new Set();
@@ -472,9 +509,12 @@ function resolveArticleAnchorElement(anchorId) {
 
 async function scrollToRouteHash() {
   if (embeddedMode.value || !route.hash) return;
+  const hash = route.hash;
   await nextTick();
   window.setTimeout(() => {
-    const anchorId = decodeURIComponent(String(route.hash || "").replace(/^#/, ""));
+    if (route.hash !== hash || !articleMarkdownRef.value) return;
+    let anchorId = hash.slice(1);
+    try { anchorId = decodeURIComponent(anchorId); } catch { /* Use the original fragment. */ }
     if (!anchorId) return;
     safeScrollIntoView(resolveArticleAnchorElement(anchorId), { behavior: "smooth", block: "start" });
   }, 80);
@@ -620,8 +660,6 @@ function applyArticleData(data) {
     return;
   }
   article.value = data;
-  buildRenderedContent(data.content_md, data);
-  void scrollToRouteHash();
   syncEditForm(data);
   if (data.__demo) {
     comments.value = Array.isArray(data.demo_comments) ? data.demo_comments : [];
@@ -649,12 +687,16 @@ async function loadArticle() {
     });
     if (!requests.isCurrent("article", controller)) return;
     applyArticleData(data);
+    rememberArticle(auth.user?.id, data, embeddedMode.value ? route.query.category : "");
+    document.title = data.title + " · AlgoWiki";
   } catch (error) {
     if (isRequestCanceled(error) || !requests.isCurrent("article", controller)) return;
     if (props.articleData && String(props.articleData.id) === String(id)) {
       return;
     }
-    const message = extractApiError(error, "条目加载失败，请稍后重试");
+    const message = error?.response?.status === 404
+      ? "这篇文章可能已移动或暂未公开。请返回竞赛 Wiki，按章节重新查找。"
+      : extractApiError(error, "条目加载失败，请稍后重试");
     articleLoadError.value = message;
     ui.error(message);
   } finally {
@@ -706,6 +748,8 @@ async function loadComments() {
     return;
   }
   const controller = requests.replace("comments");
+  loadingComments.value = true;
+  commentsFailed.value = false;
   try {
     const { data } = await api.get("/comments/", {
       params: { article: id },
@@ -713,14 +757,16 @@ async function loadComments() {
     });
     if (!requests.isCurrent("comments", controller)) return;
     comments.value = data.results || data;
+    commentsLoaded.value = true;
     if (replyingToCommentId.value && !comments.value.some((item) => item.id === replyingToCommentId.value)) {
       replyingToCommentId.value = null;
     }
   } catch (error) {
     if (isRequestCanceled(error) || !requests.isCurrent("comments", controller)) return;
-    ui.error(getErrorText(error, "评论加载失败"));
+    commentsFailed.value = true;
+    ui.error(extractApiError(error, "评论加载失败"));
   } finally {
-    requests.release("comments", controller);
+    if (requests.release("comments", controller)) loadingComments.value = false;
   }
 }
 
@@ -830,7 +876,6 @@ function openEditor() {
   }
   if (!article.value) return;
   syncEditForm(article.value);
-  editorPreviewHtml.value = renderMarkdown(editForm.content_md || "");
   editReason.value = "";
   showEditor.value = true;
 }
@@ -877,7 +922,7 @@ async function saveArticleEdit() {
     if (applyMergeConflictToEditor(error)) {
       return;
     }
-    ui.error(getErrorText(error, "提交失败"));
+    ui.error(extractApiError(error, "提交失败"));
   } finally {
     savingEdit.value = false;
   }
@@ -908,7 +953,7 @@ async function submitComment() {
     }
     await loadComments();
   } catch (error) {
-    ui.error(getErrorText(error, "评论提交失败"));
+    ui.error(extractApiError(error, "评论提交失败"));
   } finally {
     submittingComment.value = false;
   }
@@ -941,17 +986,16 @@ async function removeComment(comment) {
   }
 }
 
-function getErrorText(error, fallback = "操作失败") {
-  return extractApiError(error, fallback);
-}
-
 async function initPage() {
   showEditor.value = false;
   await loadArticle();
-  if (!isDemoArticle.value && article.value) {
-    await loadComments();
-  }
+  if (isDemoArticle.value) commentsLoaded.value = true;
+  else if (!rightCollapsed.value && article.value) await loadComments();
 }
+
+watch(rightCollapsed, (collapsed) => {
+  if (!collapsed && !commentsLoaded.value && !loadingComments.value) loadComments();
+});
 
 watch(
   () => [articleId.value, props.articleData?.updated_at, props.articleData?.content_md, props.articleData?.id],
@@ -1226,6 +1270,14 @@ watch(
   box-shadow: var(--shadow-sm);
 }
 
+.unformatted { white-space: pre-wrap; overflow-wrap: anywhere; }
+.render-info { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; color: var(--text-soft); font-size: 14px; }
+.starter-entry {
+  display: inline-flex; align-items: center; gap: 12px; margin: 14px 0;
+  padding: 10px 16px; background: var(--accent-soft); color: var(--accent);
+  font-weight: 650; font-size: 15px; border-radius: 8px;
+}
+.starter-entry:hover { text-decoration: underline; }
 .article-header {
   display: flex;
   justify-content: space-between;
@@ -1234,8 +1286,9 @@ watch(
 }
 
 .article-header h1 {
-  font-size: clamp(42px, 5.4vw, 72px);
-  line-height: 1.02;
+  font-size: clamp(31px, 3vw, 43px);
+  line-height: 1.26;
+  overflow-wrap: anywhere;
 }
 
 .article-actions {
@@ -1570,8 +1623,8 @@ watch(
   }
 
   .article-header h1 {
-    font-size: clamp(32px, 8.4vw, 46px);
-    line-height: 1.06;
+    font-size: clamp(25px, 5vw, 33px);
+    line-height: 1.28;
   }
 
   .article-markdown :deep(h1) {
@@ -1622,7 +1675,7 @@ watch(
   }
 
   .article-header h1 {
-    font-size: clamp(30px, 9vw, 38px);
+    font-size: clamp(24px, 6.4vw, 30px);
   }
 
   .article-markdown :deep(h1) {

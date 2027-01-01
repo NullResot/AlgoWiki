@@ -250,7 +250,7 @@ onBeforeUnmount(() => {
 
 .captcha-step.active {
   color: var(--accent-contrast);
-  background: var(--accent);
+  background: var(--accent-fill);
 }
 
 .captcha-step.done {

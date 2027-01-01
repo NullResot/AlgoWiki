@@ -2,15 +2,14 @@
   <section class="school-survey-page">
     <header class="survey-hero card">
       <div>
-        <p class="kicker">AlgoWiki School Survey</p>
-        <h1>高校算法竞赛队伍情况收集表</h1>
+        <h1>高校校队调研</h1>
         <p class="meta">
-          收集各高校算法竞赛队伍建设、训练情况、经费支持、奖励政策、保研影响等核心信息。信息可能随年份变化，请以学校当年官方文件和实际执行情况为准。
+          查找学校，了解校队训练、经费与参赛支持。问卷由社区提交，政策请以学校当年文件为准。
         </p>
       </div>
       <div class="hero-stat tabular-nums">
         <strong>{{ schools.length }}</strong>
-        <span>已收录参赛院校</span>
+        <span>所高校，{{ surveyedCount }} 所已有问卷</span>
       </div>
     </header>
 
@@ -34,6 +33,9 @@
           ×
         </button>
       </div>
+      <label class="survey-filter">
+        <input v-model="onlySurveyed" type="checkbox" />只看有问卷的学校
+      </label>
       <button type="button" class="btn" :disabled="loadingSchools" @click="loadSchools">
         {{ loadingSchools ? "刷新中..." : "刷新" }}
       </button>
@@ -67,21 +69,22 @@
     <EmptyErrorState
       v-else-if="!filteredSchools.length"
       title="没有找到匹配的学校"
-      :description="schoolQuery.trim() ? '试试更换关键词，或清空搜索查看全部学校。' : '当前暂未收录参赛院校。'"
-      :action-label="schoolQuery.trim() ? '清空搜索' : ''"
+      :description="onlySurveyed ? '可以取消问卷筛选，找到学校后提交第一份问卷。' : '试试学校全称、省份或城市。'"
+      :action-label="schoolQuery.trim() || onlySurveyed ? '重置筛选' : ''"
       class="card empty-card"
-      @action="schoolQuery = ''"
+      @action="resetSchoolSearch"
     />
     <section v-else class="school-grid" :class="{ 'is-loading': loadingSchools }" aria-label="参赛院校列表">
       <button
-        v-for="school in filteredSchools"
+        v-for="school in visibleSchools"
         :key="school.id"
         type="button"
         class="school-card card"
         @click="openSchoolActions(school)"
       >
         <img
-          v-if="school.logo_url"
+          v-if="school.logo_url && !brokenLogos.has(school.id)"
+          @error="brokenLogos.add(school.id)"
           class="school-logo"
           :src="school.logo_url"
           :alt="`${school.name} 校徽`"
@@ -101,10 +104,15 @@
       </button>
     </section>
 
+    <div v-if="filteredSchools.length" class="survey-more">
+      <span role="status">已显示 {{ visibleSchools.length }} / {{ filteredSchools.length }} 所</span>
+      <button v-if="visibleSchools.length < filteredSchools.length" type="button" class="btn" @click="schoolLimit += 40">再看 40 所</button>
+    </div>
+
     <Teleport to="body">
       <Transition name="aw-modal">
         <div v-if="actionModalOpen && selectedSchool" class="modal-backdrop" @click.self="closeActionModal">
-          <section class="action-modal aw-modal-panel card" role="dialog" aria-modal="true" :aria-label="selectedSchool.name">
+          <section ref="actionDialog" class="action-modal aw-modal-panel card" role="dialog" aria-modal="true" :aria-label="selectedSchool.name">
             <header class="modal-head">
               <div>
                 <p class="kicker">选择操作</p>
@@ -117,15 +125,15 @@
               <button type="button" class="action-choice" :disabled="savingDraft" @click="startNewSubmission">
                 <span class="choice-mark">+</span>
                 <span>
-                  <strong>{{ savingDraft ? "正在加载草稿..." : "提交新问卷" }}</strong>
+                  <strong>{{ savingDraft ? "正在加载草稿…" : auth.isAuthenticated ? "填写问卷" : "登录后填写问卷" }}</strong>
                   <small>打开问卷窗口，关闭时自动保存草稿。</small>
                 </span>
               </button>
-              <button type="button" class="action-choice" :disabled="savingDraft" @click="openSubmittedList">
+              <button type="button" class="action-choice" :disabled="savingDraft || !selectedSchool.submissions_count" @click="openSubmittedList">
                 <span class="choice-mark choice-mark--soft">□</span>
                 <span>
-                  <strong>查看已提交问卷</strong>
-                  <small>浏览该校已提交的多份问卷记录。</small>
+                  <strong>{{ auth.isAuthenticated ? "查看已提交问卷" : "登录后查看问卷" }}</strong>
+                  <small>{{ selectedSchool.submissions_count ? "共 " + selectedSchool.submissions_count + " 份记录" : "这所学校暂时没有已提交的问卷。" }}</small>
                 </span>
               </button>
             </div>
@@ -135,7 +143,7 @@
 
       <Transition name="aw-modal">
         <div v-if="listModalOpen && selectedSchool" class="modal-backdrop" @click.self="closeListModal">
-          <section class="list-modal aw-modal-panel card" role="dialog" aria-modal="true" aria-label="已提交问卷">
+          <section ref="listDialog" class="list-modal aw-modal-panel card" role="dialog" aria-modal="true" aria-label="已提交问卷">
             <header class="modal-head">
               <div>
                 <p class="kicker">已提交问卷</p>
@@ -180,17 +188,17 @@
 
       <Transition name="aw-modal">
         <div v-if="formModalOpen" class="modal-backdrop form-backdrop" @click.self="closeFormModal">
-          <section class="form-modal aw-modal-panel card" role="dialog" aria-modal="true" aria-label="提交新问卷">
+          <section ref="formDialog" class="form-modal aw-modal-panel card" role="dialog" aria-modal="true" aria-label="提交新问卷">
             <header class="form-modal-head">
               <div>
                 <p class="kicker">提交新问卷</p>
                 <h2>{{ selectedSchool?.name || "高校问卷" }}</h2>
-                <p class="meta">
-                  {{ saveStatusText }}。所有问题均可选择性填写（单选再次点击可取消），关闭窗口会自动保存。
+                <p class="meta" :class="{ 'save-error': saveError }" role="status">
+                  {{ saveStatusText }}。所有问题均可选填，关闭窗口时自动保存。
                 </p>
               </div>
               <div class="form-head-actions">
-                <button type="button" class="btn btn-ghost" :disabled="savingDraft" @click="saveDraftNow">
+                <button type="button" class="btn btn-ghost" :disabled="savingDraft || submitting || !hasUnsavedDraftChanges" @click="saveDraftNow()">
                   {{ savingDraft ? "保存中..." : "保存草稿" }}
                 </button>
                 <button type="button" class="icon-close" aria-label="关闭弹窗" @click="closeFormModal">×</button>
@@ -200,7 +208,7 @@
               <QuestionnaireForm
                 v-model="formData"
                 :sections="questionnaireSections"
-                :readonly="false"
+                :readonly="submitting"
                 @change="scheduleAutosave"
               />
             </div>
@@ -217,7 +225,7 @@
 
       <Transition name="aw-modal">
         <div v-if="detailModalOpen && detailSubmission" class="modal-backdrop form-backdrop" @click.self="closeDetailModal">
-          <section class="form-modal aw-modal-panel card" role="dialog" aria-modal="true" aria-label="查看已提交问卷">
+          <section ref="detailDialog" class="form-modal aw-modal-panel card" role="dialog" aria-modal="true" aria-label="查看已提交问卷">
             <header class="form-modal-head">
               <div>
                 <p class="kicker tabular-nums">已提交问卷 #{{ detailSubmission.id }}</p>
@@ -249,7 +257,7 @@
 
       <Transition name="aw-modal">
         <div v-if="addSchoolModalOpen" class="modal-backdrop" @click.self="closeAddSchoolModal">
-          <section class="add-school-modal aw-modal-panel card" role="dialog" aria-modal="true" aria-label="添加学校">
+          <section ref="addDialog" class="add-school-modal aw-modal-panel card" role="dialog" aria-modal="true" aria-label="添加学校">
             <header class="modal-head">
               <div>
                 <p class="kicker">管理员工具</p>
@@ -298,7 +306,7 @@
 
 <script setup>
 import { computed, defineComponent, h, onBeforeUnmount, onMounted, ref, watch } from "vue";
-import { useRouter } from "vue-router";
+import { onBeforeRouteLeave, useRouter } from "vue-router";
 
 import EmptyErrorState from "../components/EmptyErrorState.vue";
 import SkeletonBlock from "../components/SkeletonBlock.vue";
@@ -565,6 +573,11 @@ const schoolQuery = ref("");
 const loadingSchools = ref(false);
 const schoolsError = ref("");
 const selectedSchool = ref(null);
+const actionDialog = ref(null);
+const listDialog = ref(null);
+const formDialog = ref(null);
+const detailDialog = ref(null);
+const addDialog = ref(null);
 const actionModalOpen = ref(false);
 const listModalOpen = ref(false);
 const submissions = ref([]);
@@ -585,6 +598,9 @@ const addSchoolModalOpen = ref(false);
 const creatingSchool = ref(false);
 const newSchool = ref(buildEmptySchoolForm());
 let autosaveTimer = null;
+let savingPromise = null;
+let draftVersion = 0;
+const saveError = ref("");
 
 const defaultFormData = computed(() => {
   const payload = {};
@@ -602,10 +618,15 @@ const defaultFormData = computed(() => {
   return payload;
 });
 
+const onlySurveyed = ref(false);
+const schoolLimit = ref(40);
+const brokenLogos = ref(new Set());
+const surveyedCount = computed(() => schools.value.filter((school) => school.submissions_count > 0).length);
 const filteredSchools = computed(() => {
   const query = schoolQuery.value.trim().toLowerCase();
-  if (!query) return schools.value;
   return schools.value.filter((school) => {
+    if (onlySurveyed.value && !school.submissions_count) return false;
+    if (!query) return true;
     const haystack = [
       school.name,
       school.abbreviation,
@@ -619,8 +640,18 @@ const filteredSchools = computed(() => {
   });
 });
 
+const visibleSchools = computed(() => filteredSchools.value.slice(0, schoolLimit.value));
+watch([schoolQuery, onlySurveyed], () => { schoolLimit.value = 40; });
+
+function resetSchoolSearch() {
+  schoolQuery.value = "";
+  onlySurveyed.value = false;
+}
+
 const saveStatusText = computed(() => {
   if (savingDraft.value) return "草稿保存中";
+  if (saveError.value) return saveError.value;
+  if (hasUnsavedDraftChanges.value) return "有修改尚未保存";
   if (lastSavedAt.value) return `草稿已保存于 ${lastSavedAt.value}`;
   return "草稿尚未保存";
 });
@@ -638,6 +669,10 @@ watch(
   () => auth.isAuthenticated,
   (isAuthenticated) => {
     if (!isAuthenticated) {
+      window.clearTimeout(autosaveTimer);
+      currentDraft.value = null;
+      formData.value = {};
+      hasUnsavedDraftChanges.value = false;
       closeActionModal();
       closeListModal();
       formModalOpen.value = false;
@@ -681,7 +716,9 @@ function ensureAuthenticated() {
   ui.info("请先登录后再提交或查看高校问卷。", "需要登录");
   router.push({
     name: "auth",
-    query: { redirect: router.currentRoute.value.fullPath || "/school-surveys" },
+    query: { redirect: router.resolve({
+      name: "school-surveys", query: { school: selectedSchool.value?.id },
+    }).fullPath },
   });
   return false;
 }
@@ -691,7 +728,9 @@ async function loadSchools() {
   schoolsError.value = "";
   try {
     const { data } = await api.get("/school-survey-schools/");
-    schools.value = normalizeListPayload(data);
+    schools.value = normalizeListPayload(data).slice().sort(
+      (a, b) => Number(b.submissions_count > 0) - Number(a.submissions_count > 0)
+    );
   } catch (error) {
     const msg = extractApiError(error, "学校列表加载失败。");
     schoolsError.value = msg;
@@ -776,9 +815,13 @@ async function startNewSubmission() {
   if (!ensureAuthenticated() || !selectedSchool.value || savingDraft.value) return;
   savingDraft.value = true;
   try {
-    const { data } = await api.get("/school-survey-submissions/my-draft/", {
-      params: { school: selectedSchool.value.id },
+    const owner = auth.user?.id;
+    const { data } = await api.post("/school-survey-submissions/my-draft/", {
+      school: selectedSchool.value.id,
     });
+    if (auth.user?.id !== owner) return;
+    saveError.value = "";
+    draftVersion = 0;
     currentDraft.value = data;
     formData.value = buildInitialFormData(data?.form_data);
     hasUnsavedDraftChanges.value = false;
@@ -823,51 +866,65 @@ async function loadSubmissions() {
 function scheduleAutosave() {
   if (!formModalOpen.value || !currentDraft.value?.id) return;
   hasUnsavedDraftChanges.value = true;
+  draftVersion++;
   window.clearTimeout(autosaveTimer);
   autosaveTimer = window.setTimeout(() => {
     saveDraftNow({ silent: true });
   }, 1200);
 }
 
-async function saveDraftNow(options = {}) {
-  if (!currentDraft.value?.id || submitting.value) return true;
-  window.clearTimeout(autosaveTimer);
+async function flushChanges() {
+  const draftId = currentDraft.value?.id;
   savingDraft.value = true;
   try {
-    const { data } = await api.patch(`/school-survey-submissions/${currentDraft.value.id}/`, {
-      form_data: formData.value,
-      status: "draft",
-    });
-    currentDraft.value = data;
-    hasUnsavedDraftChanges.value = false;
-    lastSavedAt.value = formatClock(data.updated_at || new Date().toISOString());
-    if (!options.silent) {
-      ui.success("草稿已保存。");
+    while (draftId && draftId === currentDraft.value?.id && hasUnsavedDraftChanges.value) {
+      const sentVersion = draftVersion;
+      const { data } = await api.post("/school-survey-submissions/" + draftId + "/save-draft/", {
+        form_data: formData.value,
+        updated_at: currentDraft.value.updated_at,
+      });
+      if (currentDraft.value?.id !== draftId) return false;
+      currentDraft.value = data;
+      saveError.value = "";
+      hasUnsavedDraftChanges.value = sentVersion !== draftVersion;
+      lastSavedAt.value = formatClock(data.updated_at);
     }
     return true;
   } catch (error) {
-    if (!options.silent || options.reportError) {
-      ui.error(extractApiError(error, "草稿保存失败。"));
-    }
+    saveError.value = extractApiError(error, "草稿尚未保存，请重试");
     return false;
   } finally {
     savingDraft.value = false;
+    savingPromise = null;
   }
 }
 
+async function saveDraftNow(options = {}) {
+  window.clearTimeout(autosaveTimer);
+  if (!currentDraft.value?.id || submitting.value || !hasUnsavedDraftChanges.value) return true;
+  if (!savingPromise) savingPromise = flushChanges();
+  const saved = await savingPromise;
+  if (!saved && (!options.silent || options.reportError)) ui.error(saveError.value);
+  if (saved && !options.silent) ui.success("草稿已保存。");
+  return saved;
+}
+
 async function closeFormModal() {
-  if (!formModalOpen.value) return;
+  if (!formModalOpen.value || submitting.value) return;
   const saved = await saveDraftNow({ silent: true, reportError: true });
   if (!saved) {
     const discard = await ui.confirm({
       title: "草稿未能保存",
-      message: "当前网络连接或登录状态异常，草稿未能同步到服务器。要强制关闭窗口吗？",
+      message: (saveError.value || "草稿未能同步到服务器。") + " 关闭后会丢失未保存的修改。",
       confirmText: "强制关闭",
       cancelText: "留在当前窗口",
       tone: "danger",
     });
     if (!discard) return;
   }
+  window.clearTimeout(autosaveTimer);
+  hasUnsavedDraftChanges.value = false;
+  currentDraft.value = null;
   formModalOpen.value = false;
 }
 
@@ -876,9 +933,14 @@ async function submitQuestionnaire() {
   window.clearTimeout(autosaveTimer);
   submitting.value = true;
   try {
+    if (savingPromise && !await savingPromise) {
+      ui.error(saveError.value);
+      return;
+    }
     const captcha = await getCaptchaProof("school_survey_submit");
     const { data } = await api.post(`/school-survey-submissions/${currentDraft.value.id}/submit/`, {
       form_data: formData.value,
+      updated_at: currentDraft.value.updated_at,
       captcha,
     });
     currentDraft.value = null;
@@ -894,7 +956,7 @@ async function submitQuestionnaire() {
       await loadSubmissions();
     }
   } catch (error) {
-    ui.error(captchaErrorMessage(error, "问卷提交失败。"));
+    ui.error(captchaErrorMessage(error, extractApiError(error, "问卷提交失败。")));
   } finally {
     submitting.value = false;
   }
@@ -921,11 +983,11 @@ function closeDetailModal() {
   detailFormData.value = {};
 }
 
-useOverlayA11y(() => Boolean(actionModalOpen.value && selectedSchool.value), closeActionModal);
-useOverlayA11y(() => Boolean(listModalOpen.value && selectedSchool.value), closeListModal);
-useOverlayA11y(() => Boolean(formModalOpen.value), closeFormModal);
-useOverlayA11y(() => Boolean(detailModalOpen.value && detailSubmission.value), closeDetailModal);
-useOverlayA11y(() => Boolean(addSchoolModalOpen.value), closeAddSchoolModal);
+useOverlayA11y(() => Boolean(actionModalOpen.value && selectedSchool.value), closeActionModal, { containerRef: actionDialog });
+useOverlayA11y(() => Boolean(listModalOpen.value && selectedSchool.value), closeListModal, { containerRef: listDialog });
+useOverlayA11y(() => Boolean(formModalOpen.value), closeFormModal, { containerRef: formDialog });
+useOverlayA11y(() => Boolean(detailModalOpen.value && detailSubmission.value), closeDetailModal, { containerRef: detailDialog });
+useOverlayA11y(() => Boolean(addSchoolModalOpen.value), closeAddSchoolModal, { containerRef: addDialog });
 
 function formatDateTime(value) {
   if (!value) return "-";
@@ -945,21 +1007,21 @@ function formatClock(value) {
   return `${String(date.getHours()).padStart(2, "0")}:${String(date.getMinutes()).padStart(2, "0")}`;
 }
 
-onMounted(() => {
-  loadSchools();
+onMounted(async () => {
+  await loadSchools();
+  const selected = router.currentRoute.value.query.school;
+  const school = schools.value.find((item) => String(item.id) === selected);
+  if (selected && school && auth.isAuthenticated) openSchoolActions(school);
 });
 
-onBeforeUnmount(() => {
-  window.clearTimeout(autosaveTimer);
-  if (hasUnsavedDraftChanges.value && currentDraft.value?.id && !submitting.value && auth.isAuthenticated) {
-    api
-      .patch(`/school-survey-submissions/${currentDraft.value.id}/`, {
-        form_data: formData.value,
-        status: "draft",
-      })
-      .catch(() => {});
-  }
+onBeforeRouteLeave(async () => {
+  if (!formModalOpen.value || !auth.isAuthenticated) return true;
+  if (submitting.value) return false;
+  await closeFormModal();
+  return !formModalOpen.value;
 });
+
+onBeforeUnmount(() => window.clearTimeout(autosaveTimer));
 </script>
 
 <style scoped>
@@ -1624,5 +1686,21 @@ onBeforeUnmount(() => {
   .add-school-form {
     grid-template-columns: 1fr;
   }
+}
+
+.save-error { color: var(--danger); }
+.survey-toolbar { flex-wrap: wrap; }
+.survey-filter, .survey-more {
+  display: flex; align-items: center; gap: 8px; color: var(--text-soft); font-size: 14px;
+}
+.survey-filter { cursor: pointer; white-space: nowrap; }
+.survey-filter input { accent-color: var(--accent); width: 16px; height: 16px; }
+.survey-more { margin-top: 22px; justify-content: center; gap: 18px; }
+.survey-hero h1 { font-size: clamp(25px, 3vw, 36px); }
+.school-card:focus-visible { outline: 3px solid var(--accent); }
+@media (max-width: 760px) {
+  .survey-toolbar { display: flex; flex-direction: row; align-items: center; gap: 10px; }
+  .survey-toolbar .search-box { flex: 1 0 100%; }
+  .survey-toolbar .btn { width: auto; }
 }
 </style>

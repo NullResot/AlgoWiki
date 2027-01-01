@@ -40,6 +40,7 @@
 </template>
 
 <script setup>
+import { extractApiError as getErrorText } from "../../utils/format";
 import { reactive, ref } from "vue";
 import { RouterLink } from "vue-router";
 
@@ -54,14 +55,6 @@ const form = reactive({ title: "", is_visible: true });
 
 function extractResults(data) {
   return Array.isArray(data?.results) ? data.results : Array.isArray(data) ? data : [];
-}
-
-function getErrorText(error, fallback = "操作失败") {
-  const payload = error?.response?.data;
-  if (!payload) return fallback;
-  if (typeof payload === "string") return payload;
-  if (typeof payload?.detail === "string") return payload.detail;
-  return fallback;
 }
 
 function sortItems(rows) {
