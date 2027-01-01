@@ -22,6 +22,7 @@ from rest_framework.authtoken.models import Token
 from rest_framework.exceptions import Throttled
 
 from .competition_practice import parse_practice_links_text, practice_links_to_text
+from .practice_display import practice_display
 from .visibility import filter_articles_visible_to
 from .models import (
     Announcement,
@@ -3436,6 +3437,7 @@ class CompetitionPracticeLinkSerializer(serializers.ModelSerializer):
     series_label = serializers.CharField(source="get_series_display", read_only=True)
     stage_label = serializers.CharField(source="get_stage_display", read_only=True)
     practice_links_text = serializers.SerializerMethodField()
+    practice_display = serializers.SerializerMethodField()
     contributors = serializers.SerializerMethodField()
 
     class Meta:
@@ -3457,6 +3459,7 @@ class CompetitionPracticeLinkSerializer(serializers.ModelSerializer):
             "practice_links",
             "practice_links_note",
             "practice_links_text",
+            "practice_display",
             "source_file",
             "source_section",
             "display_order",
@@ -3470,6 +3473,12 @@ class CompetitionPracticeLinkSerializer(serializers.ModelSerializer):
 
     def get_practice_links_text(self, obj):
         return practice_links_to_text(obj.practice_links, obj.practice_links_note)
+
+    def get_practice_display(self, obj):
+        links, note = practice_display(obj.practice_links, obj.practice_links_note)
+        if links == obj.practice_links and note == obj.practice_links_note:
+            return None
+        return {"links": links, "note": note}
 
     def get_contributors(self, obj):
         contributor_map = {}
