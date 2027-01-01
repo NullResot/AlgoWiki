@@ -48,7 +48,7 @@
         <div><small>历史最长</small><strong>{{ atlas.longest }} 天</strong><p>普通补签与超级补签也会修复轨迹</p></div>
       </div>
       <div class="atlas-tools">
-        <div v-if="pendingMakeup" class="makeup-task">
+        <div v-for="pendingMakeup in pendingMakeups" :key="pendingMakeup.id" class="makeup-task">
           <span>原补签记录 · {{ pendingMakeup.target_date }}</span>
           <button
             type="button"
@@ -101,7 +101,7 @@ const props = defineProps({
     type: Object,
     default: () => ({ makeup: 0, super_makeup: 0 }),
   },
-  pendingMakeup: { type: Object, default: null },
+  pendingMakeups: { type: Array, default: () => [] },
   busyAction: { type: String, default: "" },
 });
 const emit = defineEmits(["makeup", "redeem", "check-makeup"]);

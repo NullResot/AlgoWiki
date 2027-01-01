@@ -20,6 +20,7 @@ export function createEmptyPulseState() {
     pendingVerification: null,
     challenge: null,
     pendingMakeup: null,
+    pendingMakeups: [],
     previousChallenge: null,
     streak: { current: 0, longest: 0, signed_dates: [] },
     communityCompleted: false,
@@ -102,6 +103,9 @@ export function normalizePulsePayload(payload, now = Date.now()) {
   current.challenge = me.challenge && typeof me.challenge === "object" ? me.challenge : null;
   current.pendingMakeup =
     me.pending_makeup && typeof me.pending_makeup === "object" ? me.pending_makeup : null;
+  current.pendingMakeups = Array.isArray(me.pending_makeups)
+    ? me.pending_makeups
+    : current.pendingMakeup ? [current.pendingMakeup] : [];
   current.streak = {
     current: nonNegativeInteger(me.streak?.current),
     longest: nonNegativeInteger(me.streak?.longest),

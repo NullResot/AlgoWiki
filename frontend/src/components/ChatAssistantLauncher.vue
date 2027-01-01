@@ -470,7 +470,7 @@ function normalizeErrorText(error, fallback = "助手暂时不可用，请稍后
 
 function buildHistoryPayload() {
   return messages.value
-    .filter((item) => !item.failed && !item.isWelcome && !item.unsent)
+    .filter((item) => !item.failed && !item.isWelcome && !item.unsent && !item.localOnly)
     .slice(-8)
     .map((item) => ({
       role: item.role,
@@ -802,9 +802,14 @@ async function submitMessage(nextMessage = "") {
       ...context,
     }, { signal, timeout: 60000 });
     if (current !== generation) return;
+    // Keep built-in lookups out of the history sent with a later model call.
+    const localOnly = String(data?.model || "").startsWith("builtin-");
+    const question = messages.value.find((item) => item.id === questionId);
+    if (question) question.localOnly = localOnly;
     messages.value.push({
       id: messageSeed++,
       role: "assistant",
+      localOnly,
       content: String(data?.answer || "").trim() || "当前没有可用回答。",
       sources: Array.isArray(data?.sources) ? data.sources : [],
       isWelcome: false,

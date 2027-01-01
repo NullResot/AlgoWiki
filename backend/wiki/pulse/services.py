@@ -550,11 +550,11 @@ def submit_daily_answer(*, user, content_md, now=None):
             answer, AIModerationRecord.TargetType.ANSWER
         )
         answer.refresh_from_db()
-        reward_pulse_answer_if_eligible(answer, now=now)
+        record_pulse_answer_participation(answer, now=now)
         return answer
 
 
-def reward_pulse_answer_if_eligible(answer, *, now=None):
+def record_pulse_answer_participation(answer, *, now=None):
     if answer.status != Answer.Status.VISIBLE:
         return False
     try:
@@ -591,7 +591,7 @@ def submit_discussion_answer(*, user, edition, content_md):
 
     apply_ai_moderation_to_pending(answer, AIModerationRecord.TargetType.ANSWER)
     answer.refresh_from_db()
-    reward_pulse_answer_if_eligible(answer)
+    record_pulse_answer_participation(answer)
     return answer
 
 

@@ -5,6 +5,7 @@ import HomePage from "../pages/HomePage.vue";
 import api from "../services/api";
 import { useAuthStore } from "../stores/auth";
 import { resolveSafeRedirect } from "../utils/format";
+import { competitionLabel } from "../utils/training";
 import { safeScrollBehavior } from "../utils/motion";
 import { prepareAssetRecovery } from "../utils/assetRecovery";
 
@@ -345,7 +346,7 @@ router.afterEach((to, from, failure) => {
   const titles = {
     home: "算法竞赛知识库",
     pulse: "今日话题", announcements: "站内公告",
-    competitions: "比赛与补题", "school-surveys": "高校校队调研", contributions: "贡献榜",
+    competitions: competitionLabel, "school-surveys": "高校校队调研", contributions: "贡献榜",
     search: "站内搜索", wiki: "竞赛 Wiki", article: "竞赛 Wiki", moments: "社区动态",
     "pulse-discussions": "每日讨论", "pulse-discussion-detail": "每日讨论",
     profile: "个人中心", "profile-section": "个人中心", extra: "文档", auth: "账号登录",

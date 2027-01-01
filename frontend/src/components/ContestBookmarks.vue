@@ -16,7 +16,7 @@
     <template v-else-if="items.length && practice">
       <ul>
         <li v-for="item in items.slice(0, 5)" :key="item.id">
-          <RouterLink :to="target({ practice: item.id })">{{ item.year }} {{ item.display_name || item.short_name }}</RouterLink>
+          <RouterLink :to="target(contestReference(item))">{{ item.year }} {{ item.display_name || item.short_name }}</RouterLink>
           <button class="btn btn-mini" type="button" :disabled="Boolean(saving)" @click="change(item, '')">取消收藏</button>
         </li>
       </ul>
@@ -32,7 +32,7 @@ import { computed } from "vue";
 import { RouterLink } from "vue-router";
 import { useCompetitionZoneNav } from "../composables/useCompetitionZoneNav";
 import { usePracticeProgress } from "../composables/usePracticeProgress";
-import { zoneRoute } from "../utils/training";
+import { contestReference, zoneRoute } from "../utils/training";
 
 const { items, loading, error, refresh, guestCount, importGuest, saving, change } = usePracticeProgress();
 const { competitionZoneNav } = useCompetitionZoneNav();

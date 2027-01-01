@@ -326,6 +326,30 @@ class PulseApiTests(APITestCase):
         self.assertIsNone(today.data["me"]["pending_makeup"])
         factory.assert_not_called()
 
+    def test_only_live_legacy_makeups_are_returned_for_their_owner(self):
+        from .models import PulseMakeup
+        from .pulse.services import get_or_create_user_day
+
+        ids = []
+        for offset, owner in enumerate((self.user, self.user, self.user, self.admin), start=1):
+            target = self.now.date() - timedelta(days=offset)
+            day = get_or_create_user_day(user=owner, business_date=target)
+            record = PulseChallengeAssignment.objects.create(
+                user=owner, user_day=day, business_date=target, mode="A", sequence=0,
+                purpose=PulseChallengeAssignment.Purpose.MAKEUP, rating_snapshot=900,
+                target_key=f"legacy-{offset}", target_data={}, assigned_at=self.now - timedelta(days=1),
+                deadline_at=self.now + timedelta(hours=-1 if offset == 3 else 2),
+            )
+            item = PulseMakeup.objects.create(
+                user=owner, target_date=target, kind=PulseMakeup.Kind.NORMAL,
+                status=PulseMakeup.Status.PENDING, assignment=record,
+            )
+            ids.append(item.pk)
+        self.authenticate()
+        me = self.client.get("/api/pulse/today/").data["me"]
+        self.assertEqual({item["id"] for item in me["pending_makeups"]}, set(ids[:2]))
+        self.assertEqual(me["pending_makeup"], me["pending_makeups"][0])
+
     def test_admin_can_grant_and_unbind_with_reason(self):
         binding = CodeforcesBinding.objects.create(
             owner=self.user,

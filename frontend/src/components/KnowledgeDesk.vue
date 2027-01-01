@@ -110,7 +110,7 @@ import { useCompetitionZoneNav } from "../composables/useCompetitionZoneNav";
 import { useSectionNav } from "../composables/useSectionNav";
 import { getShanghaiDateKey } from "../features/pulse/pulseState";
 import { contestTime, contestUrl } from "../utils/contestCalendar";
-import { lastReading, readingKey, readingRoute, stageRoute, zoneRoute } from "../utils/training";
+import { lastReading, readingKey, readingRoute, stageRoute, wikiSectionRoute, zoneRoute } from "../utils/training";
 import api from "../services/api";
 import WikiBooks from "./WikiBooks.vue";
 import CalendarDownload from "./training/CalendarDownload.vue";
@@ -146,8 +146,8 @@ const quickLinks = computed(() => [
   { label: "常见术语", topic: "常见术语" },
   { label: "竞赛规则", topic: "竞赛概念" },
 ].flatMap(({ label, topic }) => {
-  const section = sectionNav.value.find(item => item.label.includes(topic));
-  return section ? [{ label, to: { name: "wiki", query: { category: section.slug } } }] : [];
+  const to = wikiSectionRoute(sectionNav.value, topic);
+  return to ? [{ label, to }] : [];
 }));
 const shortcuts = computed(() => [
   { name: "历年赛事", description: "查赛站和资料", to: archive.value,

@@ -10,6 +10,7 @@ export const pulseApi = {
   answer: (content_md) => dataOf(api.post("/pulse/answers/", { content_md })),
   vote: (option_id) => dataOf(api.post("/pulse/vote/", { option_id })),
   checkIn: () => dataOf(api.post("/pulse/check-in/")),
+  verifyBinding: verification_id => dataOf(api.post("/pulse/codeforces/bind/verify/", { verification_id })),
   selfUnbind: (current_password) =>
     dataOf(api.post("/pulse/codeforces/unbind/", { current_password })),
   checkChallenge: (assignment_id) =>

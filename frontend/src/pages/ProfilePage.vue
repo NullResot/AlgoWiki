@@ -269,6 +269,12 @@
             </div>
             <RouterLink class="btn btn-mini" :to="{ name: 'pulse' }">查看今日话题</RouterLink>
           </div>
+          <div v-if="unfinishedVerification" class="compact-row">
+            <p class="meta">已有验证申请 · {{ unfinishedVerification.handle }} · 截至 {{ formatTime(unfinishedVerification.expires_at) }}</p>
+            <button class="btn btn-mini" :disabled="Boolean(pulse.activeAction)" type="button" @click="finishVerification">
+              {{ pulse.activeAction === "bind-verify" ? "核对中…" : "核对已有验证" }}
+            </button>
+          </div>
           <div v-if="pulse.state.binding?.is_active" class="invite-share-card">
             <div>
               <span>当前绑定</span>
@@ -2846,6 +2852,30 @@ function formatSecurityEventType(value) {
     user_role_changed: "角色变更",
   };
   return labels[value] || value || "未知事件";
+}
+
+const verificationClock = ref(Date.now());
+const unfinishedVerification = computed(() => {
+  const request = pulse.state.pendingVerification;
+  return request?.id && Date.parse(request.expires_at) > verificationClock.value ? request : null;
+});
+watch(() => pulse.state.pendingVerification?.expires_at, (end, _, onCleanup) => {
+  verificationClock.value = Date.now();
+  const delay = Date.parse(end) - verificationClock.value;
+  if (delay > 0) {
+    const timer = window.setTimeout(() => { verificationClock.value = Date.now(); }, delay + 50);
+    onCleanup(() => window.clearTimeout(timer));
+  }
+}, { immediate: true });
+
+async function finishVerification() {
+  if (!unfinishedVerification.value || pulse.activeAction) return;
+  try {
+    await pulse.verifyBinding(unfinishedVerification.value.id);
+    ui.success("已核对原有绑定申请。");
+  } catch (error) {
+    ui.error(getErrorText(error, "暂时无法核对，请稍后重试。"));
+  }
 }
 
 async function unbindCodeforces() {

@@ -196,6 +196,7 @@ export const usePulseStore = defineStore("pulse", () => {
   const answerQuestion = (content) => runAction("answer", () => pulseApi.answer(content));
   const vote = (optionId) => runAction("vote", () => pulseApi.vote(optionId));
   const checkIn = () => runAction("check-in", () => pulseApi.checkIn());
+  const verifyBinding = (id) => runAction("bind-verify", () => pulseApi.verifyBinding(id));
   const selfUnbind = (password) => runAction("unbind", () => pulseApi.selfUnbind(password));
   const checkAssignment = (assignmentId) => {
     if (!assignmentId) return Promise.reject(new Error("没有可以核对的原记录"));
@@ -260,6 +261,7 @@ export const usePulseStore = defineStore("pulse", () => {
     answerQuestion,
     checkIn,
     vote,
+    verifyBinding,
     selfUnbind,
     checkAssignment,
     createMakeup,

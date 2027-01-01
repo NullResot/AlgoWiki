@@ -212,9 +212,10 @@ const unbindPanelEl = ref(null);
 const proposalOpEl = ref(null);
 const grantIdempotencyKey = ref("");
 const unbindForm = reactive({ reason: "", allow_rebind_now: false });
-const grantForm = reactive({ user_id: null, makeup: 0, super_makeup: 0, note: "" });
-const campaignForm = reactive({ key: "", name: "", starts_at: "", ends_at: "", makeup: 0, super_makeup: 0 });
-const codeForm = reactive({ code: "", makeup: 0, super_makeup: 0, max_uses: 1, per_user_limit: 1 });
+const emptyRewards = Object.freeze({ makeup: 0, super_makeup: 0 });
+const grantForm = reactive({ user_id: null, ...emptyRewards, note: "" });
+const campaignForm = reactive({ key: "", name: "", starts_at: "", ends_at: "", ...emptyRewards });
+const codeForm = reactive({ code: "", ...emptyRewards, max_uses: 1, per_user_limit: 1 });
 const editionForm = reactive({ date: "", title: "", content_md: "", poll_prompt: "", options_text: "", publish: false });
 const proposalForm = reactive({ scheduled_date: "", poll_prompt: "你更认同哪一种观点？", options_text: "", review_note: "" });
 const proposalMinDate = localDateInput(new Date(Date.now() + 86400000));
@@ -238,7 +239,7 @@ function eventKey(prefix) {
   return `${prefix}:${Date.now()}:${Math.random().toString(16).slice(2)}`;
 }
 function rewardsFrom(form) {
-  return Object.fromEntries(["makeup", "super_makeup"].filter((key) => Number(form[key]) > 0).map((key) => [key, Number(form[key])]));
+  return Object.fromEntries(Object.keys(emptyRewards).filter((key) => Number(form[key]) > 0).map((key) => [key, Number(form[key])]));
 }
 function assetLabel(key) {
   return {
@@ -362,7 +363,7 @@ async function submitGrant() {
       idempotency_key: grantIdempotencyKey.value,
       note: grantForm.note,
     });
-    Object.assign(grantForm, { user_id: null, makeup: 0, super_makeup: 0, note: "" });
+    Object.assign(grantForm, { user_id: null, ...emptyRewards, note: "" });
     grantIdempotencyKey.value = "";
     ui.success("道具已发放并通知用户。");
   } catch (error) { ui.error(errorText(error, "道具发放失败")); }
@@ -389,7 +390,7 @@ async function submitCampaign() {
       starts_at: startsAt.toISOString(),
       ends_at: endsAt.toISOString(),
     });
-    Object.assign(campaignForm, { key: "", name: "", starts_at: "", ends_at: "", makeup: 0, super_makeup: 0 });
+    Object.assign(campaignForm, { key: "", name: "", starts_at: "", ends_at: "", ...emptyRewards });
     ui.success("自动领取活动已创建。");
     await loadCampaigns();
   } catch (error) { ui.error(errorText(error, "活动创建失败")); }

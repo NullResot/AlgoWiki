@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
 
-import { stageRoute } from "../src/utils/training.js";
+import { bookmarkKey, contestReference, stageRoute, updateGuestProgress, validProgress, wikiSectionRoute } from "../src/utils/training.js";
 import { matchesProgress, readPracticeFilters } from "../src/utils/practiceFilters.js";
 
 const source = file => readFile(new URL("../src/" + file, import.meta.url), "utf8");
@@ -44,8 +44,22 @@ test("the current frontend cannot start a Codeforces verification or issue progr
   const service = await source("services/pulse.js");
   assert.doesNotMatch(service, /challenges\/(?:choose|reroll)|bind\/start/);
   assert.match(service, /\/pulse\/check-in\//);
+  assert.match(service, /\/codeforces\/bind\/verify\//);
   assert.match(service, /\/pulse\/challenges\/check\//);
   const profile = await source("pages/ProfilePage.vue");
   assert.doesNotMatch(profile, /去绑定|必须.*4A|提交代码/);
   assert.match(profile, /解除 Codeforces 绑定/);
+});
+
+test("a reused contest number cannot replace an older guest bookmark", () => {
+  const a = { id: 7, source_key: "source-a", short_name: "上海", year: 2025, status: "reviewing" };
+  const b = { ...a, source_key: "source-b", short_name: "重庆", status: "planned" };
+  const both = updateGuestProgress([a], b, "planned");
+  assert.deepEqual(validProgress(both), [b, a]);
+  assert.deepEqual(updateGuestProgress(both, b, ""), [a]);
+  assert.notEqual(bookmarkKey(a), bookmarkKey(b));
+  assert.deepEqual(contestReference(b), { practice: 7, source: "source-b" });
+  assert.equal(wikiSectionRoute([], "术语"), null);
+  assert.deepEqual(wikiSectionRoute([{ label: "2. 常见术语", slug: "glossary" }], "术语"),
+    { name: "wiki", query: { category: "glossary" } });
 });

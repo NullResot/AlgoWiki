@@ -133,7 +133,7 @@
         :progress="pulse.progressCount"
         :atlas="pulse.atlas"
         :wallet="pulse.state.wallet"
-        :pending-makeup="pulse.state.pendingMakeup"
+        :pending-makeups="pendingMakeups"
         :busy-action="pulse.activeAction"
         class="pulse-view-panel"
         @makeup="createMakeup"
@@ -207,6 +207,9 @@ const reading = computed(() => {
 const now = ref(Date.now());
 const outstanding = computed(() => [pulse.state.challenge, pulse.state.previousChallenge].filter(
   record => record?.status === "assigned" && Date.parse(record.deadline_at) > now.value,
+));
+const pendingMakeups = computed(() => pulse.state.pendingMakeups.filter(
+  row => row?.assignment?.id && Date.parse(row.assignment.deadline_at) > now.value,
 ));
 function deadlineLabel(value) {
   return new Intl.DateTimeFormat("zh-CN", {

@@ -386,7 +386,7 @@ import { RouterLink, useRoute, useRouter } from "vue-router";
 
 import api from "../services/api";
 import ChatAssistantLauncher from "./ChatAssistantLauncher.vue";
-import { sectionTitle } from "../utils/training";
+import { competitionLabel, sectionTitle } from "../utils/training";
 import { useCompetitionZoneNav } from "../composables/useCompetitionZoneNav";
 import { useHeaderNav } from "../composables/useHeaderNav";
 import { hasActiveOverlay, useOverlayA11y } from "../composables/useOverlayA11y";
@@ -547,7 +547,7 @@ const headerNavConfigMap = computed(() => {
 
 function friendlyNavTitle(key, title) {
   if (key === "competition-wiki" && /^竞赛\s*wiki$/i.test(title)) return "竞赛 Wiki";
-  if (key === "competitions" && title === "赛事专区") return "赛事资料";
+  if (key === "competitions" && title === "赛事专区") return competitionLabel;
   if (key === "moments" && title === "动态") return "社区";
   return title;
 }

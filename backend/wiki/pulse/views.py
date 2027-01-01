@@ -292,15 +292,23 @@ class PulseTodayView(PulseAPIView):
                 .order_by("-sequence")
                 .first()
             )
-            pending_makeup = (
-                PulseMakeup.objects.filter(
+            pending_makeups = [
+                {
+                    "id": item.id,
+                    "target_date": item.target_date,
+                    "kind": item.kind,
+                    "status": item.status,
+                    "assignment": assignment_payload(item.assignment),
+                }
+                for item in PulseMakeup.objects.filter(
                     user=request.user,
                     status=PulseMakeup.Status.PENDING,
-                )
-                .select_related("assignment")
-                .order_by("-created_at")
-                .first()
-            )
+                    assignment__user=request.user,
+                    assignment__purpose=PulseChallengeAssignment.Purpose.MAKEUP,
+                    assignment__status=PulseChallengeAssignment.Status.ASSIGNED,
+                    assignment__deadline_at__gt=now,
+                ).select_related("assignment").order_by("-created_at", "-pk")
+            ]
             me = {
                 **day_payload(day),
                 "wallet": get_wallet(request.user),
@@ -308,17 +316,8 @@ class PulseTodayView(PulseAPIView):
                 "binding": binding_payload(binding),
                 "pending_verification": verification_payload(pending) if pending else None,
                 "challenge": assignment_payload(_current_assignment(day)),
-                "pending_makeup": (
-                    {
-                        "id": pending_makeup.id,
-                        "target_date": pending_makeup.target_date,
-                        "kind": pending_makeup.kind,
-                        "status": pending_makeup.status,
-                        "assignment": assignment_payload(pending_makeup.assignment),
-                    }
-                    if pending_makeup
-                    else None
-                ),
+                "pending_makeup": pending_makeups[0] if pending_makeups else None,
+                "pending_makeups": pending_makeups,
                 "streak": streak_summary(request.user, as_of_date=edition.date),
             }
         return Response(

@@ -173,6 +173,19 @@ class TrainingTests(APITestCase):
         })
         self.assertFalse(PracticeProgress.objects.filter(user=self.teammate).exists())
 
+    def test_reused_id_only_confirms_and_removes_matching_source(self):
+        self.client.force_authenticate(self.student)
+        current = {"id": self.entry.pk, "source_key": self.entry.source_key, "status": "planned"}
+        old = {**current, "source_key": "obsolete", "status": "reviewed"}
+        url = "/api/training/progress/"
+        data = self.client.post(url, [old, current], format="json").data
+        self.assertEqual(data["confirmed"], [self.entry.pk])
+        self.assertEqual(data["confirmed_items"], [{"id": self.entry.pk, "source_key": self.entry.source_key}])
+        self.client.delete(f"{url}{self.entry.pk}/?source_key=obsolete")
+        self.assertTrue(PracticeProgress.objects.filter(user=self.student, entry=self.entry, status="planned").exists())
+        self.client.delete(f"{url}{self.entry.pk}/?source_key={self.entry.source_key}")
+        self.assertFalse(PracticeProgress.objects.filter(user=self.student, entry=self.entry).exists())
+
     def test_mastery_is_reversible_without_changing_public_credits(self):
         entry = TrickEntry.objects.create(
             title="贪心", author=self.student, content_md="先排序", status="approved",

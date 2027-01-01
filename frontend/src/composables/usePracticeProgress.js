@@ -3,16 +3,16 @@ import api, { isRequestCanceled } from "../services/api";
 import { useAuthStore } from "../stores/auth";
 import { useUiStore } from "../stores/ui";
 import { extractApiError } from "../utils/format";
-import { guestProgressKey, readGuestProgress, updateGuestProgress, validProgress } from "../utils/training";
+import { bookmarkKey, guestProgressKey, readGuestProgress, updateGuestProgress, validProgress } from "../utils/training";
 
 export function usePracticeProgress() {
   const auth = useAuthStore();
   const ui = useUiStore();
   const owner = computed(() => auth.isAuthenticated ? auth.user?.id || "pending" : null);
   const items = shallowRef([]);
-  const lookup = computed(() => new Map(items.value.map((item) => [item.id, item])));
+  const lookup = computed(() => new Map(items.value.map((item) => [bookmarkKey(item), item])));
   function statusFor(entry) {
-    const saved = lookup.value.get(entry.id);
+    const saved = lookup.value.get(bookmarkKey(entry));
     return saved?.source_key && saved.source_key === entry.source_key ? saved.status : "";
   }
   const error = ref("");
@@ -55,9 +55,9 @@ export function usePracticeProgress() {
     try {
       if (account) {
         const endpoint = `/training/progress/${entry.id}/`;
-        const { data } = status ? await api.post(endpoint, { status, source_key: entry.source_key }) : await api.delete(endpoint);
+        const { data } = status ? await api.post(endpoint, { status, source_key: entry.source_key }) : await api.delete(endpoint, { params: { source_key: entry.source_key } });
         if (owner.value !== account) return false;
-        const rest = items.value.filter((item) => item.id !== entry.id);
+        const rest = items.value.filter((item) => bookmarkKey(item) !== bookmarkKey(entry));
         items.value = status ? [data, ...rest] : rest;
       } else {
         const next = updateGuestProgress(readGuestProgress(), entry, status);
@@ -119,10 +119,15 @@ export function usePracticeProgress() {
       const payload = pending.map(({ id, status, source_key }) => ({ id, status, source_key }));
       const { data } = await api.post("/training/progress/", payload);
       if (owner.value !== account) return;
-      const synced = new Set(data.confirmed);
-      const remaining = readGuestProgress().filter((item) =>
-        !synced.has(item.id) || !pending.some((row) =>
-          row.id === item.id && row.status === item.status && row.source_key === item.source_key
+      // An older API acknowledges only numeric IDs. Never drop an ambiguous
+      // local entry when a catalog has reused its number.
+      const accepted = data.confirmed_items || pending.filter(row =>
+        data.confirmed?.includes(row.id) && pending.filter(item => item.id === row.id).length === 1
+      );
+      const synced = new Set(accepted.map(bookmarkKey));
+      const remaining = readGuestProgress().filter(item =>
+        !synced.has(bookmarkKey(item)) || !pending.some(row =>
+          bookmarkKey(row) === bookmarkKey(item) && row.status === item.status
         )
       );
       localStorage.setItem(guestProgressKey, JSON.stringify(remaining));

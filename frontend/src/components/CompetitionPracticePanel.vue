@@ -3,7 +3,7 @@
     <details v-if="localItems.length" class="local-records">
       <summary>管理本机收藏（{{ localItems.length }} 场）</summary>
       <p>只移除这台设备的收藏，不影响账号。若场次下架，也可以在此移除。</p>
-      <div v-for="item in localItems" :key="item.id">
+      <div v-for="item in localItems" :key="bookmarkKey(item)">
         <span>{{ item.year }} {{ item.short_name }}</span>
         <button type="button" class="text-btn" :disabled="Boolean(saving)" @click="removeLocal(item)">移除本机收藏</button>
       </div>
@@ -155,7 +155,7 @@
               <p v-if="formatSource(row)">资料来源 {{ formatSource(row) }}</p>
               <div class="editor-actions">
                 <a v-if="safeExternalHref(row.official_url)" :href="safeExternalHref(row.official_url)" target="_blank" rel="noopener noreferrer">赛事官网 ↗</a>
-                <RouterLink v-if="!focusedPracticeId" :to="{ name: 'competitions', query: { tab: route.query.tab, practice: row.id, source: row.source_key } }">单场链接</RouterLink>
+                <RouterLink v-if="!focusedPracticeId" :to="{ name: 'competitions', query: { tab: route.query.tab, ...contestReference(row) } }">单场链接</RouterLink>
                 <button v-if="auth.isAuthenticated" type="button" class="text-btn" @click="startProposal(row)">提交修改</button>
                 <button v-if="auth.isManager" type="button" class="text-btn remove" :disabled="removingRowId === row.id" @click="removePracticeRow(row)">
                   {{ removingRowId === row.id ? "删除中…" : "删除" }}
@@ -254,6 +254,7 @@ import {
 } from "../utils/practiceFilters";
 import { extractApiError, formatDate } from "../utils/format";
 import { safeScrollIntoView } from "../utils/motion";
+import { bookmarkKey, contestReference } from "../utils/training";
 import { sanitizeHref } from "../utils/url";
 
 function safeExternalHref(url) {
@@ -393,7 +394,7 @@ const listParams = computed(() => {
   if (params.progress && !auth.isAuthenticated) {
     const ids = items.value.filter((item) => matchesProgress(item, params.progress)).map((item) => item.id);
     delete params.progress;
-    params.ids = ids.join(",");
+    params.ids = [...new Set(ids)].join(",");
   }
   return params;
 });

@@ -186,7 +186,7 @@ import { useAuthStore } from "../stores/auth";
 import { formatDate } from "../utils/format";
 import { useCompetitionZoneNav } from "../composables/useCompetitionZoneNav";
 import { useSectionNav } from "../composables/useSectionNav";
-import { zoneRoute } from "../utils/training";
+import { wikiSectionRoute, zoneRoute } from "../utils/training";
 import { seriesOptions, stageOptions } from "../utils/practiceFilters";
 
 const route = useRoute();
@@ -235,10 +235,7 @@ const scopeTabs = computed(() => {
 const { competitionZoneNav } = useCompetitionZoneNav();
 const { sectionNav } = useSectionNav();
 const suggestions = computed(() => {
-  const section = (name) => {
-    const item = sectionNav.value.find((row) => row.label.includes(name));
-    return item ? { name: "wiki", query: { category: item.slug } } : null;
-  };
+  const section = (name) => wikiSectionRoute(sectionNav.value, name);
   const entries = [
     { label: "新生入门", match: /入门|萌新|新手|怎么学|零基础|第一道题|阶段任务/i, to: { name: "wiki", query: { level: "start" } } },
     { label: "常见术语", match: /术语|缩写|黑话|ACM|WA|TLE|VP/i, to: section("常见术语") },

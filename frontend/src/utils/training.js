@@ -3,21 +3,38 @@ export const savedRecordTypes = ["planned", "reviewing", "reviewed"];
 
 export const guestProgressKey = "algowiki_guest_practice_v1";
 
+export const competitionLabel = "赛事资料";
+
+export function wikiSectionRoute(sections, title) {
+  const section = sections.find(row => row.label.includes(title));
+  return section ? { name: "wiki", query: { category: section.slug } } : null;
+}
+
+export function contestReference(item) {
+  return { practice: item.id, source: item.source_key };
+}
+
+export function bookmarkKey(item) {
+  return JSON.stringify([item.id, item.source_key || ""]);
+}
+
 export function validProgress(rows) {
   if (!Array.isArray(rows)) return [];
   const seen = new Set();
   return rows.filter((row) => {
-    if (!Number.isSafeInteger(row?.id) || row.id <= 0 || seen.has(row.id)) return false;
+    if (!Number.isSafeInteger(row?.id) || row.id <= 0) return false;
     if (!savedRecordTypes.includes(row.status)) return false;
     if (typeof row.short_name !== "string" || !Number.isInteger(row.year)) return false;
     if (row.source_key != null && (typeof row.source_key !== "string" || row.source_key.length > 200)) return false;
-    seen.add(row.id);
+    const key = bookmarkKey(row);
+    if (seen.has(key)) return false;
+    seen.add(key);
     return true;
   });
 }
 
 export function updateGuestProgress(rows, entry, status) {
-  const others = rows.filter((item) => item.id !== entry.id);
+  const others = rows.filter((item) => bookmarkKey(item) !== bookmarkKey(entry));
   if (!status) return others;
   const { id, year, short_name, source_key } = entry;
   return validProgress([{ id, year, short_name, source_key, status }, ...others]);
