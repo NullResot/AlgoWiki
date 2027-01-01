@@ -71,11 +71,11 @@
           rel="noopener noreferrer"
           class="team-member-card"
         >
-          <img class="team-avatar" loading="lazy" @error="fallbackAvatar" :src="resolveAvatar(member.avatar_url)" :alt="member.display_id" />
+          <AvatarImage class="team-avatar" loading="lazy" :src="resolveAvatar(member.avatar_url)" :alt="member.display_id" />
           <span class="team-id">{{ member.display_id }}</span>
         </a>
         <div v-else class="team-member-card">
-          <img class="team-avatar" loading="lazy" @error="fallbackAvatar" :src="resolveAvatar(member.avatar_url)" :alt="member.display_id" />
+          <AvatarImage class="team-avatar" loading="lazy" :src="resolveAvatar(member.avatar_url)" :alt="member.display_id" />
           <span class="team-id">{{ member.display_id }}</span>
         </div>
       </template>
@@ -84,6 +84,7 @@
 </template>
 
 <script setup>
+import AvatarImage from "./AvatarImage.vue";
 import { extractApiError as getErrorText } from "../utils/format";
 import { computed, onMounted, reactive, ref, watch } from "vue";
 import ImageUploadHelper from "./ImageUploadHelper.vue";
@@ -95,13 +96,6 @@ import { sanitizeHref } from "../utils/url";
 
 const auth = useAuthStore();
 const ui = useUiStore();
-function fallbackAvatar(event) {
-  const avatar = event.currentTarget;
-  if (avatar.getAttribute("src") !== "/wiki-assets/default-avatar.svg") {
-    avatar.src = "/wiki-assets/default-avatar.svg";
-  }
-}
-
 const teamMembers = ref([]);
 const loadingTeam = ref(true);
 const myTeamMember = ref(null);

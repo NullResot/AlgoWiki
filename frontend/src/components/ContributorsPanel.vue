@@ -21,9 +21,9 @@
             class="contributors-item"
             :title="contributorSummaryText(item)"
           >
-            <img
+            <AvatarImage
               class="contributors-avatar"
-              :src="avatarSrc(item.user)"
+              :src="item.user?.avatar_url"
               :alt="`${item.user?.username || '用户'} 头像`"
               loading="lazy"
             />
@@ -43,6 +43,7 @@
 </template>
 
 <script setup>
+import AvatarImage from "./AvatarImage.vue";
 import { computed, ref } from "vue";
 import { formatDate } from "../utils/format";
 
@@ -74,7 +75,6 @@ const props = defineProps({
 });
 
 const expanded = ref(Boolean(props.defaultExpanded));
-const DEFAULT_AVATAR_URL = "/wiki-assets/default-avatar.svg";
 
 const normalizedContributors = computed(() =>
   Array.isArray(props.contributors) ? props.contributors.filter((item) => item?.user) : []
@@ -98,10 +98,6 @@ function contributorSummaryText(item) {
     parts.push(`最近贡献 ${formatDate(item?.last_contributed_at)}`);
   }
   return parts.join(" · ");
-}
-
-function avatarSrc(user) {
-  return String(user?.avatar_url || "").trim() || DEFAULT_AVATAR_URL;
 }
 </script>
 
