@@ -73,7 +73,7 @@
         <h2 id="support-title">在 GitHub 支持 AlgoWiki</h2>
         <p>这份 Wiki 由社区共同维护。如果它帮到了你，欢迎给项目点一颗星。</p>
       </div>
-      <a class="star-link" href="https://github.com/NullResot/AlgoWiki" target="_blank" rel="noopener noreferrer" aria-label="去 GitHub 给 AlgoWiki 点 Star（在新标签页打开）">
+      <a class="star-link" href="https://github.com/NullResot/AlgoWiki" target="_blank" rel="noopener noreferrer" aria-label="去 GitHub 点 Star（在新标签页打开 AlgoWiki 官方仓库）">
         <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
           <path d="m12 1.7 3.18 6.56 7.25 1.04-5.25 5.08 1.25 7.17L12 18.13l-6.43 3.42 1.25-7.17L1.57 9.3l7.25-1.04z"/>
         </svg>
