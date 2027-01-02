@@ -262,6 +262,10 @@ onBeforeUnmount(() => {
 .upcoming h2 { font-size: 21px; margin: 0; }
 .upcoming header a, .schedule-state a { font-size: 14px; color: var(--accent); font-weight: 600; }
 .agenda { list-style: none; margin: 7px 0; padding: 0; display: grid; align-content: stretch; flex: 1; }
+/* One two-line contest title is common on the desktop home grid. */
+@media (min-width: 831px) {
+  .upcoming { min-height: 341px; }
+}
 .agenda-live { --time-width: 68px; }
 .agenda li { display: grid; grid-template-columns: minmax(var(--time-width, 52px), max-content) minmax(0,1fr) auto; align-items: center; gap: 13px; padding: 12px 0; }
 .agenda li + li { border-top: 1px solid var(--hairline); }

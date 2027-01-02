@@ -1,227 +1,99 @@
 <template>
   <section class="calendar-page">
-    <section class="calendar-controls card">
-      <div class="site-filter-toolbar">
-        <div class="site-filter-grid" role="group" aria-label="比赛平台筛选">
-          <button
-            type="button"
-            class="site-chip site-chip--all"
-            :class="{ 'site-chip--active': allSitesSelected }"
-            :aria-pressed="allSitesSelected"
-            @click="selectAllSites"
-          >
-            <span class="site-chip-name">全部平台</span>
-            <span class="site-chip-count tabular-nums">{{ totalContestCount }}</span>
-          </button>
-          <button
-            v-for="item in sourceOptions"
-            :key="item.key"
-            type="button"
-            class="site-chip"
-            :class="{ 'site-chip--active': !allSitesSelected && isSiteSelected(item.key) }"
-            :aria-pressed="!allSitesSelected && isSiteSelected(item.key)"
-            @click="toggleSite(item.key)"
-          >
-            <span class="site-chip-name">{{ item.name }}</span>
-            <span v-if="item.count" class="site-chip-count tabular-nums">{{ item.count }}</span>
-          </button>
-        </div>
-        <div v-if="taxonomy.latest_sync_at" class="calendar-sync-meta meta tabular-nums">
-          <span>最近同步：{{ formatDateTime(taxonomy.latest_sync_at) }}</span>
-          <button type="button" class="btn btn-mini" :disabled="loadingRows" @click="refreshAll">
-            {{ loadingRows ? "刷新中..." : "刷新" }}
-          </button>
-        </div>
+    <div class="calendar-controls">
+      <div class="site-filter-grid" role="group" aria-label="比赛平台筛选，可多选">
+        <button type="button" class="site-chip" :aria-pressed="allSitesSelected" @click="selectAllSites">
+          全部平台 <span>{{ totalContestCount }}</span>
+        </button>
+        <button v-for="item in sourceOptions" :key="item.key" type="button" class="site-chip"
+          :aria-pressed="!allSitesSelected && isSiteSelected(item.key)" @click="toggleSite(item.key)">
+          {{ item.name }} <span>{{ item.count }}</span>
+        </button>
       </div>
-    </section>
-
-    <SkeletonBlock
-      v-if="loadingRows && !rows.length"
-      :lines="6"
-      :line-height="20"
-      label="正在加载近期赛事日历"
-    />
-
-    <EmptyErrorState
-      v-else-if="loadError && !rows.length"
-      tone="error"
-      title="比赛日历加载失败"
-      :description="loadError"
-      action-label="重新加载"
-      :busy="loadingRows"
-      @action="refreshAll"
-    />
+      <div class="calendar-sync-meta">
+        <span v-if="taxonomy.latest_sync_at">最近同步 {{ calendarInstant(taxonomy.latest_sync_at) }}</span>
+        <span v-else>可同时选择多个平台</span>
+        <button class="refresh" type="button" :disabled="loadingRows || loadingTaxonomy" @click="refreshAll">
+          {{ loadingRows || loadingTaxonomy ? "刷新中…" : "刷新" }}
+        </button>
+      </div>
+    </div>
+    <SkeletonBlock v-if="loadingRows && !rows.length" :lines="6" :line-height="20" label="正在加载线上赛历" />
+    <EmptyErrorState v-else-if="loadError && !rows.length" tone="error" title="赛历加载失败"
+      :description="loadError" action-label="重新加载" :busy="loadingRows" @action="refreshAll" />
 
     <template v-else>
-      <section v-if="ongoingRows.length" class="calendar-section card">
+      <p v-if="loadError" role="status" class="notice">刷新未完成，以下仍是上次加载的赛程。</p>
+      <p v-if="requestedId && !requestedEvent && !loadingRows && !loadError" class="notice" role="status">
+        当前赛历里找不到这场比赛，可能已超出收录日期。
+        <button type="button" class="refresh" @click="clearEvent">查看全部</button>
+      </p>
+      <section v-for="group in groups" :key="group.id" class="calendar-section"
+        :aria-labelledby="'calendar-' + group.id" :aria-busy="loadingRows">
         <header class="section-head">
-          <div>
-            <h2 class="section-title">正在进行</h2>
-            <p class="meta">按结束时间从近到远排序。</p>
-          </div>
-          <span class="pill tabular-nums">{{ ongoingRows.length }}</span>
+          <h2 :id="'calendar-' + group.id">
+            <i v-if="group.id === 'live'" aria-hidden="true"></i>
+            {{ group.title }}<span class="count">{{ group.rows.length }}</span>
+          </h2>
+          <button v-if="group.id === 'past' && group.rows.length" class="refresh" type="button"
+            :aria-expanded="showPast" aria-controls="past-events" @click="showPast = !showPast">
+            {{ showPast ? "收起已结束的比赛" : "展开已结束的比赛" }}
+          </button>
         </header>
-        <div class="table-shell">
-          <table class="contest-table">
-            <thead>
-              <tr>
-                <th>比赛网站</th>
-                <th>比赛名字</th>
-                <th>开始时间 - 结束时间</th>
-                <th>持续时间</th>
-                <th>操作</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr v-for="item in ongoingRows" :key="rowKey(item)">
-                <td data-label="比赛网站">
-                  <span class="site-badge">{{ siteLabel(item.source_site) }}</span>
-                </td>
-                <td data-label="比赛名字">
-                  <div class="title-cell">
-                    <strong>{{ item.title }}</strong>
-                    <span v-if="item.organizer" class="meta">{{ item.organizer }}</span>
-                  </div>
-                </td>
-                <td class="tabular-nums" data-label="开始时间 - 结束时间">{{ timeRange(item) }}</td>
-                <td class="tabular-nums" data-label="持续时间">{{ duration(item) }}</td>
-                <td data-label="操作">
-                  <a
-                    v-if="resolveContestUrl(item)"
-                    class="table-link"
-                    :href="resolveContestUrl(item)"
-                    target="_blank"
-                    rel="noopener noreferrer"
-                  >前往比赛</a>
-                  <span v-else class="meta">-</span>
-                </td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
-      </section>
-
-      <section class="calendar-section card" :class="{ 'is-loading': loadingRows }">
-        <header class="section-head">
-          <div>
-            <h2 class="section-title">即将开始</h2>
-            <p class="meta">按距离当前时间从近到远排序。</p>
-          </div>
-          <span class="pill tabular-nums">{{ upcomingRows.length }}</span>
-        </header>
-        <div class="table-shell">
-          <table class="contest-table">
-            <thead>
-              <tr>
-                <th>比赛网站</th>
-                <th>比赛名字</th>
-                <th>开始时间 - 结束时间</th>
-                <th>持续时间</th>
-                <th>操作</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr v-for="item in upcomingRows" :key="rowKey(item)">
-                <td data-label="比赛网站">
-                  <span class="site-badge">{{ siteLabel(item.source_site) }}</span>
-                </td>
-                <td data-label="比赛名字">
-                  <div class="title-cell">
-                    <strong>{{ item.title }}</strong>
-                    <span v-if="item.organizer" class="meta">{{ item.organizer }}</span>
-                  </div>
-                </td>
-                <td class="tabular-nums" data-label="开始时间 - 结束时间">{{ timeRange(item) }}</td>
-                <td class="tabular-nums" data-label="持续时间">{{ duration(item) }}</td>
-                <td data-label="操作">
-                  <div class="contest-actions">
-                  <a
-                    v-if="resolveContestUrl(item)"
-                    class="table-link"
-                    :href="resolveContestUrl(item)"
-                    target="_blank"
-                    rel="noopener noreferrer"
-                  >前往比赛</a>
-                  <span v-else class="meta">-</span>
-                  <CalendarDownload :event="item" />
-                  </div>
-                </td>
-              </tr>
-              <tr v-if="!upcomingRows.length" class="empty-row">
-                <td colspan="5">当前所选平台暂无即将开始的比赛。</td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
-      </section>
-
-      <section class="calendar-section card" :class="{ 'is-loading': loadingRows }">
-        <header class="section-head">
-          <div>
-            <h2 class="section-title">已经结束</h2>
-            <p class="meta">按距离当前时间从近到远排序。</p>
-          </div>
-          <span class="pill tabular-nums">{{ finishedRows.length }}</span>
-        </header>
-        <div class="table-shell">
-          <table class="contest-table">
-            <thead>
-              <tr>
-                <th>比赛网站</th>
-                <th>比赛名字</th>
-                <th>开始时间 - 结束时间</th>
-                <th>持续时间</th>
-                <th>操作</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr v-for="item in finishedRows" :key="rowKey(item)">
-                <td data-label="比赛网站">
-                  <span class="site-badge">{{ siteLabel(item.source_site) }}</span>
-                </td>
-                <td data-label="比赛名字">
-                  <div class="title-cell">
-                    <strong>{{ item.title }}</strong>
-                    <span v-if="item.organizer" class="meta">{{ item.organizer }}</span>
-                  </div>
-                </td>
-                <td class="tabular-nums" data-label="开始时间 - 结束时间">{{ timeRange(item) }}</td>
-                <td class="tabular-nums" data-label="持续时间">{{ duration(item) }}</td>
-                <td data-label="操作">
-                  <a
-                    v-if="resolveContestUrl(item)"
-                    class="table-link"
-                    :href="resolveContestUrl(item)"
-                    target="_blank"
-                    rel="noopener noreferrer"
-                  >前往比赛</a>
-                  <span v-else class="meta">-</span>
-                </td>
-              </tr>
-              <tr v-if="!finishedRows.length" class="empty-row">
-                <td colspan="5">当前所选平台暂无已结束的近期比赛。</td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
+        <p v-if="!group.rows.length" class="no-events">
+          {{ group.id === "past" ? "暂无已结束的比赛。" : "所选平台暂无即将开始的比赛。" }}
+          <button v-if="!allSitesSelected" type="button" class="refresh" @click="selectAllSites">查看全部平台</button>
+        </p>
+        <ol v-else v-show="group.id !== 'past' || showPast" :id="group.id + '-events'" class="event-list">
+          <li v-for="event in group.rows" :key="rowKey(event)" :id="'calendar-event-' + event.id"
+            class="contest-row" :class="{ focused: event.id === requestedId }" tabindex="-1">
+            <div class="when">
+              <time :datetime="event.start_time">{{ event.period.day }}</time>
+              <span>{{ event.period.hours }}</span>
+            </div>
+            <div class="event-info">
+              <h3>{{ event.title }}</h3>
+              <div class="event-meta">
+                <span class="site-badge">{{ siteLabel(event.source_site) }}</span>
+                <span>{{ duration(event) }}</span>
+                <span v-if="event.organizer && event.organizer !== siteLabel(event.source_site)">{{ event.organizer }}</span>
+              </div>
+            </div>
+            <div class="contest-actions">
+              <a v-if="event.link" :href="event.link" class="table-link" target="_blank" rel="noopener noreferrer"
+                :aria-label="'赛事官网，' + event.title + '（在新标签页打开）'">赛事官网 <span aria-hidden="true">↗</span></a>
+              <span v-else class="unavailable">暂无官网</span>
+              <CalendarDownload v-if="group.id !== 'past'" :event="event" />
+            </div>
+          </li>
+        </ol>
       </section>
     </template>
   </section>
 </template>
 
 <script setup>
-import { computed, onBeforeUnmount, onMounted, ref } from "vue";
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
+import { useRoute, useRouter } from "vue-router";
 
 import EmptyErrorState from "../components/EmptyErrorState.vue";
 import SkeletonBlock from "../components/SkeletonBlock.vue";
 import { useRequestControllers } from "../composables/useRequestControllers";
 import api, { isRequestCanceled } from "../services/api";
 import { useUiStore } from "../stores/ui";
-import { extractApiError, formatDateTime, formatDurationZh } from "../utils/format";
-import { contestUrl } from "../utils/contestCalendar";
+import { extractApiError, formatDurationZh } from "../utils/format";
+import { calendarInstant, calendarPeriod, contestUrl } from "../utils/contestCalendar";
+import { safeScrollIntoView } from "../utils/motion";
 import CalendarDownload from "../components/training/CalendarDownload.vue";
 
 const ui = useUiStore();
+const route = useRoute();
+const router = useRouter();
+const showPast = ref(false);
+const requestedId = computed(() => {
+  const value = route.query.event;
+  return typeof value === "string" && /^[1-9]\d*$/.test(value) && Number.isSafeInteger(Number(value)) ? Number(value) : null;
+});
 
 const defaultSources = [
   { key: "codeforces", name: "Codeforces", count: 0 },
@@ -236,7 +108,8 @@ const taxonomy = ref({
   latest_sync_at: "",
 });
 const rows = ref([]);
-const loadingRows = ref(false);
+const requestedEvent = computed(() => requestedId.value ? rows.value.find(item => item.id === requestedId.value) : null);
+const loadingRows = ref(true);
 const loadingTaxonomy = ref(false);
 const loadError = ref("");
 const selectedSites = ref(defaultSources.map((item) => item.key));
@@ -271,7 +144,9 @@ async function fetchAll(path, params = {}, signal) {
       break;
     }
     merged.push(...extractRows(data));
-    page = nextPageFromUrl(data?.next);
+    const next = nextPageFromUrl(data?.next);
+    if (next && next <= page) throw new Error("日历分页异常");
+    page = next;
   }
   return merged;
 }
@@ -285,6 +160,13 @@ const sourceOptions = computed(() => {
       count: Number(item.count || 0),
       name: item.name || map.get(item.key).name,
     });
+  }
+  if (rows.value.length) {
+    for (const site of map.values()) site.count = 0;
+    for (const event of rows.value) {
+      const site = map.get(event.source_site);
+      if (site) site.count++;
+    }
   }
   return [...map.values()];
 });
@@ -344,7 +226,7 @@ const allSitesSelected = computed(() => {
 });
 
 const totalContestCount = computed(() =>
-  Number(taxonomy.value?.count || rows.value.length || 0),
+  Number(rows.value.length || taxonomy.value?.count || 0),
 );
 
 function duration(item) {
@@ -364,14 +246,34 @@ function duration(item) {
   return item?.duration_label || "-";
 }
 
-function timeRange(item) {
-  if (item?.time_range_label) return item.time_range_label;
-  return `${formatDateTime(item?.start_time)} - ${formatDateTime(item?.end_time)}`;
+const groups = computed(() => [
+  { id: "live", title: "正在进行", rows: ongoingRows.value },
+  { id: "future", title: "即将开始", rows: upcomingRows.value },
+  { id: "past", title: "已经结束", rows: finishedRows.value },
+].filter(group => group.id !== "live" || group.rows.length).map(group => ({
+  ...group,
+  rows: group.rows.map(item => ({
+    ...item, period: calendarPeriod(item, nowTick.value), link: contestUrl(item, nowTick.value),
+  })),
+})));
+
+function clearEvent() {
+  if (!requestedId.value) return;
+  const query = { ...route.query };
+  delete query.event;
+  router.replace({ query });
 }
 
-function resolveContestUrl(item) {
-  return contestUrl(item, nowTick.value);
-}
+watch(requestedEvent, async (event, previous) => {
+  if (!event || event.id === previous?.id) return;
+  if (!isSiteSelected(event.source_site)) selectedSites.value = sourceOptions.value.map(site => site.key);
+  if (toTimeMs(event.end_time) <= nowTick.value) showPast.value = true;
+  await nextTick();
+  if (requestedId.value !== event.id) return;
+  const target = document.getElementById("calendar-event-" + event.id);
+  target?.focus({ preventScroll: true });
+  safeScrollIntoView(target, { block: "center" });
+}, { flush: "post" });
 
 function isSiteSelected(key) {
   return selectedSites.value.includes(key);
@@ -379,6 +281,7 @@ function isSiteSelected(key) {
 
 function toggleSite(key) {
   if (!key) return;
+  clearEvent();
   const allKeys = sourceOptions.value.map((item) => item.key);
   if (allSitesSelected.value) {
     selectedSites.value = [key];
@@ -394,6 +297,7 @@ function toggleSite(key) {
 }
 
 function selectAllSites() {
+  clearEvent();
   selectedSites.value = sourceOptions.value.map((item) => item.key);
 }
 
@@ -451,289 +355,86 @@ async function refreshAll() {
   await Promise.all([loadTaxonomy(), loadRows()]);
 }
 
-function startClock() {
-  stopClock();
-  ticker = window.setInterval(() => {
-    nowTick.value = Date.now();
-  }, 60000);
+function updateClock() {
+  if (document.hidden) return;
+  const before = nowTick.value;
+  const now = Date.now();
+  nowTick.value = now;
+  const end = toTimeMs(requestedEvent.value?.end_time);
+  if (before < end && now >= end) showPast.value = true;
 }
 
-function stopClock() {
-  if (ticker) {
-    window.clearInterval(ticker);
-    ticker = null;
-  }
-}
-
-onMounted(async () => {
-  startClock();
-  await refreshAll();
+onMounted(() => {
+  updateClock();
+  ticker = window.setInterval(updateClock, 30000);
+  document.addEventListener("visibilitychange", updateClock);
+  refreshAll();
 });
 
 onBeforeUnmount(() => {
-  stopClock();
+  window.clearInterval(ticker);
+  document.removeEventListener("visibilitychange", updateClock);
 });
 </script>
 
 <style scoped>
-.calendar-page {
-  width: min(1440px, 100%);
-  margin: 0 auto;
-  display: grid;
-  gap: 16px;
+.calendar-page { width: min(1360px, 100%); margin-inline: auto; display: grid; gap: 22px; }
+.calendar-controls { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 6px 14px; }
+.site-filter-grid, .calendar-sync-meta, .event-meta, .contest-actions, .section-head, h2, .site-chip {
+  display: flex; align-items: center;
 }
-
-.calendar-controls,
-.calendar-section {
-  border: 0;
-  border-radius: 0;
-  background: transparent;
-  box-shadow: none;
-  backdrop-filter: none;
+.site-filter-grid { gap: 8px; flex-wrap: wrap; }
+.site-chip { min-height: 42px; justify-content: center; gap: 8px; padding: 8px 15px;
+  font: inherit; font-size: 14px; font-weight: 600; color: var(--text-strong); border-radius: var(--radius-md);
+  background: var(--surface); border: 1px solid var(--hairline-strong); cursor: pointer; }
+.site-chip span, .count { font-size: 13px; font-weight: 500; font-variant-numeric: tabular-nums; }
+.site-chip:hover, .site-chip[aria-pressed=true] { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); }
+.site-chip[aria-pressed=true] { box-shadow: inset 0 0 0 1px var(--accent); }
+.calendar-sync-meta, .no-events, .notice, .unavailable { color: var(--muted); font-size: 14px; }
+.calendar-sync-meta { flex-wrap: wrap; gap: 6px 18px; }
+.refresh, .table-link { color: var(--link); font: inherit; font-weight: 600; font-size: 14px; cursor: pointer; }
+.refresh { padding: 5px 0; background: transparent; border: 0; min-height: 36px; }
+.refresh:disabled { cursor: wait; opacity: .7; }
+.refresh:hover:not(:disabled), .table-link:hover { text-decoration: underline; text-underline-offset: 3px; }
+.section-head { gap: 10px; justify-content: space-between; margin-bottom: 10px; }
+h2, h3, p { margin: 0; }
+h2 { gap: 9px; color: var(--text-strong); font-size: 21px; font-weight: 700; }
+h2 i { width: 9px; height: 9px; border-radius: 50%; background: var(--accent); }
+.count { border-radius: 6px; padding: 3px 7px; color: var(--muted); background: var(--surface-soft); }
+.no-events { padding: 16px 0; border-top: 1px solid var(--hairline); }
+.notice { padding: 10px 16px; background: var(--surface-soft); border-radius: var(--radius-md); }
+.event-list { padding: 0; margin: 0; list-style: none; border: 1px solid var(--panel-border); border-radius: var(--radius-lg); background: var(--surface); }
+.contest-row { display: grid; grid-template-columns: minmax(156px, 17%) minmax(0, 1fr) auto;
+  padding: 18px 22px; gap: 20px; align-items: center; scroll-margin-top: 96px; }
+.contest-row + .contest-row { border-top: 1px solid var(--hairline); }
+.contest-row:first-child { border-radius: var(--radius-lg) var(--radius-lg) 0 0; }
+.contest-row:last-child { border-bottom-left-radius: var(--radius-lg); border-bottom-right-radius: var(--radius-lg); }
+.contest-row.focused { background: var(--accent-soft); box-shadow: inset 4px 0 var(--accent); }
+.when { display: grid; gap: 6px; font-size: 14px; font-variant-numeric: tabular-nums; color: var(--text-soft); }
+.when time { color: var(--text-strong); font-weight: 650; font-size: 16px; }
+.event-info { display: grid; gap: 7px; overflow-wrap: anywhere; }
+h3 { font-size: 17px; color: var(--text-strong); font-weight: 650; line-height: 1.45; }
+.event-meta { flex-wrap: wrap; color: var(--muted); font-size: 13px; gap: 5px 12px; }
+.site-badge { padding: 3px 8px; border-radius: 5px; color: var(--accent); font-weight: 650; background: var(--accent-soft); }
+.contest-actions { gap: 16px; }
+.table-link { display: inline-flex; gap: 5px; min-height: 40px; align-items: center; }
+@media (max-width: 840px) {
+  .calendar-page { gap: 16px; }
+  .calendar-controls { display: grid; gap: 6px; }
+  .site-filter-grid { gap: 6px; }
+  .site-chip { min-height: 38px; gap: 6px; padding: 6px 11px; font-size: 13px; }
+  .site-chip span { font-size: 12px; }
+  .calendar-sync-meta { justify-content: space-between; font-size: 13px; }
+  h2 { font-size: 18px; }
+  .contest-row { grid-template-columns: 1fr; gap: 10px; padding: 14px 16px; }
+  .when { display: flex; gap: 4px 12px; align-items: baseline; flex-wrap: wrap; }
+  .when time { color: var(--accent); font-size: 15px; }
+  h3 { font-size: 16px; }
+  .contest-actions { justify-content: space-between; }
+  .contest-actions :deep(.calendar-save), .table-link { min-height: 42px; }
 }
-
-.calendar-controls {
-  padding: 0 0 18px;
-}
-
-.calendar-section {
-  padding: 18px 0 0;
-  border-top: 1px solid color-mix(in srgb, var(--hairline) 84%, transparent);
-  transition: opacity var(--dur-fast, 150ms) var(--ease-standard, ease);
-}
-
-.calendar-section.is-loading {
-  opacity: 0.56;
-  pointer-events: none;
-}
-
-.section-head {
-  display: flex;
-  justify-content: space-between;
-  align-items: flex-start;
-  gap: 16px;
-  padding-bottom: 12px;
-  border-bottom: 1px solid color-mix(in srgb, var(--hairline) 84%, transparent);
-}
-
-.site-filter-toolbar {
-  display: grid;
-  gap: 10px;
-}
-
-.calendar-sync-meta {
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  flex-wrap: wrap;
-  gap: 10px;
-  font-size: 13px;
-}
-
-.site-filter-grid {
-  display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
-  gap: 10px;
-}
-
-.site-chip {
-  border: 1px solid var(--button-border);
-  border-radius: var(--radius-md);
-  background: transparent;
-  color: var(--text-strong);
-  padding: 12px 16px;
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 10px;
-  cursor: pointer;
-  transition:
-    transform var(--dur-fast, 150ms) var(--ease-out, ease),
-    border-color var(--dur-fast, 150ms) var(--ease-standard, ease),
-    background-color var(--dur-fast, 150ms) var(--ease-standard, ease);
-}
-
-@media (hover: hover) {
-  .site-chip:hover {
-    transform: translate3d(0, -1px, 0);
-    border-color: color-mix(in srgb, var(--accent) 40%, var(--button-border));
-  }
-}
-
-.site-chip:active {
-  transform: scale(0.975);
-  transition-duration: var(--dur-press, 90ms);
-}
-
-.site-chip--active {
-  border-color: color-mix(in srgb, var(--accent) 62%, transparent);
-  background: color-mix(in srgb, var(--accent) 18%, var(--surface-strong));
-  color: var(--accent);
-}
-
-.site-chip--active:hover {
-  background: color-mix(in srgb, var(--accent) 24%, var(--surface-strong));
-  border-color: color-mix(in srgb, var(--accent) 78%, transparent);
-}
-
-.site-chip-name {
-  font-weight: 800;
-}
-
-.site-chip-count {
-  font-size: 12px;
-  color: var(--text-quiet);
-  font-weight: 700;
-}
-
-.site-chip--active .site-chip-count {
-  color: var(--accent);
-}
-
-.table-shell {
-  margin-top: 14px;
-  overflow-x: auto;
-  padding-top: 0;
-}
-
-.contest-table {
-  width: 100%;
-  border-collapse: collapse;
-}
-
-.contest-table th,
-.contest-table td {
-  border: 0;
-  border-bottom: 1px solid color-mix(in srgb, var(--hairline-strong) 88%, transparent);
-  padding: 10px 12px;
-  vertical-align: top;
-}
-
-.contest-table th + th,
-.contest-table td + td {
-  border-left: 1px solid color-mix(in srgb, var(--hairline) 92%, transparent);
-}
-
-.contest-table thead th {
-  background: var(--table-head-bg);
-  text-align: left;
-  font-size: 13px;
-  letter-spacing: 0.04em;
-}
-
-.contest-table tbody tr:hover {
-  background: color-mix(in srgb, var(--accent) 6%, transparent);
-}
-
-.site-badge {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-width: 92px;
-  padding: 6px 10px;
-  border-radius: 999px;
-  background: var(--pill-bg);
-  color: var(--pill-text);
-  font-size: 13px;
-  font-weight: 700;
-}
-
-.title-cell {
-  display: grid;
-  gap: 4px;
-}
-
-.title-cell strong {
-  color: var(--text-strong);
-  line-height: 1.45;
-}
-
-.contest-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
-.table-link {
-  color: var(--link);
-  text-decoration: underline;
-  text-underline-offset: 2px;
-  white-space: nowrap;
-}
-
-.table-link:visited {
-  color: var(--link-visited);
-}
-
-.empty-row td {
-  text-align: center;
-  color: var(--text-quiet);
-  background: var(--surface-soft);
-}
-
-@media (max-width: 1100px) {
-  .site-filter-grid {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
-}
-
-@media (max-width: 760px) {
-  .section-head {
-    flex-direction: column;
-  }
-
-  .calendar-sync-meta {
-    justify-content: space-between;
-  }
-
-  .site-filter-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-
-  .site-chip--all {
-    grid-column: 1 / -1;
-  }
-
-  .contest-table thead {
-    display: none;
-  }
-
-  .contest-table,
-  .contest-table tbody {
-    display: grid;
-    gap: 10px;
-  }
-
-  .contest-table tr {
-    display: grid;
-    gap: 8px;
-    padding: 12px;
-    border: 1px solid var(--panel-border);
-    border-radius: var(--radius-md);
-    background: var(--surface-strong);
-  }
-
-  .contest-table td {
-    border: 0;
-    padding: 0;
-    display: grid;
-    grid-template-columns: minmax(94px, 110px) minmax(0, 1fr);
-    gap: 10px;
-  }
-
-  .contest-table td + td {
-    border-left: 0;
-  }
-
-  .contest-table td::before {
-    content: attr(data-label);
-    color: var(--text-quiet);
-    font-size: 12px;
-    font-weight: 700;
-  }
-
-  .empty-row td {
-    display: block;
-    text-align: left;
-  }
-
-  .empty-row td::before {
-    display: none;
-  }
+@media (max-width: 375px) {
+  .site-chip { padding-inline: 8px; }
+  .contest-row { padding-inline: 12px; }
 }
 </style>

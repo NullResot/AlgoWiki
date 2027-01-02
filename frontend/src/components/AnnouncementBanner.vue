@@ -1,6 +1,6 @@
 <template>
-  <Transition name="aw-collapse">
-    <div v-if="visible && announcement" class="announcement-banner" role="region" aria-label="站内重要公告">
+  <div v-if="visible || (checkingCandidate && reserve)" class="announcement-slot">
+    <div v-if="visible && announcement" class="announcement-banner" role="region" aria-label="站内公告">
       <button class="banner-main" type="button" @click="openAnnouncement">
         <span class="banner-level" :class="`banner-level--${announcement.level || 'normal'}`">
           {{ levelLabel }}
@@ -11,29 +11,32 @@
       <button v-if="showCandidate && announcement.requires_ack" class="banner-ack" type="button" @click="acknowledge">我已知晓</button>
       <button v-else class="banner-close" type="button" aria-label="关闭公告横幅" @click="dismissBanner">×</button>
     </div>
-  </Transition>
+    <div v-else class="banner-pending" aria-hidden="true"></div>
+  </div>
 </template>
 
 <script setup>
-import { computed, onMounted, ref, watch } from "vue";
+import { computed, ref, watch } from "vue";
 import { useRouter } from "vue-router";
 
-import api from "../services/api";
 import { useAuthStore } from "../stores/auth";
 import { useUiStore } from "../stores/ui";
 
 const auth = useAuthStore();
 const router = useRouter();
 const ui = useUiStore();
-const props = defineProps({ candidate: { type: Object, default: null } });
+const props = defineProps({
+  candidate: { type: Object, default: null },
+  banner: { type: Object, default: null },
+  checkingCandidate: Boolean,
+});
 const emit = defineEmits(["open", "acknowledge"]);
-const banner = ref(null);
+const reserve = ref(true);
 const showCandidate = computed(() => Boolean(props.candidate) && (
-  !banner.value || banner.value.id === props.candidate.id ||
-  !["important", "emergency"].includes(banner.value.level)
+  !props.banner || props.banner.id === props.candidate.id ||
+  !["important", "emergency"].includes(props.banner.level)
 ));
-const announcement = computed(() => showCandidate.value ? props.candidate : banner.value);
-let bannerRequest = 0;
+const announcement = computed(() => showCandidate.value ? props.candidate : props.banner);
 const dismissedKey = ref("");
 
 const visible = computed(() => {
@@ -56,15 +59,14 @@ function storageKey(id) {
   return `announcement_banner_${mode}_${id}`;
 }
 
-async function loadBanner() {
-  const current = ++bannerRequest;
+watch(() => storageKey("layout"), key => {
+  // A single account-scoped layout bit, never a cached notice or acknowledgement.
   try {
-    const { data } = await api.get("/announcements/banner/");
-    if (current === bannerRequest) banner.value = data?.id ? data : null;
+    reserve.value = localStorage.getItem(key) !== "0";
   } catch {
-    if (current === bannerRequest) banner.value = null;
+    reserve.value = true;
   }
-}
+}, { immediate: true });
 
 watch(() => [auth.user?.id, announcement.value?.id], () => {
   const key = storageKey(announcement.value?.id);
@@ -119,20 +121,22 @@ async function openAnnouncement() {
   });
 }
 
-onMounted(() => {
-  loadBanner();
-});
-
-watch(
-  () => auth.isAuthenticated,
-  () => {
-    loadBanner();
+watch([visible, () => props.checkingCandidate], ([shown, waiting]) => {
+  if (waiting) return;
+  reserve.value = shown;
+  try {
+    localStorage.setItem(storageKey("layout"), shown ? "1" : "0");
+  } catch {
+    // The actual announcement always follows the current API response.
   }
-);
+}, { flush: "post" });
 </script>
 
 <style scoped>
+.announcement-slot { min-height: 47px; }
+.banner-pending { min-height: 47px; background: var(--surface-page); }
 .announcement-banner {
+  min-height: 47px;
   display: flex;
   align-items: stretch;
   justify-content: center;

@@ -109,7 +109,7 @@ export function resolveZoneTab(sections, requested, query = {}) {
   const visible = sections.filter((item) => item.is_visible !== false);
   const key = String(requested || "").trim();
   const byKey = visible.find((item) => item.key === key);
-  const intent = [["practice", "practice"], ["notice", "notice"], ["schedule", "schedule"], ["trick", "tricks"]]
+  const intent = [["practice", "practice"], ["notice", "notice"], ["schedule", "schedule"], ["trick", "tricks"], ["event", "calendar"]]
     .find(([field]) => /^[1-9]\d*$/.test(String(query[field] || "")))?.[1];
   const builtin = (view) => visible.find((item) => item.target_type === "builtin" && item.builtin_view === view);
   if (intent && !byKey) return builtin(intent)?.key || "";

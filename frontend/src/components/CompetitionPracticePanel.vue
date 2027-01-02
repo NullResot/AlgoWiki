@@ -46,12 +46,12 @@
     <div class="practice-actions">
       <div class="results-summary" role="status">
         <strong>{{ loadingRows ? "查找中…" : rowsError ? "加载失败" : "找到 " + total + " 条资料" }}</strong>
+        <span v-if="progressError">{{ progressError }} <button class="text-btn" type="button" @click="refreshProgress">重试</button></span>
+        <span v-else>{{ auth.isAuthenticated ? "收藏仅自己可见，可跨设备查看" : "收藏保存在本机，登录后可导入" }}</span>
         <button
           v-if="foldedCount && !loadingRows && !rowsError" class="text-btn show-copies" type="button"
           :aria-expanded="showCopies" aria-controls="practice-results" @click="showCopies = !showCopies"
         >{{ showCopies ? "收起同场资料" : "展开同场资料（" + foldedCount + "）" }}</button>
-        <span v-if="progressError">{{ progressError }} <button class="text-btn" type="button" @click="refreshProgress">重试</button></span>
-        <span v-else>{{ auth.isAuthenticated ? "收藏仅自己可见，可跨设备查看" : "游客收藏仅存本机，登录后可导入账号" }}</span>
         <button v-if="guestCount" type="button" class="text-btn" :disabled="loadingProgress || Boolean(saving)" @click="importGuestProgress">
           导入游客收藏（{{ guestCount }}）
         </button>
@@ -189,7 +189,7 @@
         </article>
       </template>
     </section>
-    <nav v-if="!focusedPracticeId && (filters.page > 1 || hasNext)" class="practice-pagination" aria-label="补题列表翻页">
+    <nav v-if="!focusedPracticeId && (filters.page > 1 || hasNext)" class="practice-pagination" aria-label="赛事资料翻页">
       <button type="button" class="btn" :disabled="loadingRows || filters.page <= 1" @click="turnPage(-1)">上一页</button>
       <span>第 {{ filters.page }} 页</span>
       <button type="button" class="btn" :disabled="loadingRows || !hasNext" @click="turnPage(1)">下一页</button>
@@ -507,8 +507,8 @@ function hasProposalDraft() {
 async function confirmResetProposalForm() {
   if (hasProposalDraft()) {
     const confirmed = await ui.confirm({
-      title: "清空补题申请表单",
-      message: "确认清空当前填写的补题申请内容吗？",
+      title: "清空赛事资料申请表单",
+      message: "确认清空当前填写的赛事资料申请内容吗？",
       confirmText: "清空",
       cancelText: "继续填写",
       tone: "danger",
@@ -628,8 +628,8 @@ async function removePracticeRow(row) {
   if (!auth.isManager || !row?.id || removingRowId.value) return;
   const label = row.short_name || row.official_name || `#${row.id}`;
   const confirmed = await ui.confirm({
-    title: "删除补题条目",
-    message: `确认删除补题条目“${label}”吗？此操作不可撤销。`,
+    title: "删除赛事资料",
+    message: `确认删除赛事资料“${label}”吗？此操作不可撤销。`,
     confirmText: "确认删除",
     cancelText: "保留",
     tone: "danger",
@@ -644,7 +644,7 @@ async function removePracticeRow(row) {
     if (String(proposalForm.target_entry || "") === String(row.id)) {
       resetProposalForm();
     }
-    ui.success("补题条目已删除");
+    ui.success("赛事资料已删除");
     await Promise.all([
       loadTaxonomy(),
       loadRows(),
@@ -652,7 +652,7 @@ async function removePracticeRow(row) {
       auth.isManager ? loadProposals() : Promise.resolve(),
     ]);
   } catch (error) {
-    ui.error(extractApiError(error, "删除补题条目失败"));
+    ui.error(extractApiError(error, "删除赛事资料失败"));
   } finally {
     removingRowId.value = null;
   }
@@ -710,7 +710,8 @@ onMounted(async () => {
 .filter-selects select { width: auto; min-width: 0; font-size: 14px; min-height: 42px; }
 .has-links { cursor: pointer; color: var(--text-soft); font-size: 14px; gap: 6px; min-height: 36px; }
 .has-links input { accent-color: var(--accent); width: 16px; height: 16px; }
-.results-summary { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 16px; }
+.results-summary { display: flex; align-items: center; min-height: 36px; flex-wrap: wrap; gap: 6px 16px; }
+.results-summary strong { min-width: 8.5em; font-variant-numeric: tabular-nums; }
 .results-summary span { font-size: 13px; color: var(--muted); }
 .results-summary .show-copies { font-size: 14px; padding-inline: 0; min-height: 34px; justify-self: start; }
 .practice-results { min-width: 0; scroll-margin-top: 90px; border: 1px solid var(--panel-border); background: var(--surface); border-radius: var(--radius-md); }
@@ -769,8 +770,12 @@ onMounted(async () => {
   .keyword input { font-size: 14px; }
   .filter-selects { width: 100%; gap: 6px; }
   .filter-selects select { flex: 1 1 0; padding: 6px; font-size: 13px; }
-  .results-summary { display: grid; gap: 2px; }
-  .practice-actions { gap: 6px; }
+  .results-summary { display: grid; grid-template-columns: max-content 1fr; gap: 2px 10px; }
+  .results-summary strong { min-width: 0; font-size: 15px; display: flex; align-items: center; min-height: 36px; }
+  .results-summary span { grid-column: 1 / -1; }
+  .results-summary .show-copies { grid-area: 1 / 2; white-space: normal; text-align: left; line-height: 1.35; }
+  .practice-actions { gap: 5px 8px; align-items: start; }
+  .practice-actions .editor-actions { min-height: 36px; }
   .round { padding: 12px; }
   .round-info { flex-wrap: wrap; gap: 2px 8px; }
   .round-links a { min-height: 40px; }
