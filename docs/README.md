@@ -2,6 +2,8 @@
 
 当前产品定位与操作变更见[知识库首页、赛事收藏和今日话题](research/wiki-portal.md)。
 
+[赛事投稿、审核和校园网体验](research/reader-and-campus.md)记录阅读接口对照、审核差异、通知定位和等待提示。[历年赛事出处](research/contest-references.md)记录 94 个公开榜单、校方报道与日期核对。
+
 [搜索、赛程与社区体验复核](research/student-navigation-2027-01-02.md)记录新一轮改动、测量方法和复测任务。前一轮记录见[优化待办与发布交接](research/optimization-backlog-2027-01-01.md)。
 
 本目录按“先理解项目，再部署，再运维”的顺序组织。
