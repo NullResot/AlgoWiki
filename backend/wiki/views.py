@@ -154,6 +154,7 @@ from .serializers import (
     ArticleDetailSerializer,
     ArticleSerializer,
     CategorySerializer,
+    CalendarReaderSerializer,
     CompetitionCalendarEventSerializer,
     CompetitionNoticeOutlineSerializer,
     CompetitionNoticeSerializer,
@@ -14673,7 +14674,9 @@ class CompetitionCalendarEventViewSet(viewsets.ReadOnlyModelViewSet):
     permission_classes = [AllowAny]
 
     def get_queryset(self):
-        now = timezone.now()
+        return self._filtered_events(timezone.now())
+
+    def _filtered_events(self, now):
         queryset = filter_visible_competition_calendar_events(
             super().get_queryset(), now=now
         )
@@ -14732,7 +14735,17 @@ class CompetitionCalendarEventViewSet(viewsets.ReadOnlyModelViewSet):
 
     def list(self, request, *args, **kwargs):
         try:
-            return super().list(request, *args, **kwargs)
+            view = request.query_params.get("view")
+            if view not in ("agenda", "reader"):
+                return super().list(request, *args, **kwargs)
+            now = timezone.now()
+            visible = self.filter_queryset(self._filtered_events(now))
+            rows = visible.filter(end_time__gt=now) if view == "agenda" else visible
+            page = self.paginate_queryset(rows.defer("extra"))
+            result = self.get_paginated_response(CalendarReaderSerializer(page, many=True).data)
+            if self.paginator.page.number == 1:
+                result.data["calendar"] = self._calendar_summary(visible)
+            return result
         except DatabaseError as exc:
             return schema_outdated_response(exc)
 
@@ -14742,35 +14755,26 @@ class CompetitionCalendarEventViewSet(viewsets.ReadOnlyModelViewSet):
         except DatabaseError as exc:
             return schema_outdated_response(exc)
 
+    @staticmethod
+    def _calendar_summary(queryset):
+        groups = list(queryset.order_by().values("source_site").annotate(
+            count=Count("id"), latest=Max("last_synced_at")
+        ))
+        counts = {entry["source_site"]: entry["count"] for entry in groups}
+        return {
+            "sources": [
+                {"key": key, "name": label, "count": counts.get(key, 0)}
+                for key, label in CompetitionCalendarEvent.SourceSite.choices
+            ],
+            "count": sum(counts.values()),
+            "latest_sync_at": max((item["latest"] for item in groups if item["latest"]), default=None),
+        }
+
     @action(detail=False, methods=["get"], permission_classes=[AllowAny])
     def taxonomy(self, request):
         try:
-            queryset = filter_visible_competition_calendar_events(
-                CompetitionCalendarEvent.objects.all()
-            )
-            count_map = {
-                item["source_site"]: item["count"]
-                for item in queryset.values("source_site").annotate(count=Count("id"))
-            }
-            latest_sync_at = (
-                queryset.order_by("-last_synced_at")
-                .values_list("last_synced_at", flat=True)
-                .first()
-            )
-            return Response(
-                {
-                    "sources": [
-                        {
-                            "key": key,
-                            "name": label,
-                            "count": count_map.get(key, 0),
-                        }
-                        for key, label in CompetitionCalendarEvent.SourceSite.choices
-                    ],
-                    "count": queryset.count(),
-                    "latest_sync_at": latest_sync_at,
-                }
-            )
+            queryset = filter_visible_competition_calendar_events(self.queryset.all())
+            return Response(self._calendar_summary(queryset))
         except DatabaseError as exc:
             return schema_outdated_response(exc)
 

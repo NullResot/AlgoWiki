@@ -3683,6 +3683,20 @@ class CompetitionPracticeReviewSerializer(CompetitionPracticeLinkProposalSeriali
         return practice_review_version(obj)
 
 
+class CalendarReaderSerializer(serializers.ModelSerializer):
+    """Fields needed to read, share and export a contest on the public calendar."""
+
+    source_site_label = serializers.CharField(source="get_source_site_display", read_only=True)
+
+    class Meta:
+        model = CompetitionCalendarEvent
+        fields = (
+            "id", "source_site", "source_site_label", "source_id", "title",
+            "organizer", "url", "start_time", "end_time", "duration_seconds",
+        )
+        read_only_fields = fields
+
+
 class CompetitionCalendarEventSerializer(serializers.ModelSerializer):
     source_site_label = serializers.CharField(
         source="get_source_site_display", read_only=True
