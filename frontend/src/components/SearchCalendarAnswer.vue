@@ -27,14 +27,14 @@
 </template>
 
 <script setup>
-import { computed, onBeforeUnmount, onMounted, ref } from "vue";
+import { computed } from "vue";
 import { RouterLink } from "vue-router";
+import { useContestClock } from "../composables/useContestClock";
 import CalendarDownload from "./training/CalendarDownload.vue";
 import { calendarPeriod } from "../utils/contestCalendar";
 
 const props = defineProps({ answer: { type: Object, required: true } });
-const tick = ref(Date.now());
-let timer;
+const tick = useContestClock(() => props.answer.events);
 const rows = computed(() => props.answer.events.map(row => {
   const finished = tick.value >= Date.parse(row.end_time);
   const state = finished ? "已结束" : tick.value >= Date.parse(row.start_time) ? "进行中" : "";
@@ -46,17 +46,6 @@ const rows = computed(() => props.answer.events.map(row => {
     download: { ...row, url: row.official_url, source_site_label: row.site },
   };
 }));
-function refreshTime() {
-  if (!document.hidden) tick.value = Date.now();
-}
-onMounted(() => {
-  timer = window.setInterval(refreshTime, 30000);
-  document.addEventListener("visibilitychange", refreshTime);
-});
-onBeforeUnmount(() => {
-  window.clearInterval(timer);
-  document.removeEventListener("visibilitychange", refreshTime);
-});
 </script>
 
 <style scoped>

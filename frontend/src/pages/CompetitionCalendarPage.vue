@@ -13,17 +13,20 @@
       <div class="calendar-sync-meta">
         <span v-if="taxonomy.latest_sync_at">最近同步 {{ calendarInstant(taxonomy.latest_sync_at) }}</span>
         <span v-else>可同时选择多个平台</span>
-        <button class="refresh" type="button" :disabled="loadingRows || loadingTaxonomy" @click="refreshAll">
-          {{ loadingRows || loadingTaxonomy ? "刷新中…" : "刷新" }}
+        <button class="refresh" type="button" :disabled="loadingRows" @click="refreshAll">
+          {{ loadingRows ? "刷新中…" : "刷新" }}
         </button>
       </div>
     </div>
-    <SkeletonBlock v-if="loadingRows && !rows.length" :lines="6" :line-height="20" label="正在加载线上赛历" />
-    <EmptyErrorState v-else-if="loadError && !rows.length" tone="error" title="赛历加载失败"
+    <SkeletonBlock v-if="loadingRows && !ready" :lines="6" :line-height="20" label="正在加载线上赛历" />
+    <EmptyErrorState v-else-if="loadError && !ready" tone="error" title="赛历加载失败"
       :description="loadError" action-label="重新加载" :busy="loadingRows" @action="refreshAll" />
 
     <template v-else>
-      <p v-if="loadError" role="status" class="notice">刷新未完成，以下仍是上次加载的赛程。</p>
+      <p v-if="loadError" role="status" class="notice">
+        {{ historyFailed ? "往期比赛加载失败，当前赛程已保留。" : "刷新未完成，以下仍是上次加载的赛程。" }}
+        <button class="refresh" type="button" @click="historyFailed ? togglePast() : refreshAll()">重试</button>
+      </p>
       <p v-if="requestedId && !requestedEvent && !loadingRows && !loadError" class="notice" role="status">
         当前赛历里找不到这场比赛，可能已超出收录日期。
         <button type="button" class="refresh" @click="clearEvent">查看全部</button>
@@ -33,14 +36,14 @@
         <header class="section-head">
           <h2 :id="'calendar-' + group.id">
             <i v-if="group.id === 'live'" aria-hidden="true"></i>
-            {{ group.title }}<span class="count">{{ group.rows.length }}</span>
+            {{ group.title }}<span class="count">{{ group.count }}</span>
           </h2>
-          <button v-if="group.id === 'past' && group.rows.length" class="refresh" type="button"
-            :aria-expanded="showPast" aria-controls="past-events" @click="showPast = !showPast">
-            {{ showPast ? "收起已结束的比赛" : "展开已结束的比赛" }}
+          <button v-if="group.id === 'past' && group.count" class="refresh" type="button"
+            :aria-expanded="showPast" aria-controls="past-events" :disabled="loadingRows" @click="togglePast">
+            {{ showPast ? "收起已结束的比赛" : loadingRows ? "正在读取…" : "展开已结束的比赛" }}
           </button>
         </header>
-        <p v-if="!group.rows.length" class="no-events">
+        <p v-if="!group.count" class="no-events">
           {{ group.id === "past" ? "暂无已结束的比赛。" : "所选平台暂无即将开始的比赛。" }}
           <button v-if="!allSitesSelected" type="button" class="refresh" @click="selectAllSites">查看全部平台</button>
         </p>
@@ -74,14 +77,16 @@
 </template>
 
 <script setup>
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
+import { computed, nextTick, onMounted, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 
 import EmptyErrorState from "../components/EmptyErrorState.vue";
 import SkeletonBlock from "../components/SkeletonBlock.vue";
 import { useRequestControllers } from "../composables/useRequestControllers";
+import { useContestClock } from "../composables/useContestClock";
+import { hasActiveOverlay } from "../composables/useOverlayA11y";
+import { readCalendarPages, finishedCount } from "../services/calendarReader";
 import api, { isRequestCanceled } from "../services/api";
-import { useUiStore } from "../stores/ui";
 import { extractApiError, formatDurationZh } from "../utils/format";
 import { calendarInstant, calendarPeriod, contestUrl } from "../utils/contestCalendar";
 import { safeScrollIntoView } from "../utils/motion";
@@ -89,7 +94,6 @@ import CalendarDownload from "../components/training/CalendarDownload.vue";
 import CopyPublicLink from "../components/CopyPublicLink.vue";
 import { contestPath } from "../utils/publicLinks";
 
-const ui = useUiStore();
 const route = useRoute();
 const router = useRouter();
 const showPast = ref(false);
@@ -116,46 +120,13 @@ watch([requestedEvent, () => route.fullPath], ([event]) => {
   if (route.name === "competitions") document.title = (event?.title || "线上赛历") + " · AlgoWiki";
 }, { immediate: true, flush: "post" });
 const loadingRows = ref(true);
-const loadingTaxonomy = ref(false);
+const ready = ref(false);
+const complete = ref(false);
+const historyFailed = ref(false);
 const loadError = ref("");
 const selectedSites = ref(defaultSources.map((item) => item.key));
-const nowTick = ref(Date.now());
-let ticker = null;
+const nowTick = useContestClock(rows);
 const requests = useRequestControllers();
-
-function extractRows(payload) {
-  if (Array.isArray(payload)) return payload;
-  if (Array.isArray(payload?.results)) return payload.results;
-  return [];
-}
-
-function nextPageFromUrl(value) {
-  if (!value) return null;
-  try {
-    const parsed = new URL(value, window.location.origin);
-    const page = Number(parsed.searchParams.get("page"));
-    return Number.isFinite(page) && page > 0 ? page : null;
-  } catch {
-    return null;
-  }
-}
-
-async function fetchAll(path, params = {}, signal) {
-  const merged = [];
-  let page = 1;
-  while (page) {
-    const { data } = await api.get(path, { params: { ...params, page }, signal });
-    if (Array.isArray(data)) {
-      merged.push(...data);
-      break;
-    }
-    merged.push(...extractRows(data));
-    const next = nextPageFromUrl(data?.next);
-    if (next && next <= page) throw new Error("日历分页异常");
-    page = next;
-  }
-  return merged;
-}
 
 const sourceOptions = computed(() => {
   const map = new Map(defaultSources.map((item) => [item.key, { ...item }]));
@@ -167,7 +138,7 @@ const sourceOptions = computed(() => {
       name: item.name || map.get(item.key).name,
     });
   }
-  if (rows.value.length) {
+  if (complete.value) {
     for (const site of map.values()) site.count = 0;
     for (const event of rows.value) {
       const site = map.get(event.source_site);
@@ -232,12 +203,13 @@ const allSitesSelected = computed(() => {
 });
 
 const totalContestCount = computed(() =>
-  Number(rows.value.length || taxonomy.value?.count || 0),
+  complete.value ? rows.value.length : Number(taxonomy.value?.count || 0),
 );
 
 function duration(item) {
   const totalSeconds = Number(item?.duration_seconds || 0);
   if (totalSeconds > 0) {
+    if (totalSeconds < 60) return "不足 1 分钟";
     const days = Math.floor(totalSeconds / 86400);
     const hours = Math.floor((totalSeconds % 86400) / 3600);
     const minutes = Math.floor((totalSeconds % 3600) / 60);
@@ -258,7 +230,10 @@ const groups = computed(() => [
   { id: "past", title: "已经结束", rows: finishedRows.value },
 ].filter(group => group.id !== "live" || group.rows.length).map(group => ({
   ...group,
-  rows: group.rows.map(item => ({
+  count: group.id === "past" ? finishedCount(
+    sourceOptions.value, selectedSites.value, ongoingRows.value.length + upcomingRows.value.length, group.rows.length,
+  ) : group.rows.length,
+  rows: group.id === "past" && !showPast.value ? [] : group.rows.map(item => ({
     ...item, period: calendarPeriod(item, nowTick.value), link: contestUrl(item, nowTick.value),
   })),
 })));
@@ -307,80 +282,72 @@ function selectAllSites() {
   selectedSites.value = sourceOptions.value.map((item) => item.key);
 }
 
-async function loadTaxonomy() {
-  const controller = requests.replace("taxonomy");
-  loadingTaxonomy.value = true;
-  try {
-    const { data } = await api.get("/competition-calendar/taxonomy/", {
-      signal: controller.signal,
-    });
-    if (!requests.isCurrent("taxonomy", controller)) return;
-    taxonomy.value = {
-      sources: Array.isArray(data?.sources) ? data.sources : defaultSources,
-      count: Number(data?.count || 0),
-      latest_sync_at: data?.latest_sync_at || "",
-    };
-  } catch (error) {
-    if (isRequestCanceled(error) || !requests.isCurrent("taxonomy", controller)) return;
-    taxonomy.value = {
-      sources: defaultSources,
-      count: 0,
-      latest_sync_at: "",
-    };
-    ui.error(extractApiError(error, "读取比赛日历来源失败"));
-  } finally {
-    if (requests.release("taxonomy", controller)) {
-      loadingTaxonomy.value = false;
-    }
-  }
-}
-
-async function loadRows() {
+async function loadRows(includeHistory, expanding = false) {
   const controller = requests.replace("rows");
   loadingRows.value = true;
   loadError.value = "";
+  historyFailed.value = false;
   try {
-    const nextRows = await fetchAll("/competition-calendar/", { order: "asc", page_size: 100 }, controller.signal);
+    const result = await readCalendarPages(async (params) => {
+      const { data } = await api.get("/competition-calendar/", { params, signal: controller.signal });
+      return data;
+    }, includeHistory);
     if (!requests.isCurrent("rows", controller)) return;
-    rows.value = nextRows;
+    taxonomy.value = result.calendar;
+    complete.value = result.complete;
+    rows.value = result.rows;
+    ready.value = true;
+    if (expanding) showPast.value = true;
   } catch (error) {
     if (isRequestCanceled(error) || !requests.isCurrent("rows", controller)) return;
-    const msg = extractApiError(error, "读取比赛日历失败");
-    loadError.value = msg;
-    if (!rows.value.length) {
-      ui.error(msg);
-    }
+    historyFailed.value = expanding;
+    loadError.value = extractApiError(error, "读取比赛日历失败");
   } finally {
-    if (requests.release("rows", controller)) {
-      loadingRows.value = false;
-    }
+    if (requests.release("rows", controller)) loadingRows.value = false;
   }
 }
 
-async function refreshAll() {
-  await Promise.all([loadTaxonomy(), loadRows()]);
+function refreshAll() {
+  return loadRows(showPast.value || Boolean(requestedId.value));
 }
 
-function updateClock() {
-  if (document.hidden) return;
-  const before = nowTick.value;
-  const now = Date.now();
-  nowTick.value = now;
-  const end = toTimeMs(requestedEvent.value?.end_time);
-  if (before < end && now >= end) showPast.value = true;
+function togglePast() {
+  if (loadingRows.value) return;
+  if (!showPast.value && !complete.value) return loadRows(true, true);
+  showPast.value = !showPast.value;
 }
 
-onMounted(() => {
-  updateClock();
-  ticker = window.setInterval(updateClock, 30000);
-  document.addEventListener("visibilitychange", updateClock);
-  refreshAll();
+watch(requestedId, (id) => {
+  // The route can change when a source is opened inside the calendar.
+  // Request the complete collection for a deep link, including past events.
+  if (id && !complete.value) void loadRows(true);
 });
 
-onBeforeUnmount(() => {
-  window.clearInterval(ticker);
-  document.removeEventListener("visibilitychange", updateClock);
+watch(nowTick, async (now, before) => {
+  const event = requestedEvent.value;
+  if (!event || document.hidden) return;
+  const start = toTimeMs(event.start_time);
+  const end = toTimeMs(event.end_time);
+  const ended = before < end && now >= end;
+  if (!ended && !(before < start && now >= start)) return;
+  if (ended) showPast.value = true;
+
+  // The keyed row is replaced when it moves between lists. Keep its position
+  // only if the reader is still looking at this particular contest.
+  const id = "calendar-event-" + event.id;
+  const previous = document.getElementById(id);
+  const rect = previous?.getBoundingClientRect();
+  if (!rect || rect.bottom < 96 || rect.top >= window.innerHeight || hasActiveOverlay()) return;
+  const focused = previous.contains(document.activeElement);
+  await nextTick();
+  if (requestedId.value !== event.id || document.hidden || hasActiveOverlay()) return;
+  const target = document.getElementById(id);
+  if (!target) return;
+  if (focused && document.activeElement === document.body) target.focus({ preventScroll: true });
+  window.scrollBy({ top: target.getBoundingClientRect().top - rect.top, behavior: "instant" });
 });
+
+onMounted(refreshAll);
 </script>
 
 <style scoped>
