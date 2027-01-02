@@ -28,7 +28,7 @@ _PLACES = {
 }
 STAGE_WORDS = {
     "邀请赛": "invitational", "区域赛": "regional", "省赛": "provincial",
-    "网络预选赛": "network", "网络赛": "network",
+    "网络预选赛": "network", "网络赛": "network", "预选赛": "network",
 }
 _ENGLISH = {name.casefold(): place for place, name in _PLACES.items()}
 _ENGLISH.update({"xian": "西安", "hongkong": "香港"})

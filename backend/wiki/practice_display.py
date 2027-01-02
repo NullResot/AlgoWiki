@@ -5,6 +5,7 @@ from urllib.parse import urlsplit
 
 from django.db.models import Q
 
+from .contest_references import reference_for
 from .practice_search import practice_title
 from .practice_sources import JUDGE_ENTRIES, supplement_for
 
@@ -105,6 +106,11 @@ def present_practice(row):
     title = practice_title(row)
     if title != row.short_name:
         result["title"] = title
+    reference = reference_for(row)
+    if reference:
+        result["reference"] = reference
+        if note in ("待补充", str(row.event_date)) or reference["kind"] == "review":
+            result["note"] = ""
     source = supplement_for(row)
     if source:
         result["links"] = [source.link]

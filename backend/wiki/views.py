@@ -238,7 +238,8 @@ from .visibility import (
 from .practice_display import with_practice_links
 from .assistant_guides import site_direction
 from .glossary import lookup_definition
-from .practice_search import practice_query, practice_title, split_season
+from .contest_references import contest_catalog, reference_for
+from .practice_search import practice_title, split_season
 from .search_window import SOURCES as SEARCH_SOURCES, SearchWindow
 from .assistant import (
     AssistantProviderError,
@@ -2754,7 +2755,6 @@ class GlobalSearchView(APIView):
                 "announcement__title",
             ],
         )
-        practice_filter = practice_query(query)
         calendar_query = build_global_search_query(
             query,
             ["title", "organizer", "source_id"],
@@ -2827,22 +2827,28 @@ class GlobalSearchView(APIView):
             )
 
         practices = (
-            CompetitionPracticeLink.objects.select_related("created_by")
+            contest_catalog(CompetitionPracticeLink.objects.select_related("created_by"), query)
             .only(
-                "short_name", "official_name", "practice_links_note", "series", "year", "stage", *_SEARCH_CREATOR,
-                *_SEARCH_BASE,
+                "short_name", "official_name", "practice_links_note", "series", "year", "stage",
+                "official_url", "event_date", "event_date_text", "organizer", "practice_links",
+                "source_key", "source_section", *_SEARCH_CREATOR, *_SEARCH_BASE,
             )
-            .filter(practice_filter)
             .order_by("-updated_at", "-id")[self.window.take("practice_link", limit)]
         )
         for item in practices:
+            reference = reference_for(item)
+            summary = item.official_name.partition("\n")[0] or item.practice_links_note
+            if reference:
+                summary = reference.get("explanation") or f"{reference['label']} · {summary}"
+                if reference["kind"] == "review":
+                    summary = f"资料待核对 · {summary}"
             results.append(
                 build_global_search_item(
                     item_type="practice_link",
                     item_type_label="赛事资料",
                     item_id=item.id,
                     title=practice_title(item),
-                    summary=item.official_name or item.practice_links_note,
+                    summary=summary,
                     url=f"/competitions?tab=practice&practice={item.id}",
                     status_value="published",
                     status_label="已发布",
@@ -14264,8 +14270,7 @@ class CompetitionPracticeLinkViewSet(viewsets.ReadOnlyModelViewSet):
             queryset = queryset.filter(stage=stage)
 
         search = self.request.query_params.get("search", "").strip()[:120]
-        if search:
-            queryset = queryset.filter(practice_query(search))
+        queryset = contest_catalog(queryset, search, self.request.query_params.get("reference"))
 
         if self.request.query_params.get("has_links") == "1":
             queryset = with_practice_links(queryset)

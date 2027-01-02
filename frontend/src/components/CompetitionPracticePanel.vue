@@ -37,8 +37,11 @@
           <select class="select" aria-label="赛事类型" :value="filters.stage" @change="apply({ stage: $event.target.value })">
             <option v-for="item in stageOptions" :key="item.key" :value="item.key">{{ item.name }}</option>
           </select>
+          <select class="select" aria-label="资料来源" :value="filters.has_links ? 'links' : filters.reference"
+            @change="apply({ reference: $event.target.value, has_links: false })">
+            <option v-for="item in referenceOptions" :key="item.key" :value="item.key">{{ item.name }}</option>
+          </select>
         </div>
-        <label class="has-links"><input type="checkbox" :checked="filters.has_links" @change="apply({ has_links: $event.target.checked })" />有外部资料</label>
         <button v-if="filterActive" class="text-btn" type="button" @click="resetFilters">重置筛选</button>
       </form>
     </section>
@@ -143,18 +146,24 @@
           <details class="round-detail" :open="Boolean(focusedPracticeId)">
             <summary>
               <strong>{{ row.displayName }}</strong>
-              <span v-if="row.official_name !== row.displayName" class="round-label">{{ row.official_name }}</span>
+              <span v-if="row.fullTitle && row.fullTitle !== row.displayName" class="round-label">{{ row.fullTitle }}</span>
+              <span v-if="row.reference?.explanation" class="source-copy"
+                :class="{ 'source-copy--review': row.reference.kind === 'review' }">
+                {{ row.reference.explanation }}
+              </span>
             </summary>
             <div class="round-extra">
-              <p v-if="row.event_date_text || row.event_date">{{ row.event_date_text || formatDate(row.event_date) }}</p>
+              <p v-if="row.event_date_text || row.event_date">原记录日期 {{ row.event_date_text || formatDate(row.event_date) }}</p>
               <p v-if="row.organizer && !row.teamLink">承办或备注 {{ row.organizer }}</p>
-              <p v-if="row.practice_links_note && row.practice_links_note !== '待补充'">原始备注 {{ row.practice_links_note }}</p>
+              <p v-if="row.practice_links_note && row.practice_links_note !== '待补充' && row.practice_links_note !== row.event_date_text">原始备注 {{ row.practice_links_note }}</p>
+              <p v-if="row.titleNote">原赛名附注 {{ row.titleNote }}</p>
+              <p v-if="row.reference?.checked_on">资料核对日期 {{ row.reference.checked_on }}</p>
               <p v-if="row.supplement">
                 根据 <a :href="row.supplement" target="_blank" rel="noopener noreferrer">题库目录 ↗</a> 补充入口，访问条件以题库为准。
               </p>
               <p v-if="formatSource(row)">资料来源 {{ formatSource(row) }}</p>
               <div class="editor-actions">
-                <a v-if="safeExternalHref(row.official_url)" :href="safeExternalHref(row.official_url)" target="_blank" rel="noopener noreferrer">赛事官网 ↗</a>
+                <a v-if="row.otherSource" :href="row.otherSource" target="_blank" rel="noopener noreferrer">原始链接 ↗</a>
                 <RouterLink v-if="!focusedPracticeId" :to="{ name: 'competitions', query: { tab: route.query.tab, ...contestReference(row) } }">单场链接</RouterLink>
                 <button v-if="auth.isAuthenticated" type="button" class="text-btn" @click="startProposal(row)">提交修改</button>
                 <button v-if="auth.isManager" type="button" class="text-btn remove" :disabled="removingRowId === row.id" @click="removePracticeRow(row)">
@@ -164,6 +173,17 @@
             </div>
           </details>
           <div class="round-links">
+            <strong v-if="row.reference?.kind === 'review'" class="review-note">资料待核对</strong>
+            <a v-if="row.reference" class="source-link"
+              :href="row.reference.url" target="_blank" rel="noopener noreferrer"
+              :aria-label="row.reference.label + '，' + row.displayName + '（新标签页）'">
+              {{ row.reference.label }} <span aria-hidden="true">↗</span>
+            </a>
+            <a v-if="row.report" class="source-link report-link"
+              :href="row.report.url" target="_blank" rel="noopener noreferrer"
+              :aria-label="row.report.label + '，' + row.displayName + '（新标签页）'">
+              {{ row.report.label }} <span aria-hidden="true">↗</span>
+            </a>
             <a
               v-for="(link, index) in row.safeLinks" :key="index" :href="link.url" target="_blank" rel="noopener noreferrer"
               :aria-label="row.displayName + '，前往 ' + link.label + '（新标签页）'"
@@ -172,7 +192,9 @@
               v-if="row.teamLink" :href="row.teamLink" target="_blank" rel="noopener noreferrer"
               :aria-label="row.displayName + '，在 QOJ 加入团队（新标签页）'"
             >QOJ 加入团队 <span aria-hidden="true">↗</span></a>
-            <span v-if="!row.safeLinks.length" class="no-links">暂缺外部资料</span>
+            <span v-if="!row.reference && !row.safeLinks.length" class="no-links">
+              {{ row.otherSource ? "展开赛名查看原始链接" : "暂缺外部资料" }}
+            </span>
             <small v-if="row.displayNote && row.displayNote !== '待补充'">{{ row.displayNote }}</small>
           </div>
           <div class="bookmark-cell">
@@ -250,7 +272,7 @@ import { useUiStore } from "../stores/ui";
 import { usePracticeProgress } from "../composables/usePracticeProgress";
 import {
   collapseSameContest, matchesProgress, practiceParams, publishedTeamLink,
-  readPracticeFilters, seriesOptions, stageOptions,
+  readPracticeFilters, referenceOptions, seriesOptions, stageOptions,
 } from "../utils/practiceFilters";
 import { extractApiError, formatDate } from "../utils/format";
 import { safeScrollIntoView } from "../utils/motion";
@@ -433,11 +455,21 @@ async function loadRows() {
         : results;
     rows.value = matching.map((row) => {
       const links = row.practice_display?.links ?? row.practice_links;
+      const source = row.practice_display?.reference;
+      const referenceUrl = safeExternalHref(source?.url);
+      const reportUrl = safeExternalHref(source?.report?.url);
+      const originalUrl = safeExternalHref(row.official_url);
+      const [fullTitle, ...notes] = (row.official_name || "").split(/\r?\n/);
       const safeLinks = (Array.isArray(links) ? links : [])
         .map((link) => ({ label: link?.label || "查看资料", url: safeExternalHref(link?.url) }))
-        .filter((link) => link.url);
+        .filter(link => link.url && link.url !== referenceUrl);
       return {
         ...row,
+        fullTitle,
+        titleNote: notes.join(" ").trim(),
+        reference: referenceUrl ? { ...source, url: referenceUrl } : null,
+        report: reportUrl ? { ...source.report, url: reportUrl } : null,
+        otherSource: originalUrl !== referenceUrl && !safeLinks.some(link => link.url === originalUrl) ? originalUrl : "",
         displayName: row.practice_display?.title || row.short_name || row.official_name,
         supplement: safeExternalHref(row.practice_display?.source_url),
         displayNote: row.practice_display?.note ?? row.practice_links_note,
@@ -702,14 +734,12 @@ onMounted(async () => {
 }
 .queues button[aria-pressed=true] { color: var(--accent); border-color: currentColor; }
 .queues span { font-size: 13px; font-variant-numeric: tabular-nums; }
-.practice-search, .keyword, .filter-selects, .has-links { display: flex; align-items: center; gap: 10px; }
+.practice-search, .keyword, .filter-selects { display: flex; align-items: center; gap: 10px; }
 .practice-search { flex-wrap: wrap; }
 .keyword { flex: 1 1 300px; min-width: 0; max-width: 500px; }
 .keyword input { flex: 1; min-width: 0; width: auto; }
 .keyword button { flex: none; min-height: 42px; }
 .filter-selects select { width: auto; min-width: 0; font-size: 14px; min-height: 42px; }
-.has-links { cursor: pointer; color: var(--text-soft); font-size: 14px; gap: 6px; min-height: 36px; }
-.has-links input { accent-color: var(--accent); width: 16px; height: 16px; }
 .results-summary { display: flex; align-items: center; min-height: 36px; flex-wrap: wrap; gap: 6px 16px; }
 .results-summary strong { min-width: 8.5em; font-variant-numeric: tabular-nums; }
 .results-summary span { font-size: 13px; color: var(--muted); }
@@ -729,6 +759,12 @@ onMounted(async () => {
 .round-detail summary:hover { color: var(--accent); }
 .round-detail summary::marker { color: var(--text-quiet); font-size: .76em; }
 .round-label { display: block; margin-top: 3px; }
+.source-copy {
+  display: block; margin-top: 9px; padding: 7px 10px; text-align: start; text-decoration: none;
+  font-size: 14px; font-weight: 400; color: var(--text); line-height: 1.65; overflow-wrap: anywhere;
+  border-left: 3px solid var(--accent); border-radius: 0 6px 6px 0; background: var(--surface-soft);
+}
+.source-copy--review { color: var(--surface-warning-text); background: var(--surface-warning); border-color: currentColor; }
 .round-detail:not([open]) .round-label { text-overflow: ellipsis; overflow: hidden; white-space: nowrap; }
 .round-extra { padding-top: 8px; color: var(--text-soft); font-size: 14px; }
 .round-extra p { margin: 4px 0; }
@@ -739,6 +775,8 @@ onMounted(async () => {
   font-weight: 600; overflow-wrap: anywhere; min-height: 36px;
 }
 .round-links a:hover { text-decoration: underline; }
+.round-links .source-link { background: var(--surface-soft); border: 1px solid var(--hairline-strong); color: var(--text-strong); }
+.round-links .review-note { padding: 6px 9px; background: var(--surface-warning); color: var(--surface-warning-text); font-size: 13px; border-radius: 6px; }
 .round-links small { flex: 1 1 100%; color: var(--text-soft); font-size: 13px; overflow-wrap: anywhere; }
 .bookmark-round {
   display: inline-flex; gap: 7px; align-items: center; justify-content: center;
@@ -768,7 +806,8 @@ onMounted(async () => {
   .practice-search { gap: 7px; }
   .keyword { gap: 7px; flex-basis: 100%; }
   .keyword input { font-size: 14px; }
-  .filter-selects { width: 100%; gap: 6px; }
+  .filter-selects { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); width: 100%; gap: 6px; }
+  .filter-selects .select { width: 100%; }
   .filter-selects select { flex: 1 1 0; padding: 6px; font-size: 13px; }
   .results-summary { display: grid; grid-template-columns: max-content 1fr; gap: 2px 10px; }
   .results-summary strong { min-width: 0; font-size: 15px; display: flex; align-items: center; min-height: 36px; }

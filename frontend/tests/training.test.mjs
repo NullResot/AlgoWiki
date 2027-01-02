@@ -26,6 +26,12 @@ test("saving a round never records a verdict, another user or an external link",
 test("filters survive a shared URL but a direct round discards unrelated filters", () => {
   const clean = { search: "2026 ICPC", series: "icpc", stage: "regional", year: "2026", progress: "saved", page: "2", has_links: "1" };
   assert.deepEqual(practiceParams(readPracticeFilters(clean)), clean);
+  assert.deepEqual(practiceParams(readPracticeFilters({ reference: "standings" })), { reference: "standings" });
+  assert.deepEqual(practiceParams(readPracticeFilters({ reference: "report", search: "秦皇岛" })),
+    { reference: "report", search: "秦皇岛" });
+  assert.deepEqual(practiceParams(readPracticeFilters({ reference: "review", practice: "188" })), { practice: "188" });
+  assert.deepEqual(practiceParams(readPracticeFilters({ reference: "links" })), { has_links: "1" });
+  assert.deepEqual(practiceParams(readPracticeFilters({ reference: "unrecognized" })), {});
   assert.deepEqual(practiceParams(readPracticeFilters({ ...clean, practice: "23" })), { practice: "23" });
   assert.deepEqual(practiceParams(readPracticeFilters({
     stage: "x", year: "0", progress: "__proto__", search: ["bad"], page: "-2", practice: "1e9",
