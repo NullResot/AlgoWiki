@@ -247,8 +247,10 @@ from .glossary import lookup_definition
 from .contest_references import contest_catalog, reference_for
 from .practice_search import practice_title, split_season
 from .search_window import SOURCES as SEARCH_SOURCES, SearchWindow
+from .assistant_reporting import NO_SOURCE_MODEL, assistant_stats
 from .assistant import (
     AssistantProviderError,
+    assistant_page_reference,
     build_training_digest,
     strip_assistant_self_reference,
     build_competition_format_digest,
@@ -13011,57 +13013,7 @@ class AssistantProviderConfigViewSet(viewsets.ModelViewSet):
         url_path="stats",
     )
     def stats(self, request):
-        now = timezone.now()
-        day_start = now - timedelta(hours=24)
-        week_start = now - timedelta(days=7)
-        configs = list(self.get_queryset())
-        totals = {
-            "last_24h_requests": 0,
-            "last_24h_success": 0,
-            "last_24h_tokens": 0,
-            "last_7d_requests": 0,
-            "last_7d_tokens": 0,
-        }
-        per_config = []
-        for config in configs:
-            last_24h = config.interaction_logs.filter(created_at__gte=day_start)
-            last_7d = config.interaction_logs.filter(created_at__gte=week_start)
-            last_24h_requests = last_24h.count()
-            last_24h_success = last_24h.filter(success=True).count()
-            last_24h_tokens = int(
-                last_24h.aggregate(total=Sum("total_tokens")).get("total") or 0
-            )
-            last_7d_requests = last_7d.count()
-            last_7d_tokens = int(
-                last_7d.aggregate(total=Sum("total_tokens")).get("total") or 0
-            )
-            totals["last_24h_requests"] += last_24h_requests
-            totals["last_24h_success"] += last_24h_success
-            totals["last_24h_tokens"] += last_24h_tokens
-            totals["last_7d_requests"] += last_7d_requests
-            totals["last_7d_tokens"] += last_7d_tokens
-            per_config.append(
-                {
-                    "id": config.id,
-                    "label": config.label,
-                    "assistant_name": config.assistant_name,
-                    "provider": config.provider,
-                    "model_name": config.model_name,
-                    "is_enabled": config.is_enabled,
-                    "is_default": config.is_default,
-                    "last_24h_requests": last_24h_requests,
-                    "last_24h_success": last_24h_success,
-                    "last_24h_tokens": last_24h_tokens,
-                    "last_7d_requests": last_7d_requests,
-                    "last_7d_tokens": last_7d_tokens,
-                }
-            )
-        return Response(
-            {
-                "totals": totals,
-                "per_config": per_config,
-            }
-        )
+        return Response(assistant_stats(self.get_queryset()))
 
 
 class AssistantPublicConfigView(APIView):
@@ -13153,6 +13105,7 @@ class AssistantChatView(APIView):
                     request=request,
                     config=config,
                     success=True,
+                    builtin_model=special["model"],
                     prompt_chars=len(message),
                     response_chars=len(answer),
                     prompt_tokens=usage.get("prompt_tokens", 0),
@@ -13181,13 +13134,19 @@ class AssistantChatView(APIView):
                 current_title=current_title,
             )
             if not sources:
-                answer = "站内还没有足够资料。请补充题名、算法关键词或比赛的年份和赛站，我可以再帮你找。"
+                reference = assistant_page_reference(message)
+                if reference:
+                    target = "Wiki 文章" if reference == "article" else "文章或比赛详情"
+                    answer = f"请先打开对应的{target}，勾选「参考当前页」后再问一次。也可以直接写出标题或关键词。"
+                else:
+                    answer = "暂时没找到足够的站内资料。可以补充算法名，或写清比赛的年份和赛站，再查一次。"
                 reconcile_daily_budget(reservation, actual_tokens=0)
                 reservation = None
                 create_interaction_log(
                     request=request,
                     config=config,
                     success=True,
+                    builtin_model=NO_SOURCE_MODEL,
                     prompt_chars=len(message),
                     response_chars=len(answer),
                     source_count=0,
@@ -13201,7 +13160,7 @@ class AssistantChatView(APIView):
                         "assistant_name": config.assistant_name,
                         "answer": answer,
                         "sources": [],
-                        "model": config.model_name,
+                        "model": NO_SOURCE_MODEL,
                         "usage": {
                             "prompt_tokens": 0,
                             "completion_tokens": 0,
