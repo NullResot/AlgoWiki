@@ -1698,6 +1698,21 @@ class ArticleContributorSerializer(serializers.Serializer):
     last_contributed_at = serializers.DateTimeField()
 
 
+class LocalArticleReferenceSerializer(serializers.Serializer):
+    id = serializers.IntegerField(min_value=1, max_value=2**63 - 1)
+    created_at = serializers.DateTimeField()
+
+
+class ArticleStarImportSerializer(serializers.Serializer):
+    account = serializers.IntegerField(min_value=1, max_value=2**63 - 1)
+    entries = LocalArticleReferenceSerializer(many=True, allow_empty=False, max_length=100)
+
+    def validate_entries(self, entries):
+        if len({item["id"] for item in entries}) != len(entries):
+            raise serializers.ValidationError("本机收藏存在重复编号，请刷新后重试。")
+        return entries
+
+
 class ArticleDetailSerializer(ArticleSerializer):
     contributors = serializers.SerializerMethodField()
     can_share = serializers.SerializerMethodField()
