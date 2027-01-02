@@ -266,7 +266,7 @@ GET /api/competition-schedules/years/
 
 用途：获取已有日程年份，适合前端年份筛选器。
 
-### 2.7 补题链接列表
+### 2.7 历年赛事资料列表
 
 ```http
 GET /api/competition-practice-links/
@@ -274,7 +274,9 @@ GET /api/competition-practice-links/
 
 权限：公开读取。
 
-用途：获取赛事补题、题面、榜单、题解等练习链接。
+获取历年赛事的来源、日期、成绩、校方报道与平台资料。
+
+站内资料列表使用 `GET /api/competition-practice-links/?view=reader`。保留来源、原始编辑字段、展示补充和分页，省略 `series_label`、`stage_label`、`display_order`、`created_at`、`updated_at`、`created_by`、`updated_by` 和 `contributors`。读者展开录入者时单独读取 `GET /api/competition-practice-links/contributors/`。省略 `view`、使用其他值或读取详情均返回原来的完整字段。
 
 主要返回字段：
 
@@ -306,7 +308,7 @@ GET /api/competition-practice-links/
 
 可用 `progress=saved` 筛选登录账号收藏的赛事资料。旧版进度接口继续保留原始数据，导入结果同时提供按编号的 `confirmed` 和带来源键的 `confirmed_items`，用户界面仅提供收藏和取消，不推断题目状态。
 
-### 2.8 补题链接详情
+### 2.8 历年赛事资料详情
 
 ```http
 GET /api/competition-practice-links/{id}/
@@ -314,20 +316,31 @@ GET /api/competition-practice-links/{id}/
 
 权限：公开读取。
 
-### 2.9 补题链接提案
+### 2.9 赛事资料投稿与审核
 
 ```http
 GET /api/competition-practice-proposals/
 POST /api/competition-practice-proposals/
 ```
 
-权限：登录用户可提交，管理员审核。
-
-用途：用户提交补题链接修改建议。个人中心接口也提供当前用户自己的提案列表：
+登录用户可提交新场次或为已发布场次提出修改申请。修改使用原始投稿字段，`target_entry` 指向原记录。新增时该值为空。投稿人可以读取自己的申请。个人中心使用下列接口。
 
 ```http
 GET /api/me/competition-practice-proposals/
+GET /api/me/competition-history/
 ```
+
+第二个接口按本人账号返回 `practice`、`notices` 和 `schedules`。资料已通过且场次仍存在时，`practice[].published_entry` 包含 `id` 和 `source_key`，否则为 `null`。站内通知的 `/profile/learning?proposal=<申请编号>` 只在自己的投稿中定位，不会读取其他人的申请。
+
+```http
+GET /api/competition-practice-proposals/?view=review&status=pending&page=1
+POST /api/competition-practice-proposals/{id}/approve/
+POST /api/competition-practice-proposals/{id}/reject/
+```
+
+管理员按页看待审记录。仅管理员申请 `view=review` 列表时附带当前资料 `current_entry` 和版本标识 `review_version`。对照的是打开列表时的已发布内容，不能据此推断历史审批时的原文。没有对应已发布记录时，通过操作将新增一条资料。
+
+审核请求按原样回传 `review_version` 和可选的 `review_note`。处理时锁定投稿和目标资料。若已更新或原目标已移除，版本不符会返回 HTTP 409，未作出审核决定。重新读取后由审核人再次确认。旧客户端省略版本标识时沿用原有行为，仍需审核权限且申请必须处于待审状态。
 
 ### 2.10 比赛日历
 

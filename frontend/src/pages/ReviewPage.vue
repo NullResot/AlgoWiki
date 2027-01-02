@@ -163,8 +163,14 @@
     </article>
 
     <article v-else-if="currentSection === 'practice'" class="review-card full">
-      <h2>赛事资料审核</h2>
+      <h2 ref="practiceHeading" class="practice-heading" tabindex="-1">赛事资料审核</h2>
       <p class="meta">{{ formatSectionStatusLine('practice') }}</p>
+      <ReviewPager :page="practicePage" :has-next="morePractice" :busy="practiceBusy" @go="turnPracticePage" />
+      <SkeletonBlock v-if="loadingSection && !pendingPracticeProposals.length"
+        :lines="4" :line-height="18" label="正在加载赛事投稿" />
+      <EmptyErrorState v-else-if="sectionError" tone="error" title="无法加载赛事投稿"
+        :description="sectionError" action-label="重新加载" :busy="practiceBusy"
+        @action="turnPracticePage(failedPracticePage)" />
       <article
         v-for="item in pendingPracticeProposals"
         :key="item.id"
@@ -183,27 +189,25 @@
           </p>
           <p class="meta">
             {{ item.proposed_year || "-" }} ·
-            {{ item.proposed_series || "-" }} · {{ item.proposed_stage || "-" }}
+            {{ seriesOptions.find(opt => opt.key === item.proposed_series)?.name || item.proposed_series }} ·
+            {{ stageOptions.find(opt => opt.key === item.proposed_stage)?.name || item.proposed_stage }}
           </p>
-          <p v-if="item.target_entry_summary" class="meta">
-            目标条目：{{ item.target_entry_summary }}
-          </p>
-          <pre class="proposal-preview">{{
-            item.practice_links_text || "-"
-          }}</pre>
+          <ContestProposalComparison :item="item" />
           <p class="meta">说明：{{ item.reason || "无" }}</p>
         </div>
         <div class="review-actions">
           <template v-if="isPendingMode">
             <PendingReviewNotePanel
-              v-model="item._reviewNote"
+              v-model="practiceNotes[item.id]"
+              :label="'审核批注，' + item.proposed_short_name"
+              :disabled="reviewingPracticeId === item.id"
               placeholder="可选填写审核批注"
             />
             <div class="review-action-buttons">
               <button
                 class="btn btn-accent"
                 type="button"
-                :disabled="reviewingPracticeId === item.id"
+                :disabled="practiceBusy || !!sectionError || item.status !== 'pending'"
                 @click="reviewPractice(item, 'approve')"
               >
                 通过
@@ -211,7 +215,7 @@
               <button
                 class="btn"
                 type="button"
-                :disabled="reviewingPracticeId === item.id"
+                :disabled="practiceBusy || !!sectionError || item.status !== 'pending'"
                 @click="reviewPractice(item, 'reject')"
               >
                 驳回
@@ -228,7 +232,8 @@
           />
         </div>
       </article>
-      <p v-if="!pendingPracticeProposals.length" class="meta">
+      <ReviewPager :page="practicePage" :has-next="morePractice" :busy="practiceBusy" @go="turnPracticePage" />
+      <p v-if="!pendingPracticeProposals.length && !sectionError && !loadingSection" class="meta">
         {{ formatSectionEmptyText('practice') }}
       </p>
     </article>
@@ -896,13 +901,16 @@ import { RouterLink, useRoute, useRouter } from "vue-router";
 
 import EmptyErrorState from "../components/EmptyErrorState.vue";
 import SkeletonBlock from "../components/SkeletonBlock.vue";
+import ContestProposalComparison from "../components/review/ContestProposalComparison.vue";
+import ReviewPager from "../components/review/ReviewPager.vue";
 import PendingReviewNotePanel from "../components/review/PendingReviewNotePanel.vue";
 import ReviewRecordPanel from "../components/review/ReviewRecordPanel.vue";
 import api from "../services/api";
 import { renderInlineMarkdown, renderMarkdown } from "../services/markdown";
 import { renderUnifiedDiffHtml } from "../services/revisionDiff";
 import { useUiStore } from "../stores/ui";
-import { safeScrollTo } from "../utils/motion";
+import { safeScrollIntoView, safeScrollTo } from "../utils/motion";
+import { seriesOptions, stageOptions } from "../utils/practiceFilters";
 import { sortFixedTrickTerms } from "../utils/trickTerms";
 
 const ui = useUiStore();
@@ -1053,6 +1061,12 @@ const updatingTicketId = ref(null);
 const bulkSubmittingRevisions = ref(false);
 const bulkSubmittingComments = ref(false);
 const reviewingPracticeId = ref(null);
+const practiceHeading = ref(null);
+const practicePage = ref(1);
+const failedPracticePage = ref(1);
+const morePractice = ref(false);
+const practiceNotes = reactive({});
+const practiceBusy = computed(() => Boolean(reviewingPracticeId.value) || loadingSection.value);
 const reviewingNoticeId = ref(null);
 const reviewingScheduleId = ref(null);
 const reviewingCommentId = ref(null);
@@ -1113,6 +1127,11 @@ function setReviewStatus(section, status) {
   const nextStatus = reviewStatusOptions.some((item) => item.key === status)
     ? status
     : "pending";
+  if (nextSection === "practice" && reviewStatuses.practice !== nextStatus) {
+    practicePage.value = 1;
+    morePractice.value = false;
+    pendingPracticeProposals.value = [];
+  }
   reviewStatuses[nextSection] = nextStatus;
   reloadCurrentSection();
 }
@@ -1323,22 +1342,38 @@ async function loadPendingRevisions() {
   }
 }
 
-async function loadPendingPracticeProposals() {
-  const noteMap = snapshotReviewNotes(pendingPracticeProposals.value);
+async function loadPendingPracticeProposals(page = practicePage.value) {
+  const requestId = sectionRequestId;
   try {
-    const { results } = await fetchAllByStatuses(
-      "/competition-practice-proposals/",
-      {},
-      getReviewStatusApiValues("practice", currentReviewStatus.value),
-    );
-    pendingPracticeProposals.value = results.map((item) => ({
-      ...item,
-      _reviewNote: noteMap.get(item.id) ?? item._reviewNote ?? "",
-    }));
+    const { data } = await api.get("/competition-practice-proposals/", {
+      params: { status: currentReviewStatus.value, view: isPendingMode.value ? "review" : undefined, page },
+    });
+    if (requestId !== sectionRequestId) return;
+    const payload = unpackListPayload(data);
+    pendingPracticeProposals.value = payload.results;
+    practicePage.value = page;
+    morePractice.value = Boolean(payload.next);
   } catch (error) {
-    const message = getErrorText(error, "赛事资料申请加载失败");
-    sectionError.value = message;
-    ui.error(message);
+    if (requestId !== sectionRequestId) return;
+    // The last pending item may have been processed from a different tab.
+    if (page > 1 && error.response?.status === 404) return loadPendingPracticeProposals(1);
+    failedPracticePage.value = page;
+    sectionError.value = getErrorText(error, "赛事资料申请加载失败");
+  }
+}
+
+async function turnPracticePage(page) {
+  if (practiceBusy.value) return;
+  const id = ++sectionRequestId;
+  sectionError.value = "";
+  loadingSection.value = true;
+  try {
+    await loadPendingPracticeProposals(page);
+    if (id !== sectionRequestId) return;
+    practiceHeading.value?.focus({ preventScroll: true });
+    safeScrollIntoView(practiceHeading.value, { block: "start", behavior: "instant" });
+  } finally {
+    if (id === sectionRequestId) loadingSection.value = false;
   }
 }
 
@@ -1816,17 +1851,25 @@ async function bulkReviewRevisions(action) {
 }
 
 async function reviewPractice(item, action) {
+  if (practiceBusy.value || sectionError.value || item.status !== "pending") return;
   reviewingPracticeId.value = item.id;
   try {
     await api.post(`/competition-practice-proposals/${item.id}/${action}/`, {
-      review_note: item._reviewNote || "",
+      review_version: item.review_version,
+      review_note: practiceNotes[item.id] || "",
     });
+    delete practiceNotes[item.id];
     ui.success(
       action === "approve" ? "赛事资料申请已通过" : "赛事资料申请已驳回",
     );
     await reloadCurrentSection();
   } catch (error) {
-    ui.error(getErrorText(error, "赛事资料审核失败"));
+    if (error.response?.status === 409) {
+      ui.error("投稿或当前资料已变化。请重新核对后再决定。");
+      await reloadCurrentSection();
+    } else {
+      ui.error(getErrorText(error, "赛事资料审核失败"));
+    }
   } finally {
     reviewingPracticeId.value = null;
   }
@@ -2225,20 +2268,11 @@ watch(
 .review-main {
   min-width: 0;
 }
+.practice-heading { scroll-margin-top: 100px; }
 .ticket-content {
   margin: 8px 0 0;
   white-space: pre-wrap;
   line-height: 1.55;
-}
-.proposal-preview {
-  margin: 8px 0;
-  padding: 10px 12px;
-  border-radius: 10px;
-  border: 1px solid var(--hairline);
-  background: var(--surface-strong);
-  white-space: pre-wrap;
-  font-family: var(--font-mono);
-  font-size: 13px;
 }
 .diff-preview {
   margin-top: 8px;

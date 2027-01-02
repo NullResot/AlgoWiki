@@ -3498,6 +3498,19 @@ class CompetitionPracticeLinkSerializer(serializers.ModelSerializer):
         return _finalize_contributors(contributor_map, context=self.context)
 
 
+class CompetitionPracticeReaderSerializer(CompetitionPracticeLinkSerializer):
+    """List data for reading, bookmarks and edits. Page credits load separately."""
+
+    class Meta(CompetitionPracticeLinkSerializer.Meta):
+        fields = [
+            "id", "source_key", "year", "series", "stage", "short_name", "official_name",
+            "official_url", "event_date", "event_date_text", "organizer", "practice_links",
+            "practice_links_note", "practice_links_text", "practice_display", "source_file",
+            "source_section",
+        ]
+        read_only_fields = fields
+
+
 class CompetitionPracticeLinkProposalSerializer(serializers.ModelSerializer):
     proposer = UserPublicSerializer(read_only=True)
     reviewer = UserPublicSerializer(read_only=True)
@@ -3633,6 +3646,24 @@ class CompetitionPracticeLinkProposalSerializer(serializers.ModelSerializer):
             attrs["proposed_event_date_text"] = event_date.isoformat()
 
         return attrs
+
+
+def practice_review_version(proposal):
+    """Identify the pending submission and published entry the reviewer saw."""
+    target = proposal.target_entry
+    current = f"{target.pk}:{target.updated_at.isoformat()}" if target else "new"
+    return f"{proposal.pk}:{proposal.updated_at.isoformat()}|{current}"
+
+
+class CompetitionPracticeReviewSerializer(CompetitionPracticeLinkProposalSerializer):
+    current_entry = CompetitionPracticeReaderSerializer(source="target_entry", read_only=True)
+    review_version = serializers.SerializerMethodField()
+
+    class Meta(CompetitionPracticeLinkProposalSerializer.Meta):
+        fields = CompetitionPracticeLinkProposalSerializer.Meta.fields + ["current_entry", "review_version"]
+
+    def get_review_version(self, obj):
+        return practice_review_version(obj)
 
 
 class CompetitionCalendarEventSerializer(serializers.ModelSerializer):

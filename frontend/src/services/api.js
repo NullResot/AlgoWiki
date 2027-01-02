@@ -1,4 +1,5 @@
 import axios, { AxiosHeaders } from "axios";
+import { retryAfter } from "../utils/retryAfter.js";
 import { clearSession, readStoredToken } from "./authSession.js";
 
 const METHOD_OVERRIDE_HEADER = "X-HTTP-Method-Override";
@@ -43,22 +44,13 @@ function normalizeServerError(error) {
   return error;
 }
 
-function getRetryAfterSeconds(response) {
-  const raw = response?.headers?.["retry-after"];
-  const seconds = Number(raw);
-  if (Number.isFinite(seconds) && seconds > 0) {
-    return Math.ceil(seconds);
-  }
-  return null;
-}
-
 function normalizeRateLimitError(error) {
   const response = error?.response;
   if (!response || response.status !== 429) {
     return error;
   }
 
-  const waitSeconds = getRetryAfterSeconds(response);
+  const waitSeconds = retryAfter(response);
   const requestUrl = String(error?.config?.url || "");
   let detail = waitSeconds
     ? `操作过于频繁，请在 ${waitSeconds} 秒后重试。`

@@ -135,12 +135,22 @@ class CompetitionHistory(APIView):
     permission_classes = [AuthenticatedAndNotBanned]
 
     def get(self, request):
-        practice = CompetitionPracticeLinkProposal.objects.filter(
+        submissions = CompetitionPracticeLinkProposal.objects.filter(
             proposer=request.user
         ).order_by("-created_at", "-pk").values(
             "id", "proposed_year", "proposed_short_name", "proposed_official_name",
             "proposed_series", "proposed_stage", "status", "review_note", "reason",
+            "target_entry_id", "target_entry__source_key",
         )
+        practice = list(submissions)
+        for item in practice:
+            pk = item.pop("target_entry_id")
+            source_key = item.pop("target_entry__source_key")
+            item["published_entry"] = (
+                {"id": pk, "source_key": source_key}
+                if pk and source_key and item["status"] == CompetitionPracticeLinkProposal.Status.APPROVED
+                else None
+            )
         notices = CompetitionNotice.objects.filter(
             created_by=request.user
         ).order_by("-updated_at", "-pk").values(
@@ -152,5 +162,5 @@ class CompetitionHistory(APIView):
             "id", "competition_type", "event_date", "location", "status", "review_note",
         )
         return Response({
-            "practice": list(practice), "notices": list(notices), "schedules": list(schedules)
+            "practice": practice, "notices": list(notices), "schedules": list(schedules)
         }, headers={"Cache-Control": "private, no-store"})
