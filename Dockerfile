@@ -54,6 +54,8 @@ RUN groupadd --gid 10001 --system algowiki \
 # files are copied from this stage; no build database or logs enter runtime.
 FROM python-base AS django-static
 COPY backend/ /app/backend/
+RUN install -d -m 0750 -o algowiki -g algowiki /app/backend/staticfiles /app/backend/media
+USER algowiki
 RUN cd /app/backend \
     && DJANGO_DEBUG=1 DB_ENGINE=sqlite SQLITE_NAME=/tmp/collectstatic.sqlite3 \
        DJANGO_LOG_DIR=/tmp/collectstatic-logs python manage.py collectstatic --noinput

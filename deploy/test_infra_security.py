@@ -118,7 +118,11 @@ class InfraSecurityBaselineTests(unittest.TestCase):
             dockerfile,
         )
         self.assertIn("\nUSER algowiki\n", dockerfile)
-        runtime_checks = dockerfile.split("\nUSER algowiki\n", 1)[1]
+        collector, runtime = dockerfile.split("FROM python-base AS runtime", 1)
+        self.assertIn("/app/backend/staticfiles /app/backend/media\nUSER algowiki\n", collector)
+        self.assertLess(collector.index("USER algowiki"), collector.index("python manage.py collectstatic"))
+        self.assertIn("\nUSER algowiki\n", runtime)
+        runtime_checks = runtime.split("\nUSER algowiki\n", 1)[1]
         for directory in ("/app/storage/logs", "/app/backend/media", "/app/backend/staticfiles"):
             self.assertIn(f"test -w {directory}", runtime_checks)
         for filename in ("/app/backend/manage.py", "/app/frontend/dist/index.html"):
