@@ -3184,21 +3184,25 @@ class GlobalSearchView(APIView):
                 {"detail": "Search query is too long."},
                 status=status.HTTP_400_BAD_REQUEST,
             )
-        query_terms = split_global_search_terms(query)
-        if len(query_terms) > 3 or any(len(term) > 40 for term in query_terms):
-            return Response(
-                {"detail": "Search query is too complex."},
-                status=status.HTTP_400_BAD_REQUEST,
-            )
         scope = normalize_global_search_scope(request.query_params.get("scope"))
         limit = normalize_global_search_limit(request.query_params.get("limit"))
 
         self.window = SearchWindow(scope, request.query_params.get("cursor", ""))
         groups = []
         quick_answer = None
-        if query and query_terms:
-            if scope in ("all", "wiki") and not self.window.offsets:
-                quick_answer = self._quick_answer(query)
+        query_terms = split_global_search_terms(query)
+        if query_terms and scope in ("all", "wiki") and not self.window.offsets:
+            quick_answer = self._quick_answer(query)
+        if len(query_terms) > 3 or any(len(term) > 40 for term in query_terms):
+            # A long definition question can have one exact, public match.
+            # Do not run the user's long text against any full-text groups.
+            if not quick_answer or quick_answer["kind"] != "glossary":
+                return Response(
+                    {"detail": "Search query is too complex."},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+            query_terms = []
+        if query_terms:
             public_scopes = ["wiki", "tricks", "competitions", "docs"]
             if is_qa_module_enabled():
                 public_scopes.insert(1, "qa")

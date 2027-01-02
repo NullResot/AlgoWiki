@@ -17,23 +17,32 @@ class Definition:
 
 _LABEL = r"[A-Za-z0-9\u4e00-\u9fff+%/]{1,20}"
 _QUESTION = re.compile(
-    rf"^(?:请问|想问一下)?(?:(?:群里|队友|学长|学姐|同学)?(?:说的|提到的|常说的))?"
+    r"(?:请问|想问一下|能问下|请教一下|请教下|问一下)?"
+    r"(?:(?:群里|群友|大家|队友|学长|学姐|同学|教练)?(?:经常|总|常)?(?:说的|提到的|聊的|发的))?"
     rf"(?:(?:什么是|啥叫|啥是|什么叫|怎么理解)(?P<after>{_LABEL})|"
     rf"(?P<before>{_LABEL}?)(?:是?什么意思|是?啥意思|是什么|指什么|是啥|的?全称(?:是什么)?|怎么理解))"
-    r"(?:呀|啊|呢|吗)?$"
+    r"(?:呀|啊|呢|吗)?"
 )
+_QUOTES = str.maketrans("", "", "“”‘’「」『』\"'")
+_OTHER_INTENT = re.compile(r"为什么|为啥|区别|报名|赛制|怎么做|提交|代码|题解|[?;。!\n]")
 
 
 def term_from_query(query):
     text = unicodedata.normalize("NFKC", query).strip().strip("。，！,?!？. ")
     if not text or len(text) > 64:
         return ""
-    compact = re.sub(r"\s+", "", text)
-    match = _QUESTION.fullmatch(compact)
+    # Only the final, explicit question may follow a conversational preface.
+    # Do not mine isolated acronyms from multi-part questions or code.
+    if _OTHER_INTENT.search(text):
+        return ""
+    compact = re.sub(r"\s+", "", text.translate(_QUOTES))
+    match = _QUESTION.fullmatch(re.split("[,:]", compact)[-1])
     if match:
         text = match["before"] or match["after"]
-    elif not re.fullmatch(_LABEL, text):
-        return ""
+    else:
+        text = text.translate(_QUOTES)
+        if not re.fullmatch(_LABEL, text):
+            return ""
     if text.isdecimal() or not any(c.isalpha() for c in text):
         return ""
     return text.casefold()
