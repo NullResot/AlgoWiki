@@ -74,8 +74,8 @@
               {{ passwordVisibility.login ? "隐藏" : "显示" }}
             </button>
           </div>
-          <button type="submit" class="btn btn-accent" :disabled="submitting">
-            {{ submitting ? "登录中..." : "登录" }}
+          <button type="submit" class="btn btn-accent" :disabled="submitting || loginWait.seconds > 0">
+            {{ submitting ? "登录中…" : loginWait.seconds ? waitLabel(loginWait.seconds, "登录") : "登录" }}
           </button>
         </form>
 
@@ -208,11 +208,11 @@
           </template>
           <div class="auth-actions">
             <button v-if="registerTicket.token" class="btn" type="button"
-              :disabled="sendingCode || submitting || registerCooldown > 0" @click="sendRegisterCode">
-              {{ sendingCode ? "发送中…" : registerCooldown > 0 ? "重新发送 (" + registerCooldown + "s)" : "重新发送验证码" }}
+              :disabled="sendingCode || submitting || registerSend.seconds > 0" @click="sendRegisterCode">
+              {{ sendingCode ? "发送中…" : registerSend.seconds ? waitLabel(registerSend.seconds, "重发") : "重新发送验证码" }}
             </button>
             <button type="submit" class="btn btn-accent"
-              :disabled="submitting || sendingCode || (!registerTicket.token && registerCooldown > 0)">
+              :disabled="submitting || sendingCode || (registerTicket.token ? registerVerify.seconds : registerSend.seconds) > 0">
               {{ registerAction }}
             </button>
           </div>
@@ -289,11 +289,11 @@
 
           <div class="auth-actions">
             <button v-if="resetTicket.token" type="button" class="btn"
-              :disabled="sendingCode || submitting || resetCooldown > 0" @click="sendResetCode">
-              {{ sendingCode ? "发送中…" : resetCooldown > 0 ? "重新发送 (" + resetCooldown + "s)" : "重新发送验证码" }}
+              :disabled="sendingCode || submitting || resetSend.seconds > 0" @click="sendResetCode">
+              {{ sendingCode ? "发送中…" : resetSend.seconds ? waitLabel(resetSend.seconds, "重发") : "重新发送验证码" }}
             </button>
             <button type="submit" class="btn btn-accent"
-              :disabled="submitting || sendingCode || (!resetTicket.token && resetCooldown > 0)">
+              :disabled="submitting || sendingCode || (resetTicket.token ? resetVerify.seconds : resetSend.seconds) > 0">
               {{ resetAction }}
             </button>
           </div>
@@ -301,6 +301,7 @@
       </Transition>
 
       <p v-if="errorMsg" class="meta error-text" role="alert">{{ errorMsg }}</p>
+      <p class="auth-wait" role="status">{{ waitNotice }}</p>
     </article>
   </section>
 </template>
@@ -309,6 +310,7 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 
+import { useCooldown } from "../composables/useCooldown";
 import { useUiStore } from "../stores/ui";
 import { useAuthStore } from "../stores/auth";
 import { extractApiError, resolveSafeRedirect } from "../utils/format";
@@ -323,9 +325,11 @@ const errorMsg = ref("");
 const sendingCode = ref(false);
 const submitting = ref(false);
 const authShake = ref(false);
-const registerCooldown = ref(0);
-const resetCooldown = ref(0);
-let cooldownTimer = 0;
+const loginWait = useCooldown();
+const registerSend = useCooldown();
+const registerVerify = useCooldown();
+const resetSend = useCooldown();
+const resetVerify = useCooldown();
 
 const loginFirstInputRef = ref(null);
 const registerFirstInputRef = ref(null);
@@ -377,18 +381,37 @@ const registerInviteHint = computed(() => {
   return `将使用邀请码 ${code.toUpperCase()} 完成注册。手机号验证通过后，邀请人会获得社区贡献。`;
 });
 
+function waitLabel(seconds, action) {
+  const minutes = Math.floor(seconds / 60);
+  const rest = seconds % 60;
+  const time = [minutes && minutes + " 分", rest && rest + " 秒"].filter(Boolean).join(" ");
+  return time + "后可" + action;
+}
+
+// Only announce the change of state. The button shows the running countdown.
+const waitNotice = computed(() => {
+  if (mode.value === "login") {
+    return loginWait.limited ? "共用校园网时，多人同时登录也可能需要等待。倒计时结束后，请再点登录。" : "";
+  }
+  const register = mode.value === "register";
+  const ticket = register ? registerTicket : resetTicket;
+  const verify = register ? registerVerify : resetVerify;
+  const send = register ? registerSend : resetSend;
+  if (ticket.token && verify.limited) return "验证请求较多，请在倒计时结束后再提交。";
+  if (!send.limited) return "";
+  return ticket.token ? "暂时无法重发。已收到的验证码仍可尝试验证。" : "发送请求较多，请在倒计时结束后再获取验证码。";
+});
+
 const registerAction = computed(() => {
   if (submitting.value || sendingCode.value) return "处理中…";
-  if (registerTicket.token) return "完成注册";
-  if (registerCooldown.value > 0) return "重新发送 (" + registerCooldown.value + "s)";
-  return "发送短信验证码";
+  if (registerTicket.token) return registerVerify.seconds ? waitLabel(registerVerify.seconds, "验证") : "完成注册";
+  return registerSend.seconds ? waitLabel(registerSend.seconds, "重发") : "发送短信验证码";
 });
 
 const resetAction = computed(() => {
   if (submitting.value || sendingCode.value) return "处理中…";
-  if (resetTicket.token) return "重置密码";
-  if (resetCooldown.value > 0) return "重新发送 (" + resetCooldown.value + "s)";
-  return "发送找回验证码";
+  if (resetTicket.token) return resetVerify.seconds ? waitLabel(resetVerify.seconds, "重置") : "重置密码";
+  return resetSend.seconds ? waitLabel(resetSend.seconds, "重发") : "发送找回验证码";
 });
 
 const resetForm = reactive({
@@ -435,30 +458,10 @@ function normalizeLoginIdentifier(value) {
   return raw;
 }
 
-function startCooldownLoop() {
-  if (cooldownTimer) return;
-  cooldownTimer = window.setInterval(() => {
-    if (registerCooldown.value > 0) registerCooldown.value -= 1;
-    if (resetCooldown.value > 0) resetCooldown.value -= 1;
-    if (registerCooldown.value <= 0 && resetCooldown.value <= 0) {
-      window.clearInterval(cooldownTimer);
-      cooldownTimer = 0;
-    }
-  }, 1000);
-}
-
-function setRegisterCooldown(seconds) {
-  const secs = Math.max(0, Math.floor(Number(seconds) || 0));
-  if (!secs) return;
-  registerCooldown.value = secs;
-  startCooldownLoop();
-}
-
-function setResetCooldown(seconds) {
-  const secs = Math.max(0, Math.floor(Number(seconds) || 0));
-  if (!secs) return;
-  resetCooldown.value = secs;
-  startCooldownLoop();
+function handleAuthFailure(error, action, fallback) {
+  if (action.handleError(error)) return;
+  errorMsg.value = getErrorText(error, fallback);
+  triggerShake();
 }
 
 function resetPasswordVisibility() {
@@ -651,7 +654,7 @@ function applyInviteFromRoute() {
 }
 
 async function login() {
-  if (submitting.value) return;
+  if (submitting.value || loginWait.seconds) return;
   clearError();
   if (!String(loginForm.username || "").trim() || !loginForm.password) {
     errorMsg.value = "请输入账号和密码。";
@@ -666,15 +669,14 @@ async function login() {
     });
     await router.push(resolvePostAuthDestination());
   } catch (error) {
-    errorMsg.value = getErrorText(error, "登录失败");
-    triggerShake();
+    handleAuthFailure(error, loginWait, "登录失败");
   } finally {
     submitting.value = false;
   }
 }
 
 async function sendRegisterCode() {
-  if (sendingCode.value || submitting.value || registerCooldown.value > 0) return;
+  if (sendingCode.value || submitting.value || registerSend.seconds > 0) return;
   clearError();
   const validationError = getRegisterFormError();
   if (validationError) {
@@ -698,13 +700,10 @@ async function sendRegisterCode() {
     registerTicket.masked_phone = data.masked_phone || "";
     registerTicket.expires_in_seconds = Number(data.expires_in_seconds || 0);
     registerForm.code = "";
-    setRegisterCooldown(Number(data?.retry_after_seconds || 60));
+    registerSend.start(data?.retry_after_seconds || 60);
     nextTick(() => registerCodeInputRef.value?.focus());
   } catch (error) {
-    const retryAfter = Number(error?.response?.data?.retry_after_seconds || 0);
-    if (retryAfter > 0) setRegisterCooldown(retryAfter);
-    errorMsg.value = getErrorText(error, "注册验证码发送失败");
-    triggerShake();
+    handleAuthFailure(error, registerSend, "注册验证码发送失败");
   } finally {
     sendingCode.value = false;
   }
@@ -713,6 +712,7 @@ async function sendRegisterCode() {
 async function completeRegister() {
   if (submitting.value || sendingCode.value) return;
   if (!registerTicket.token) return sendRegisterCode();
+  if (registerVerify.seconds) return;
   clearError();
   const validationError = getRegisterFormError();
   if (validationError) {
@@ -745,15 +745,14 @@ async function completeRegister() {
       action: { label: registerForm.email ? "验证邮箱" : "绑定邮箱", onClick: () => router.push("/profile/security?focus=email") },
     });
   } catch (error) {
-    errorMsg.value = getErrorText(error, "注册失败");
-    triggerShake();
+    handleAuthFailure(error, registerVerify, "注册失败");
   } finally {
     submitting.value = false;
   }
 }
 
 async function sendResetCode() {
-  if (sendingCode.value || submitting.value || resetCooldown.value > 0) return;
+  if (sendingCode.value || submitting.value || resetSend.seconds > 0) return;
   clearError();
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(resetForm.email.trim())) {
     errorMsg.value = "请填写正确的邮箱地址。";
@@ -769,13 +768,10 @@ async function sendResetCode() {
     resetTicket.masked_email = data.masked_email || "";
     resetTicket.expires_in_seconds = Number(data.expires_in_seconds || 0);
     resetForm.code = "";
-    setResetCooldown(Number(data?.retry_after_seconds || 60));
+    resetSend.start(data?.retry_after_seconds || 60);
     nextTick(() => resetCodeInputRef.value?.focus());
   } catch (error) {
-    const retryAfter = Number(error?.response?.data?.retry_after_seconds || 0);
-    if (retryAfter > 0) setResetCooldown(retryAfter);
-    errorMsg.value = getErrorText(error, "找回密码验证码发送失败");
-    triggerShake();
+    handleAuthFailure(error, resetSend, "找回密码验证码发送失败");
   } finally {
     sendingCode.value = false;
   }
@@ -785,6 +781,7 @@ async function completeResetPassword() {
   if (submitting.value || sendingCode.value) return;
   clearError();
   if (!resetTicket.token) return sendResetCode();
+  if (resetVerify.seconds) return;
   if (!String(resetForm.code || "").trim() || !resetForm.new_password || !resetForm.confirm_password) {
     errorMsg.value = "请完整填写验证码和新密码。";
     triggerShake();
@@ -812,8 +809,7 @@ async function completeResetPassword() {
     await router.push(resolvePostAuthDestination());
     ui.success("密码已重置，已自动登录。");
   } catch (error) {
-    errorMsg.value = getErrorText(error, "密码重置失败");
-    triggerShake();
+    handleAuthFailure(error, resetVerify, "密码重置失败");
   } finally {
     submitting.value = false;
   }
@@ -829,14 +825,7 @@ onMounted(() => {
   focusFirstInputForMode();
 });
 
-onBeforeUnmount(() => {
-  revokeRegisterAvatarPreview();
-  if (cooldownTimer) {
-    window.clearInterval(cooldownTimer);
-    cooldownTimer = 0;
-  }
-});
-
+onBeforeUnmount(revokeRegisterAvatarPreview);
 </script>
 
 <style scoped>
@@ -997,6 +986,25 @@ onBeforeUnmount(() => {
   margin: 0;
   font-size: 12px;
   color: var(--text-quiet);
+}
+
+.auth-wait { margin: 0; }
+.auth-wait:not(:empty) {
+  margin-top: 12px;
+  padding: 10px 12px;
+  color: var(--text-strong);
+  font-size: 14px;
+  line-height: 1.65;
+  background: var(--surface-soft);
+  border-left: 3px solid var(--accent);
+  border-radius: 4px 10px 10px 4px;
+}
+.auth-form .btn { font-variant-numeric: tabular-nums; }
+.auth-form .btn:disabled {
+  opacity: 1;
+  background: var(--surface-soft);
+  border-color: var(--hairline);
+  color: var(--text-soft);
 }
 
 .error-text {

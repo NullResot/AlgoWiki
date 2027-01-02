@@ -186,13 +186,14 @@
 </template>
 
 <script setup>
-import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from "vue";
+import { computed, nextTick, onMounted, reactive, ref, watch } from "vue";
 import { RouterLink, useRoute, useRouter } from "vue-router";
 
 import EmptyErrorState from "../components/EmptyErrorState.vue";
 import SkeletonBlock from "../components/SkeletonBlock.vue";
 import { useRequestControllers } from "../composables/useRequestControllers";
-import { appendSearchPage, retrySeconds, searchProblem, withoutDefinition } from "../utils/searchResults";
+import { useCooldown } from "../composables/useCooldown";
+import { appendSearchPage, searchProblem, withoutDefinition } from "../utils/searchResults";
 import { sanitizeInternalPath } from "../utils/url";
 import api, { isRequestCanceled } from "../services/api";
 import { useAuthStore } from "../stores/auth";
@@ -231,27 +232,13 @@ const directLabel = computed(() => {
     "/pulse": "打开今日话题",
   }[direct.value?.url] || "查看详情";
 });
-const retryIn = ref(0);
-let retryTimer;
+const searchWait = useCooldown();
+const retryIn = computed(() => searchWait.seconds);
 
 function explainSearchFailure(error) {
-  const status = error.response?.status;
-  const wait = status === 429
-    ? retrySeconds(error.response.data?.retry_after_seconds ?? error.response.headers?.["retry-after"])
-    : 0;
-  if (wait) {
-    window.clearInterval(retryTimer);
-    const deadline = Date.now() + wait * 1000;
-    retryIn.value = wait;
-    retryTimer = window.setInterval(() => {
-      retryIn.value = Math.max(0, Math.ceil((deadline - Date.now()) / 1000));
-      if (!retryIn.value) window.clearInterval(retryTimer);
-    }, 1000);
-  }
-  return searchProblem(status);
+  searchWait.handleError(error);
+  return searchProblem(error.response?.status);
 }
-
-onBeforeUnmount(() => window.clearInterval(retryTimer));
 
 const groupsWithHits = computed(() =>
   groups.value.map(group => withoutDefinition(group, quickAnswer.value))
@@ -373,7 +360,7 @@ async function selectScope(key) {
 }
 
 async function loadMoreForGroup(group) {
-  if (!group?.next_cursor || !query.value || loadingMoreGroup.value) return;
+  if (!group?.next_cursor || !query.value || loadingMoreGroup.value || retryIn.value) return;
   delete moreErrors[group.key];
   loadingMoreGroup.value = group.key;
   const controller = requests.replace("search-more");
@@ -407,10 +394,11 @@ async function loadSearch() {
   quickAnswer.value = null;
   Object.keys(moreErrors).forEach((key) => delete moreErrors[key]);
 
-  if (!nextQuery) {
+  if (!nextQuery || retryIn.value) {
     requests.cancel("search");
     groups.value = [];
     activeScope.value = "all";
+    if (nextQuery) errorMessage.value = searchProblem(429);
     loading.value = false;
     return;
   }

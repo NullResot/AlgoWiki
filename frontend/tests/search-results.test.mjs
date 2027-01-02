@@ -1,6 +1,6 @@
 import { strict as assert } from "node:assert";
 import test from "node:test";
-import { appendSearchPage, retrySeconds, searchProblem, withoutDefinition } from "../src/utils/searchResults.js";
+import { appendSearchPage, searchProblem, withoutDefinition } from "../src/utils/searchResults.js";
 
 test("load more keeps the first page and advances just the selected group", () => {
   const initial = { key: "wiki", results: Array.from({ length: 8 }, (_, index) => ({ id: index + 1, type: "article" })), next_cursor: "article:8" };
@@ -30,10 +30,6 @@ test("search help distinguishes complex input, rate limiting and retryable error
   assert.match(searchProblem(400), /三个关键词/);
   assert.match(searchProblem(429), /片刻/);
   assert.match(searchProblem(503), /重试/);
-  assert.equal(retrySeconds("12"), 12);
-  assert.equal(retrySeconds("Fri, 01 Jan 2027 12:00:01 GMT", Date.parse("2027-01-01T12:00:00.700Z")), 1);
-  assert.equal(retrySeconds("unavailable"), 0);
-  assert.equal(retrySeconds(undefined), 0);
 });
 
 test("an exact glossary answer appears only once even after loading another page", () => {
