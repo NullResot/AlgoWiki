@@ -158,6 +158,7 @@ from .serializers import (
     CompetitionNoticeSerializer,
     CompetitionPracticeLinkProposalSerializer,
     CompetitionPracticeLinkSerializer,
+    CompetitionPracticeReaderSerializer,
     practice_contributors,
     trick_contributors,
     CompetitionScheduleEntrySerializer,
@@ -14226,8 +14227,15 @@ class CompetitionPracticeLinkViewSet(viewsets.ReadOnlyModelViewSet):
             return [AllowAny()]
         return [AdminOrSuperAdmin()]
 
+    def get_serializer_class(self):
+        if self.action == "list" and self.request.query_params.get("view") == "reader":
+            return CompetitionPracticeReaderSerializer
+        return super().get_serializer_class()
+
     def get_queryset(self):
         queryset = super().get_queryset()
+        if self.get_serializer_class() is CompetitionPracticeReaderSerializer:
+            queryset = queryset.select_related(None)
 
         practice_id = self.request.query_params.get("id") or self.request.query_params.get("practice")
         if practice_id:

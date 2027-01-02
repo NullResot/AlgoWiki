@@ -3498,6 +3498,19 @@ class CompetitionPracticeLinkSerializer(serializers.ModelSerializer):
         return _finalize_contributors(contributor_map, context=self.context)
 
 
+class CompetitionPracticeReaderSerializer(CompetitionPracticeLinkSerializer):
+    """List data for reading, bookmarks and edits. Page credits load separately."""
+
+    class Meta(CompetitionPracticeLinkSerializer.Meta):
+        fields = [
+            "id", "source_key", "year", "series", "stage", "short_name", "official_name",
+            "official_url", "event_date", "event_date_text", "organizer", "practice_links",
+            "practice_links_note", "practice_links_text", "practice_display", "source_file",
+            "source_section",
+        ]
+        read_only_fields = fields
+
+
 class CompetitionPracticeLinkProposalSerializer(serializers.ModelSerializer):
     proposer = UserPublicSerializer(read_only=True)
     reviewer = UserPublicSerializer(read_only=True)

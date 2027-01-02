@@ -445,7 +445,10 @@ async function loadRows() {
     const params = listParams.value;
     const { data } = params.ids === ""
       ? { data: [] }
-      : await api.get("/competition-practice-links/", { params, signal: controller.signal });
+      : await api.get("/competition-practice-links/", {
+        params: { ...params, view: "reader" },
+        signal: controller.signal,
+      });
     if (!requests.isCurrent("rows", controller)) return;
     const results = Array.isArray(data) ? data : data?.results || [];
     const matching = params.ids != null

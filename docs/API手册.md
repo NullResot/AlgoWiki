@@ -266,7 +266,7 @@ GET /api/competition-schedules/years/
 
 用途：获取已有日程年份，适合前端年份筛选器。
 
-### 2.7 补题链接列表
+### 2.7 历年赛事资料列表
 
 ```http
 GET /api/competition-practice-links/
@@ -274,7 +274,9 @@ GET /api/competition-practice-links/
 
 权限：公开读取。
 
-用途：获取赛事补题、题面、榜单、题解等练习链接。
+获取历年赛事的来源、日期、成绩、校方报道与平台资料。
+
+站内资料列表使用 `GET /api/competition-practice-links/?view=reader`。保留来源、原始编辑字段、展示补充和分页，省略 `series_label`、`stage_label`、`display_order`、`created_at`、`updated_at`、`created_by`、`updated_by` 和 `contributors`。读者展开录入者时单独读取 `GET /api/competition-practice-links/contributors/`。省略 `view`、使用其他值或读取详情均返回原来的完整字段。
 
 主要返回字段：
 
@@ -306,7 +308,7 @@ GET /api/competition-practice-links/
 
 可用 `progress=saved` 筛选登录账号收藏的赛事资料。旧版进度接口继续保留原始数据，导入结果同时提供按编号的 `confirmed` 和带来源键的 `confirmed_items`，用户界面仅提供收藏和取消，不推断题目状态。
 
-### 2.8 补题链接详情
+### 2.8 历年赛事资料详情
 
 ```http
 GET /api/competition-practice-links/{id}/
