@@ -15,7 +15,9 @@ from django.db import transaction
 from django.db.models import Q
 from django.utils import timezone
 
+from .assistant_formats import format_guide, is_format_question
 from .assistant_guides import calendar_sites, contest_window, student_guide
+from .assistant_reporting import BUILTIN_PROVIDER, NO_SOURCE_MODEL
 from .calendar_answers import calendar_answer, calendar_key, calendar_url, event_period
 from .models import (
     Announcement,
@@ -519,7 +521,12 @@ def extract_query_tokens(query: str):
     normalized = collapse_text(query).casefold()
     if not normalized:
         return []
-    chunks = re.findall(r"[a-z0-9]{2,}|[\u4e00-\u9fff]{2,}", _QUERY_FILLER.sub(" ", normalized))
+    # A single identifier such as lower_bound must not match a document
+    # that happens to mention just "lower" or just "bound".
+    chunks = re.findall(
+        r"[a-z0-9]+(?:_[a-z0-9]+)+|[a-z0-9]{2,}|[\u4e00-\u9fff]{2,}",
+        _QUERY_FILLER.sub(" ", normalized),
+    )
     if not chunks:
         return []
     tokens = dict.fromkeys([normalized, *chunks])
@@ -952,189 +959,31 @@ def is_original_problem_lookup_query(query: str):
     )
 
 
-def is_competition_format_query(query: str):
-    normalized = collapse_text(query).lower()
-    if not normalized:
-        return False
-    if "赛制" in normalized:
-        return True
-    if contains_any_keyword(normalized, ("oi还是acm", "acm还是oi", "oi 还是 acm", "acm 还是 oi")):
-        return True
-    return (
-        contains_any_keyword(normalized, ("oi", "acm", "ioi", "罚时", "部分分", "判分", "封榜"))
-        and contains_any_keyword(normalized, ("蓝桥杯", "icpc", "ccpc", "天梯赛", "比赛", "赛事"))
-    )
-
-
-def detect_competition_format_label(text: str):
-    normalized = collapse_text(text).lower()
-    if not normalized:
-        return ""
-
-    format_patterns = (
-        ("OI 赛制", ("oi赛制", "oi 赛制")),
-        ("ACM 赛制", ("acm赛制", "acm 赛制", "icpc赛制", "icpc 赛制", "acm/icpc")),
-        ("IOI 赛制", ("ioi赛制", "ioi 赛制")),
-    )
-    for label, patterns in format_patterns:
-        if any(pattern in normalized for pattern in patterns):
-            return label
-    return ""
-
-
-def extract_competition_subject(*values: str):
-    generic_titles = {
-        "比赛介绍",
-        "主页",
-        "首页",
-        "个人主页",
-        "报名参赛",
-        "规则",
-        "赛制",
-        "algowiki",
-        "欢迎来到 algowiki!",
-        "欢迎来到 algowiki",
-        "关于 algowiki",
-    }
-
-    for raw in values:
-        text = collapse_text(raw)
-        if not text:
-            continue
-        parts = re.split(r"\s*/\s*", text)
-        for part in parts:
-            candidate = re.split(r"[｜|]", part)[-1].strip()
-            candidate = re.sub(r"(是什么|什么|采用|属于|赛制|oi|acm|ioi|？|\?)", "", candidate, flags=re.IGNORECASE)
-            candidate = collapse_text(candidate)
-            if len(candidate) >= 2 and candidate not in generic_titles:
-                return candidate
-    return "该比赛"
-
-
-def extract_competition_format_details(text: str, format_label: str):
-    normalized = collapse_text(text).lower()
-    details = []
-
-    def push(value: str):
-        if value and value not in details:
-            details.append(value)
-
-    if any(keyword in normalized for keyword in ("最后一次提交", "最后一次提交判分")):
-        push("按最后一次提交判分")
-    if "部分分" in normalized:
-        push("支持部分分")
-    if any(keyword in normalized for keyword in ("赛后统一公布", "赛后统一公")):
-        push("分数赛后统一公布")
-    if format_label == "ACM 赛制":
-        if "罚时" in normalized:
-            push("错误提交会产生罚时")
-        if any(keyword in normalized for keyword in ("实时榜单", "实时排名", "现场榜单")):
-            push("通常按实时榜单排名")
-
-    return details[:3]
-
-
 def build_competition_format_digest(query: str, *, current_path: str = "", current_title: str = ""):
-    if not is_competition_format_query(query):
+    if not is_format_question(query):
         return None
-
-    corpus = build_public_corpus()
-    tokens = expand_search_tokens(query, extract_query_tokens(query))
-    if not tokens:
-        return None
-
-    normalized_current_path = normalize_assistant_path(current_path).split("#", 1)[0]
-    current_title_tokens = expand_search_tokens(current_title, extract_query_tokens(current_title))[:12]
-    best_match = None
-
-    for item in corpus:
-        title = item["title_norm"]
-        text = item["search_text"]
-        score = item.get("weight", 0.0)
-        item_url = normalize_assistant_path(item.get("url", ""))
-        format_label = detect_competition_format_label(text)
-
-        full_query = tokens[0]
-        if full_query in title:
-            score += 180
-        elif full_query in text:
-            score += 110
-
-        for token in tokens[1:]:
-            base_weight = min(28, max(6, len(token) * 4))
-            if token in title:
-                score += base_weight * 2.4
-            if token in text:
-                score += base_weight * 1.2
-
-        if normalized_current_path and item_url:
-            current_path_only = normalized_current_path.split("?", 1)[0]
-            item_path_only = item_url.split("?", 1)[0]
-            if item_url == normalized_current_path:
-                score += 320
-            elif item_path_only == current_path_only:
-                score += 180
-            elif current_path_only != "/" and item_path_only.startswith(current_path_only.rstrip("/") + "/"):
-                score += 100
-
-        for token in current_title_tokens:
-            if token in title:
-                score += 28
-            elif token in text:
-                score += 12
-
-        if "赛制" in title:
-            score += 40
-        if any(keyword in text for keyword in ("赛制", "判分", "部分分", "罚时", "封榜", "最后一次提交")):
-            score += 70
-        if format_label:
-            score += 200
-
-        if score < 80 or not format_label:
-            continue
-
-        candidate = {
-            "source_type": item["source_type"],
-            "source_id": item["source_id"],
-            "title": item["title"],
-            "url": item["url"],
-            "text": item["text"],
-            "format_label": format_label,
-            "score": round(score, 2),
-        }
-        if best_match is None or candidate["score"] > best_match["score"]:
-            best_match = candidate
-
-    if not best_match:
-        return None
-
-    subject = extract_competition_subject(best_match["title"], query, current_title)
-    detail_points = extract_competition_format_details(best_match["text"], best_match["format_label"])
-    answer = f"{subject}采用 {best_match['format_label']}。"
-    if detail_points:
-        answer = f"{answer} 站内写的是{ '，'.join(detail_points) }。"
-
-    excerpt_tokens = [
-        best_match["format_label"].lower(),
-        "赛制",
-        "最后一次提交",
-        "部分分",
-        "罚时",
-        "封榜",
-    ]
-    sources = [
-        build_source_reference(
-            source_type=best_match["source_type"],
-            source_id=best_match["source_id"],
-            title=best_match["title"],
-            url=best_match["url"],
-            excerpt=build_excerpt(best_match["text"], excerpt_tokens),
-        )
-    ]
+    guide = format_guide(
+        query, current_path=normalize_assistant_path(current_path), corpus=build_public_corpus()
+    )
+    sources = []
+    if guide:
+        for row in guide.sections:
+            sources.append(build_source_reference(
+                source_type=row["source_type"], source_id=row["source_id"],
+                title=row["title"], url=row["url"],
+                excerpt=build_excerpt(row["text"], ["采用", "赛制", "计分", "罚时"]),
+            ))
+        for title, url in guide.references:
+            sources.append(build_source_reference(
+                source_type="official_rule", source_id=0, title=title, url=url, excerpt="",
+            ))
     return {
-        "answer": answer,
+        "answer": guide.answer if guide else (
+            "还没有找到能确认这项赛制的资料。请补充比赛全名、年份或组别，"
+            "或直接问「ACM、OI 和 IOI 赛制有什么区别？」"
+        ),
         "sources": sources,
-        "model": "builtin-competition-format",
+        "model": "builtin-competition-format" if guide else NO_SOURCE_MODEL,
         "usage": {"prompt_tokens": 0, "completion_tokens": 0, "total_tokens": 0},
     }
 
@@ -1166,40 +1015,126 @@ _STUDY_TOPICS = (
     ("树状数组", "fenwick"), ("线段树", "segment tree"), ("前缀和", "prefix sum"),
     ("最短路", "dijkstra", "shortest path"), ("拓扑排序",), ("背包", "knapsack"),
     ("动态规划", "dynamic programming"), ("最小生成树", "kruskal"), ("贪心", "greedy"),
+    ("复杂度", "time complexity", "space complexity"),
+    ("输入输出", "输入和输出", "输入与输出", "标准输入", "标准输出"),
+    ("编译器", "compiler"), ("码风", "代码风格"),
+    ("罚时", "penalty"), ("组队", "队友", "团队协作"),
+    ("请教问题", "提出问题", "如何提问"),
+)
+
+# A short incidental match must not make a highly weighted document evidence.
+# These words still contribute to ranking once the actual subject matches.
+_GENERAL_FRAGMENTS = frozenset((
+    "什么", "时候", "时间", "学校", "网站", "站点", "平台", "工具", "网页",
+    "成绩", "赛事", "比赛", "竞赛", "问题", "说明", "内容", "资料", "信息",
+    "推荐", "适合", "注意", "需要", "老师", "知道", "介绍", "重要", "大家",
+    "这个", "是否", "今天", "明天", "查看", "查询", "有什么", "注意事项",
+))
+_QUESTION_WORDS = re.compile(
+    r"需要准备|要注意|注意事项|哪个|哪一个|多少|第一次(?:参加)?|有哪些|什么时候|什么时间"
+)
+_GRAPH_TOPIC = ("二分图", "二部图", "二分匹配", "最大匹配", "匈牙利算法", "bipartite")
+_TREE_TOPIC = ("二分搜索树", "二叉搜索树", "binary search tree")
+_PLATFORMS = (
+    re.compile(r"(?<![a-z0-9_])(?:cf|codeforces)(?![a-z0-9_])"),
+    re.compile(r"(?<![a-z0-9_])atcoder(?![a-z0-9_])"),
+)
+_ARTICLE_REFERENCE = re.compile(r"这(?:一)?篇|本文|文中|这段(?:话|文字|代码)|本节")
+_CONTEXT_REFERENCE = re.compile(
+    r"当前(?:页面?|资料|文章|赛事|比赛)|本页|这页|这里(?:讲|说|写|提到)|"
+    r"这(?:一)?场(?:比赛|赛事)?|这(?:个|次)赛站|这份资料|这条记录"
 )
 
 
+def assistant_page_reference(query):
+    if _ARTICLE_REFERENCE.search(query):
+        return "article"
+    if _CONTEXT_REFERENCE.search(query):
+        return "current"
+    return ""
+
+
+def _subject_terms(query):
+    # Compound names have a different meaning to the standalone “二分”.
+    for specific in (_GRAPH_TOPIC, _TREE_TOPIC):
+        if any(word in query for word in specific):
+            return specific
+    return tuple(
+        term for group in _STUDY_TOPICS if any(word in query for word in group) for term in group
+    )
+
+
 def search_public_corpus(query: str, *, limit: int = 6, current_path: str = "", current_title: str = ""):
-    tokens = expand_search_tokens(query, extract_query_tokens(query))
+    raw_tokens = extract_query_tokens(_QUESTION_WORDS.sub(" ", query))
+    if raw_tokens:
+        raw_tokens[0] = collapse_text(query).casefold()
+    tokens = expand_search_tokens(query, raw_tokens)
     if not tokens:
         return []
 
-    corpus = build_public_corpus()
     normalized_current_path = normalize_assistant_path(current_path)
-    current_title_tokens = expand_search_tokens(current_title, extract_query_tokens(current_title))[:12]
+    reference = assistant_page_reference(query)
+    if reference and not normalized_current_path:
+        return []
+    if normalized_current_path.startswith("/wiki/"):
+        normalized_current_path = normalized_current_path.split("?", 1)[0].rstrip("/")
+    current_title_tokens = extract_query_tokens(current_title)[:12] if reference else []
     original_problem_lookup = is_original_problem_lookup_query(query)
+    full_query = tokens[0]
+    years = re.findall(r"(?<!\d)(?:19|20)\d{2}(?!\d)", full_query)
     # A generic match for “练习” must not outrank the actual subject of a question.
-    subject_terms = [
-        term for group in _STUDY_TOPICS if any(word in tokens[0] for word in group) for term in group
-    ]
+    subject_terms = _subject_terms(full_query)
+    platforms = [pattern for pattern in _PLATFORMS if pattern.search(full_query)]
+    # Expansions such as 网站 → 关键网站 help rank, but cannot create a match.
+    informative = set(raw_tokens[1:]) - _GENERAL_FRAGMENTS
+    if not re.search(r"赛|校队|集训|参赛|队伍|组队|icpc|ccpc|acm", full_query):
+        informative.difference_update(("报名", "材料"))
+    wants_site = any(word in full_query for word in ("网站", "站点", "网址")) and any(
+        word in full_query for word in ("赛事", "比赛", "竞赛")
+    )
+    # Keep short acronyms, e.g. WA, but do not match them inside English words.
+    words = {
+        term: re.compile(r"(?<![a-z0-9_])" + re.escape(term) + r"(?![a-z0-9_])")
+        for term in tokens if term.isascii() and term.isalnum()
+    }
 
     results = []
-    for item in corpus:
+    for item in build_public_corpus():
         title = item["title_norm"]
         text = item["search_text"]
         base_weight = item.get("weight", 0.0)
         score = 0.0
         has_signal = False
-        item_url = normalize_assistant_path(item.get("url", ""))
-        full_query = tokens[0]
-        context_match = item_url == normalized_current_path and (
-            item_url.startswith("/wiki/") or item["source_type"] == "practice_link"
-        )
-        if subject_terms and not original_problem_lookup and not context_match:
+        item_url = normalize_assistant_path(item.get("url", "")) if normalized_current_path else ""
+        # Only an explicit question about this document can rely on page
+        # context alone. A missing selection must never pick another article.
+        if reference:
+            if item_url != normalized_current_path:
+                continue
+            if not item_url.startswith("/wiki/") and (
+                reference == "article" or item.get("source_type") not in ("practice_link", "calendar_event")
+            ):
+                continue
+            has_signal = True
+        elif years and not any(year in text for year in years):
+            continue
+        elif platforms:
+            if not any(pattern.search(text) for pattern in platforms):
+                continue
+            # A platform guide explicitly titled "Codeforces" also answers to
+            # the common abbreviation "CF". Do not reward incidental mentions.
+            if any(pattern.search(title) for pattern in platforms):
+                score += 30
+                has_signal = True
+        if subject_terms and not original_problem_lookup and not reference:
             if not any(term in text for term in subject_terms):
                 continue
             score += 36
+            if any(term in title and term in full_query for term in subject_terms):
+                score += 28
             has_signal = True
+        if full_query in words and not platforms and not words[full_query].search(text):
+            continue
         if full_query in title:
             score += 160
             has_signal = True
@@ -1208,26 +1143,36 @@ def search_public_corpus(query: str, *, limit: int = 6, current_path: str = "", 
             has_signal = True
 
         for token in tokens[1:]:
+            if token not in text or (token in words and not words[token].search(text)):
+                continue
             token_weight = min(28, max(6, len(token) * 4))
+            score += token_weight
             if token in title:
                 score += token_weight * 2.2
+            # One incidental two-character substring in the body of a long
+            # paragraph is too little evidence for a model call.
+            if token in informative and not token.isdecimal() and (
+                len(token) >= 3 or token.isascii() or token in title
+            ):
                 has_signal = True
-            if token in text:
-                score += token_weight
+            if token in informative and title.endswith(" / " + token):
+                score += 18
+
+        if wants_site and not reference and not original_problem_lookup:
+            if not any(word in text for word in ("网站", "站点", "网址")):
+                continue
+            if any(word in text for word in ("赛事", "比赛", "竞赛")):
                 has_signal = True
 
         if normalized_current_path and item_url:
             current_path_only = normalized_current_path.split("?", 1)[0]
             item_path_only = item_url.split("?", 1)[0]
-            if context_match:
-                score += 260
-                has_signal = True
-            elif current_path_only == "/competitions" and item_path_only == "/competitions":
+            if current_path_only == "/competitions" and item_path_only == "/competitions":
                 # A tab is context, never sufficient evidence for an unrelated match.
                 if item_url.split("&", 1)[0] == normalized_current_path:
                     score += 32
             elif item_url == normalized_current_path:
-                score += 40
+                score += 12
 
         for token in current_title_tokens:
             if token in title:
@@ -1634,13 +1579,14 @@ def create_interaction_log(
     response_ms: int = 0,
     session_id: str = "",
     error_message: str = "",
+    builtin_model: str = "",
 ):
     AssistantInteractionLog.objects.create(
         config=config,
         user=request.user if getattr(request.user, "is_authenticated", False) else None,
         session_id=str(session_id or "").strip()[:64],
-        provider=getattr(config, "provider", "") or "",
-        model_name=getattr(config, "model_name", "") or "",
+        provider=BUILTIN_PROVIDER if builtin_model else getattr(config, "provider", "") or "",
+        model_name=builtin_model or getattr(config, "model_name", "") or "",
         ip_address=get_client_ip(request),
         user_agent=str(request.META.get("HTTP_USER_AGENT", "") or "")[:255],
         prompt_chars=max(0, int(prompt_chars or 0)),

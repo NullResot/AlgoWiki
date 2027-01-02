@@ -228,7 +228,7 @@ const adminSections = [
   {
     key: "assistant",
     label: "AI 助手管理",
-    description: "管理 AI 模型配置、调用限制和展示开关。",
+    description: "查看站内直答与模型用量，管理助手入口和每日额度。",
     routeName: "manage-assistant",
   },
   {

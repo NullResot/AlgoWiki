@@ -66,6 +66,33 @@ function normalizeLinkHref(href) {
   return "";
 }
 
+// linkify-it can consume an entire Chinese sentence after a URL, including
+// the next URL. Shorten only its raw matches, before markdown-it advances
+// the source cursor. Never reinterpret authored links or encoded punctuation.
+function separateLinkProse(linkify) {
+  const normalize = linkify.normalize.bind(linkify);
+  const pairs = new Map([["（", "）"], ["【", "】"], ["《", "》"], ["「", "」"], ["“", "”"]]);
+  linkify.normalize = (match) => {
+    if (["", "http:", "https:"].includes(match.schema)) {
+      const raw = match.raw;
+      const closing = [];
+      for (let i = raw.search(/[（）【】《》「」“”，。、；：！？]/); i >= 0 && i < raw.length; i++) {
+        const char = raw[i];
+        if (pairs.has(char)) {
+          closing.push(pairs.get(char));
+        } else if (closing.length) {
+          if (closing[closing.length - 1] === char) closing.pop();
+        } else if (/[）】》」”，。、；：！？]/.test(char)) {
+          match.raw = match.text = match.url = raw.slice(0, i);
+          match.lastIndex = match.index + i;
+          break;
+        }
+      }
+    }
+    normalize(match);
+  };
+}
+
 // Both the editor and the on-demand reader use these same normalization and
 // sanitization rules. Optional libraries can only affect parsing.
 export function createMarkdownRenderer(hljs, enableMath) {
@@ -81,6 +108,7 @@ export function createMarkdownRenderer(hljs, enableMath) {
       return `<pre data-language="text"><code class=\"hljs language-text\">${md.utils.escapeHtml(str)}</code></pre>`;
     },
   });
+  separateLinkProse(md.linkify);
   if (enableMath) enableMath(md);
 
   const defaultImageRenderer =
@@ -417,6 +445,11 @@ function isEscapedDollar(source, index) {
   return slashCount % 2 === 1;
 }
 
+// KaTeX supports switching back to math inside \text{...}. The Markdown
+// dollar parser stops at the first inner $, so pass this balanced single-line
+// form through the existing \( ... \) rule. Code has already been set aside.
+const TEXT_WITH_MATH = /\$[ \t]*(\\text\{(?:[^$\\{}\r\n]|\\.)*(?:\$(?:[^$\\\r\n]|\\.)+\$(?:[^$\\{}\r\n]|\\.)*)+\})[ \t]*\$/y;
+
 function normalizeLatexWhitespaceInSegment(segment) {
   let result = "";
   let index = 0;
@@ -429,6 +462,15 @@ function normalizeLatexWhitespaceInSegment(segment) {
     }
 
     const delimiterLength = segment[index + 1] === "$" && !isEscapedDollar(segment, index + 1) ? 2 : 1;
+    if (delimiterLength === 1 && !/[\d\\]/.test(segment[index - 1] || "")) {
+      TEXT_WITH_MATH.lastIndex = index;
+      const text = TEXT_WITH_MATH.exec(segment);
+      if (text && !text[1].includes("\\)") && !/\d/.test(segment[TEXT_WITH_MATH.lastIndex] || "")) {
+        result += "\\(" + text[1] + "\\)";
+        index = TEXT_WITH_MATH.lastIndex;
+        continue;
+      }
+    }
     let closingIndex = -1;
     let cursor = index + delimiterLength;
 

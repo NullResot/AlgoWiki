@@ -27,3 +27,24 @@ export function safeScrollIntoView(element, options = {}) {
     behavior: safeScrollBehavior(behavior),
   });
 }
+
+export function fragmentId(fragment) {
+  const raw = String(fragment || "").replace(/^#/, "");
+  try {
+    return decodeURIComponent(raw);
+  } catch {
+    return raw;
+  }
+}
+
+export function goToReadingTarget(target) {
+  if (!target) return;
+  const dialog = target.ownerDocument.activeElement?.closest('[aria-modal="true"]');
+  if (dialog && !dialog.contains(target)) return;
+  if (target.matches("h1, h2, h3, h4, h5, h6")) {
+    // Jump to the section without adding every heading to the Tab sequence.
+    if (!target.hasAttribute("tabindex")) target.tabIndex = -1;
+    target.focus({ preventScroll: true });
+  }
+  safeScrollIntoView(target, { block: "start" });
+}

@@ -9411,10 +9411,12 @@ class AssistantApiTests(APITestCase):
         self.assertEqual(response.status_code, 200)
         self.assertStudentFriendly(response.data["answer"])
         self.assertFalse(response.data["sources"])
-        self.assertEqual(response.data["model"], "deepseek-chat")
+        self.assertEqual(response.data["model"], "builtin-no-source")
         mocked_provider.assert_not_called()
 
         log = AssistantInteractionLog.objects.get(session_id="session-no-source")
+        self.assertEqual(log.provider, "builtin")
+        self.assertEqual(log.model_name, response.data["model"])
         self.assertTrue(log.success)
         self.assertEqual(log.total_tokens, 0)
         self.assertEqual(log.source_count, 0)
@@ -9461,6 +9463,8 @@ class AssistantApiTests(APITestCase):
         mocked_provider.assert_not_called()
 
         log = AssistantInteractionLog.objects.get(session_id="session-brief")
+        self.assertEqual(log.provider, "builtin")
+        self.assertEqual(log.model_name, response.data["model"])
         self.assertTrue(log.success)
         self.assertEqual(log.total_tokens, 0)
         self.assertEqual(log.source_count, len(response.data["sources"]))
@@ -9578,6 +9582,27 @@ class AssistantApiTests(APITestCase):
         self.assertNotIn("喵", response.data["answer"])
         self.assertEqual(response.data["model"], "builtin-competition-format")
         mocked_provider.assert_not_called()
+
+    def test_unconfirmed_format_never_falls_through_to_an_unrelated_model_request(self):
+        with patch("wiki.views.invoke_assistant_completion") as provider:
+            response = self.client.post(
+                "/api/assistant/chat/",
+                {
+                    "message": "今年校园杯是一场什么赛制的比赛？",
+                    "current_path": f"/wiki/{self.lanqiao_article.id}",
+                    "session_id": "unconfirmed-format",
+                },
+                format="json",
+            )
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.data["model"], "builtin-no-source")
+        self.assertFalse(response.data["sources"])
+        self.assertIn("补充比赛全名", response.data["answer"])
+        self.assertEqual(response.data["usage"]["total_tokens"], 0)
+        provider.assert_not_called()
+        entry = AssistantInteractionLog.objects.get(session_id="unconfirmed-format")
+        self.assertEqual(entry.model_name, "builtin-no-source")
+        self.assertEqual(entry.provider, "builtin")
 
     def test_public_config_preserves_custom_welcome_message(self):
         self.config.welcome_message = "师兄你好，我是小丛雨喵~"

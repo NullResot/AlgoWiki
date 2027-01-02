@@ -88,8 +88,13 @@
             <div class="assistant-bubble">
               <RichText v-if="item.role === 'assistant' && !item.isWelcome && !item.failed && !item.calendar && hasMarkup(item.content)" :text="item.content" />
               <p v-else :class="{ 'calendar-response': item.calendar }">{{ item.content }}</p>
-              <button v-if="item.failed && !loading" type="button" class="assistant-clear" @click="prepareQuestion(item.failed)">
-                重新编辑问题
+              <button
+                v-if="(item.failed || item.clarify) && !loading"
+                type="button"
+                class="assistant-clear"
+                @click="prepareQuestion(item.failed || item.clarify)"
+              >
+                {{ item.clarify ? "补充原问题" : "重新编辑问题" }}
               </button>
 
               <div v-if="getUniqueSources(item).length" class="assistant-sources">
@@ -214,7 +219,7 @@ import { useCompetitionZoneNav } from "../composables/useCompetitionZoneNav";
 import { useAuthStore } from "../stores/auth";
 import { useUiStore } from "../stores/ui";
 import { sanitizeHref, sanitizeInternalPath } from "../utils/url";
-import { safeScrollIntoView } from "../utils/motion";
+import { fragmentId, goToReadingTarget, safeScrollIntoView } from "../utils/motion";
 import { sectionTitle } from "../utils/training";
 
 const RichText = defineAsyncComponent(() => import("./RichText.vue"));
@@ -347,10 +352,13 @@ const hasConversationMessages = computed(() =>
 const suggestions = computed(() => {
   const section = competitionZoneNav.value.find((item) => item.key === route.query.tab)?.builtin_view;
   const page = route.name === "competitions" ? section : route.name;
+  const reading = useContext.value && pageContext.value.current_path?.startsWith("/wiki/")
+    ? ["这篇文章的重点是什么？", "这篇文章里有哪些容易混淆的概念？"]
+    : ["刚进校队，从哪篇文章看起？", "群里说的 VP 是什么？"];
   const questions = {
     home: ["刚进校队，从哪篇文章看起？", "群里说的 VP 是什么？", "最近有哪些线上比赛？"],
-    wiki: ["这篇文章的重点是什么？", "看完这篇文章，还有哪些相关章节？"],
-    article: ["这篇文章的重点是什么？", "看完这篇文章，还有哪些相关章节？"],
+    wiki: reading,
+    article: reading,
     practice: ["怎么查往届赛站资料？", "怎么收藏赛事资料？", "我提交的赛事资料在哪看审核结果？"],
     calendar: [
       ...(useContext.value && pageContext.value.current_path?.includes("&event=") ? ["这场比赛几点结束？"] : []),
@@ -535,6 +543,7 @@ function normalizeSourceTitle(source) {
 }
 
 function sourceLabel(item, source) {
+  if (source.source_type === "official_rule") return source.title + " ↗";
   if (item.sources.length === 1) {
     if (source.source_type === "competition_calendar") return "在赛历中查看这场比赛 →";
     if (source.source_type === "competition_schedule") return "查看这场线下赛 →";
@@ -585,17 +594,21 @@ async function handleSourceClick(source, event) {
     safeScrollIntoView(target, { block: "center" });
     return;
   }
+  const sameSection = route.fullPath === router.resolve(url).fullPath;
   await router.push(url);
-  if (url.includes("#")) {
+  // The article mounts and focuses its own heading after rendering. Repeating
+  // the same link does not trigger a route change, so handle that here.
+  if (url.includes("#") && (sameSection || route.name !== "article")) {
+    const destination = route.fullPath;
     window.setTimeout(() => {
-      const hash = url.split("#", 2)[1] || "";
-      const anchorId = decodeURIComponent(hash.split("?", 1)[0] || "");
+      if (route.fullPath !== destination || isOpen.value) return;
+      const anchorId = fragmentId(route.hash);
       if (!anchorId) return;
       const target =
         document.getElementById(anchorId) ||
         document.getElementById(`user-content-heading-${anchorId.replace(/^heading-/, "")}`) ||
         document.getElementById(`user-content-${anchorId}`);
-      target?.scrollIntoView({ behavior: "smooth", block: "start" });
+      goToReadingTarget(target);
     }, 120);
   }
 }
@@ -849,6 +862,7 @@ async function submitMessage(nextMessage = "") {
       role: "assistant",
       localOnly,
       calendar: data?.model === "builtin-competition-brief",
+      clarify: data?.model === "builtin-no-source" ? message : "",
       content: String(data?.answer || "").trim() || "当前没有可用回答。",
       sources: Array.isArray(data?.sources) ? data.sources : [],
       isWelcome: false,
@@ -882,6 +896,16 @@ async function submitMessage(nextMessage = "") {
 }
 
 async function prepareQuestion(question) {
+  if (draft.value.trim() && draft.value.trim() !== question.trim()) {
+    const current = generation;
+    const replace = await ui.confirm({
+      title: "替换正在写的问题？",
+      message: "输入框里还有未发送的文字。",
+      confirmText: "替换",
+      cancelText: "保留原文",
+    });
+    if (!replace || current !== generation || !isOpen.value) return;
+  }
   draft.value = question;
   await focusInput();
 }
