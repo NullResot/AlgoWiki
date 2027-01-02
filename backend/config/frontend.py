@@ -6,9 +6,11 @@ from pathlib import Path
 from urllib.parse import urlparse
 
 from django.conf import settings
-from django.http import FileResponse, Http404, HttpResponseForbidden
+from django.http import FileResponse, Http404, HttpResponse, HttpResponseForbidden
 from django.views import View
 from django.utils.cache import patch_vary_headers
+
+from wiki.public_pages import page_head, robots, sitemap
 
 
 class SafeFileView(View):
@@ -60,6 +62,12 @@ def _asset_index(directory: Path, directory_mtime_ns: int):
                     variants[encoding] = compressed
         assets["assets/" + name] = (source, variants)
     return assets
+
+
+@lru_cache(maxsize=4)
+def _index_template(path, modified, size):
+    # Cache only the public build, never a page's title, visibility or preview.
+    return path.read_bytes().partition(b"<title>AlgoWiki</title>")
 
 
 class FrontendDistView(SafeFileView):
@@ -124,11 +132,15 @@ class FrontendDistView(SafeFileView):
             raise Http404("Frontend dist directory does not exist.")
 
         relative_path = str(path or "").lstrip("/")
+        if relative_path == "robots.txt":
+            return robots(request)
+        if relative_path == "sitemap.xml":
+            return sitemap(request)
         if relative_path in {"replay", "replay/", "replay/index.html"}:
             return self.serve_file(dist_root, "replay/index.html")
         if relative_path.startswith("assets/"):
             return self._serve_asset(request, dist_root, relative_path)
-        if relative_path:
+        if relative_path and relative_path != self.index_name:
             candidate = self._safe_join(dist_root, relative_path)
             if candidate.is_relative_to(dist_root / "assets"):
                 raise Http404("Invalid asset name.")
@@ -140,7 +152,15 @@ class FrontendDistView(SafeFileView):
         index_file = dist_root / self.index_name
         if not index_file.is_file():
             raise Http404("Frontend index.html was not found.")
-        return self._build_response(index_file, cache_forever=False)
+        stat = index_file.stat()
+        before, marker, after = _index_template(index_file, stat.st_mtime_ns, stat.st_size)
+        if not marker:
+            return self._build_response(index_file, cache_forever=False)
+        response = HttpResponse(
+            before + page_head(request).encode("utf-8") + after, content_type="text/html; charset=utf-8",
+        )
+        response["Cache-Control"] = "no-cache, no-store, must-revalidate"
+        return response
 
 
 class MediaFileView(SafeFileView):

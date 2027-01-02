@@ -101,8 +101,12 @@
 
           <article class="article-main">
             <header class="article-header">
-              <h1 :data-public-id="article.status === 'published' ? article.id : undefined">{{ article.title }}</h1>
-              <div class="article-actions">
+              <div class="reader-heading">
+                <h1 :data-public-id="publicArticleId || undefined">{{ article.title }}</h1>
+                <CopyPublicLink v-if="publicArticleId" :path="articlePath(publicArticleId)" label="复制文章链接" text="复制文章链接" />
+              </div>
+              <div v-if="(articleCategoryLabel && articleCategoryLabel !== article.title) || isDemoArticle || auth.isAuthenticated"
+                class="article-actions">
                 <span v-if="articleCategoryLabel && articleCategoryLabel !== article.title" class="pill">{{ articleCategoryLabel }}</span>
                 <span v-if="isDemoArticle" class="pill article-demo-pill">开发环境示例</span>
                 <button
@@ -164,6 +168,7 @@
             <template v-else>
               <GlossaryLookup
                 v-if="glossary.length" :entries="glossary"
+                :public-id="publicArticleId"
                 :initial-term="typeof route.query.term === 'string' ? route.query.term : ''"
               />
               <section ref="articleMarkdownRef" class="markdown article-markdown" v-html="renderedHtml"></section>
@@ -256,6 +261,8 @@ import { RouterLink, useRoute, useRouter } from "vue-router";
 import ContributorsPanel from "../components/ContributorsPanel.vue";
 import EmptyErrorState from "../components/EmptyErrorState.vue";
 import GlossaryLookup from "../components/GlossaryLookup.vue";
+import CopyPublicLink from "../components/CopyPublicLink.vue";
+import { articlePath } from "../utils/publicLinks";
 import SkeletonBlock from "../components/SkeletonBlock.vue";
 import { useMarkdownCodeCopy } from "../composables/useMarkdownCodeCopy";
 import { useRequestControllers } from "../composables/useRequestControllers";
@@ -267,7 +274,7 @@ import { readerFor } from "../services/markdownReader";
 import { useAuthStore } from "../stores/auth";
 import { useUiStore } from "../stores/ui";
 import { extractApiError, formatDate } from "../utils/format";
-import { indexGlossary } from "../utils/glossary";
+import { indexGlossary, sharedTerm } from "../utils/glossary";
 import { rememberArticle } from "../utils/training";
 import { safeScrollIntoView } from "../utils/motion";
 
@@ -373,10 +380,19 @@ watch([articleMarkdownRef, renderedHtml], ([root]) => {
   glossary.value = indexGlossary(root, article.value?.title);
 }, { flush: "post" });
 
+watch([article, glossary, () => route.fullPath], () => {
+  if (!["wiki", "article"].includes(route.name) || !article.value?.title) return;
+  const term = sharedTerm(glossary.value, route.query.term);
+  document.title = [term, article.value.title, "AlgoWiki"].filter(Boolean).join(" · ");
+}, { flush: "post" });
+
 const canModerateArticle = computed(() => Boolean(article.value?.can_edit));
 const canDeleteArticle = computed(() => auth.isManager && Boolean(article.value?.id));
 const directPublishEdit = computed(() => auth.isManager && canModerateArticle.value);
 const isDemoArticle = computed(() => Boolean(article.value?.__demo));
+const publicArticleId = computed(() =>
+  !isDemoArticle.value && article.value?.status === "published" && article.value.can_share ? article.value.id : null,
+);
 const articleCategoryLabel = computed(() =>
   String(article.value?.category_name || "")
     .replace(/^\s*\d+(?:\.\d+)*\s*[.．、]\s*/u, "")
@@ -694,7 +710,6 @@ async function loadArticle() {
     if (!requests.isCurrent("article", controller)) return;
     applyArticleData(data);
     rememberArticle(auth.user?.id, data, embeddedMode.value ? route.query.category : "");
-    document.title = data.title + " · AlgoWiki";
   } catch (error) {
     if (isRequestCanceled(error) || !requests.isCurrent("article", controller)) return;
     if (props.articleData && String(props.articleData.id) === String(id)) {
@@ -1285,6 +1300,16 @@ watch(
   margin-bottom: 8px;
 }
 
+.reader-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-width: 0;
+  width: 100%;
+  flex-wrap: wrap;
+  gap: 6px 16px;
+}
+
 .article-header h1 {
   font-size: clamp(31px, 3vw, 43px);
   line-height: 1.26;
@@ -1297,6 +1322,7 @@ watch(
   flex-wrap: wrap;
   gap: 8px;
 }
+.article-header .article-actions { flex-shrink: 0; max-width: 100%; }
 
 .article-meta-stack {
   display: grid;

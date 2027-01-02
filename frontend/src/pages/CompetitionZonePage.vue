@@ -9,7 +9,7 @@
         <a :href="href" :aria-current="section.key === activeTab ? 'page' : null" @click="navigate">{{ sectionTitle(section) }}</a>
       </RouterLink>
     </nav>
-    <header class="zone-header">
+    <header v-if="activeBuiltinView !== 'notice' || route.query.notice === undefined" class="zone-header">
       <h1>{{ sectionTitle(activeSection) || "赛事资料" }}</h1>
       <p v-if="activeSectionDescription" class="zone-description">{{ activeSectionDescription }}</p>
     </header>
@@ -146,6 +146,8 @@
             <div><span>地点</span>{{ row.location || "待公布" }}</div>
           </div>
           <div class="schedule-references">
+            <CopyPublicLink v-if="row.status === 'approved'" :path="contestPath('schedule', row)"
+              :label="'复制链接，' + row.competition_type" />
             <a v-if="getScheduleContactHref(row.qq_group)" :href="getScheduleContactHref(row.qq_group)"
               target="_blank" rel="noopener noreferrer" :aria-label="'联系信息，' + row.competition_type + '（外部链接）'">
               联系信息 <span aria-hidden="true">↗</span>
@@ -177,207 +179,8 @@
       </div>
     </section>
 
-    <section v-else-if="activeBuiltinView === 'notice'" class="zone-block">
-
-      <div class="notice-layout">
-        <aside class="notice-filter">
-          <h3>赛事筛选</h3>
-          <div class="notice-filter-actions">
-            <button type="button" class="btn btn-mini" :class="{ 'btn-accent': activeSeries === FILTER_ALL }" @click="setNoticeSeries(FILTER_ALL)">
-              全部赛事
-            </button>
-          </div>
-          <div class="notice-filter-tree">
-            <section
-              v-for="item in seriesOptions"
-              :key="item.key"
-              class="notice-filter-group"
-              :class="{ 'notice-filter-group--active': item.key === activeSeries }"
-            >
-              <button type="button" class="notice-filter-series" @click="setNoticeSeries(item.key)">
-                <span>{{ item.name }}</span>
-                <small v-if="item.count">共 {{ item.count }} 条</small>
-              </button>
-              <div v-if="item.key === activeSeries" class="notice-filter-children">
-                <div class="notice-filter-row">
-                  <label class="filter-label">年份</label>
-                  <div class="chips chips--nested">
-                    <button
-                      type="button"
-                      class="btn btn-mini"
-                      :class="{ 'btn-accent': String(activeNoticeYear) === String(FILTER_ALL) }"
-                      @click="activeNoticeYear = FILTER_ALL"
-                    >
-                      全部
-                    </button>
-                    <button
-                      v-for="year in seriesYears"
-                      :key="`notice-year-${item.key}-${year}`"
-                      type="button"
-                      class="btn btn-mini"
-                      :class="{ 'btn-accent': String(year) === String(activeNoticeYear) }"
-                      @click="activeNoticeYear = year"
-                    >
-                      {{ year }}
-                    </button>
-                  </div>
-                </div>
-                <div class="notice-filter-row">
-                  <label class="filter-label">阶段</label>
-                  <div class="chips chips--nested">
-                    <button
-                      type="button"
-                      class="btn btn-mini"
-                      :class="{ 'btn-accent': activeStage === FILTER_ALL }"
-                      @click="activeStage = FILTER_ALL"
-                    >
-                      全部
-                    </button>
-                    <button
-                      v-for="stage in stageOptions"
-                      :key="`${item.key}-${stage.key}`"
-                      type="button"
-                      class="btn btn-mini"
-                      :class="{ 'btn-accent': stage.key === activeStage }"
-                      @click="activeStage = stage.key"
-                    >
-                      {{ stage.name }}
-                    </button>
-                  </div>
-                </div>
-              </div>
-            </section>
-          </div>
-        </aside>
-
-        <div class="notice-main">
-        <Transition name="aw-collapse">
-          <section v-if="canSubmitCompetition && (showNoticeEditor || editingNoticeId)" ref="noticeEditorRef" class="editor-card">
-            <div class="editor-card-head">
-              <h2>{{ editingNoticeId ? "修改赛事公告" : canManageCompetition ? "发布赛事公告" : "提交赛事公告" }}</h2>
-              <button type="button" class="btn btn-mini" :disabled="savingNotice" @click="closeNoticeEditor">收起</button>
-            </div>
-            <form class="editor-form" @submit.prevent="submitNotice">
-              <div class="form-grid form-grid--notice">
-                <select v-model="noticeForm.series" class="select" @change="normalizeNoticeForm">
-                  <option v-for="item in seriesOptions" :key="item.key" :value="item.key">{{ item.name }}</option>
-                </select>
-                <input
-                  v-model.number="noticeForm.year"
-                  class="input"
-                  type="number"
-                  min="2000"
-                  max="2099"
-                  placeholder="年份"
-                />
-                <select v-model="noticeForm.stage" class="select">
-                  <option v-for="item in formStageOptions" :key="item.key" :value="item.key">{{ item.name }}</option>
-                </select>
-                <input v-model.trim="noticeForm.title" class="input form-span" placeholder="公告标题" required />
-              </div>
-              <RouterLink to="/extra/about?doc=announcement-guide" class="zone-resource form-span">查看赛事公告填写规范</RouterLink>
-              <textarea v-model="noticeForm.content_md" class="textarea notice-textarea" rows="18" placeholder="Markdown 公告内容" required></textarea>
-              <label v-if="canManageCompetition" class="switch-line">
-                <input type="checkbox" v-model="noticeForm.is_visible" />
-                <span>对外显示</span>
-              </label>
-              <div class="action-row">
-                <button type="submit" class="btn btn-accent" :disabled="savingNotice">
-                  {{ noticeSubmitButtonText }}
-                </button>
-                <button v-if="editingNoticeId" type="button" class="btn" :disabled="savingNotice" @click="closeNoticeEditor">
-                  取消修改
-                </button>
-              </div>
-            </form>
-          </section>
-        </Transition>
-
-        <div class="list-card">
-          <div class="toolbar">
-            <h2>公告列表</h2>
-            <div class="action-row">
-              <button
-                v-if="canSubmitCompetition"
-                type="button"
-                class="btn btn-accent btn-sm"
-                @click="toggleNoticeEditor"
-              >
-                {{ showNoticeEditor || editingNoticeId ? "收起发布" : canManageCompetition ? "＋ 发布公告" : "＋ 投稿公告" }}
-              </button>
-              <button type="button" class="btn btn-sm" :disabled="loadingNotices" @click="loadNotices">
-                {{ loadingNotices ? "刷新中..." : "刷新" }}
-              </button>
-            </div>
-          </div>
-          <SkeletonBlock v-if="loadingNotices && !noticeRows.length" :lines="4" :line-height="18" label="正在加载赛事公告" />
-          <EmptyErrorState
-            v-else-if="noticesError && !noticeRows.length"
-            tone="error"
-            title="赛事公告加载失败"
-            :description="noticesError"
-            action-label="重新加载"
-            :busy="loadingNotices"
-            @action="loadNotices"
-          />
-          <EmptyErrorState
-            v-else-if="!noticeRows.length"
-            title="当前筛选条件下暂无公告"
-            description="可以切换左侧赛事体系、年份或阶段查看历史归档。"
-          />
-          <div v-else class="notice-list" :class="{ 'is-loading': loadingNotices }">
-            <article
-              v-for="item in noticeRows"
-              :key="item.id"
-              class="notice-row"
-              :class="{ 'notice-row--active': item.id === activeNoticeId }"
-            >
-              <div class="notice-row-head">
-                <button type="button" class="notice-main-btn" :aria-expanded="activeNoticeId === item.id" @click="openNoticeDetail(item.id)">
-                  <strong>{{ item.title }}</strong>
-                  <span class="meta tabular-nums">{{ formatDateTime(item.published_at || item.created_at) }} · {{ stageText(item.stage) }}</span>
-                </button>
-                <div v-if="canEditNotice(item) || canManageCompetition" class="table-actions">
-                  <button
-                    v-if="canEditNotice(item)"
-                    type="button"
-                    class="btn btn-mini"
-                    :disabled="removingNoticeId === item.id"
-                    @click="startEditNotice(item)"
-                  >
-                    编辑
-                  </button>
-                  <button v-if="canManageCompetition" type="button" class="btn btn-mini btn-danger" :disabled="removingNoticeId === item.id" @click="removeNotice(item)">
-                    {{ removingNoticeId === item.id ? "删除中..." : "删除" }}
-                  </button>
-                </div>
-              </div>
-              <Transition name="aw-collapse">
-                <section v-if="activeNoticeId === item.id" class="notice-detail-inline">
-                  <h2>{{ item.title }}</h2>
-                  <p class="meta tabular-nums">
-                    {{ seriesText(item.series) }}
-                    <template v-if="isSeriesWithYear(item.series)"> · {{ item.year }} · {{ stageText(item.stage) }}</template>
-                    · {{ formatDateTime(item.published_at || item.created_at) }}
-                  </p>
-                  <RichText :text="item.content_md || ''" />
-                </section>
-              </Transition>
-            </article>
-          </div>
-        </div>
-        </div>
-      </div>
-      <div class="zone-contributors">
-        <ContributorsPanel
-          :contributors="noticePageContributors"
-          title="本页录入者"
-          creator-badge-text="录入者"
-          empty-text="当前页面暂无录入者"
-        />
-      </div>
-    </section>
-
+    <CompetitionNotices v-else-if="activeBuiltinView === 'notice'" :tab="activeTab"
+      :read-index="readNoticeIndex" @changed="invalidateNoticeData" />
     <CompetitionPracticePanel v-else-if="activeBuiltinView === 'practice'" />
     <CompetitionCalendarPage v-else-if="activeBuiltinView === 'calendar'" />
     <ExtraPage v-else-if="activeBuiltinView === 'tricks'" slug="tricks" />
@@ -410,12 +213,14 @@ import { aggregateCreatorContributors } from "../utils/contributors";
 import { extractApiError } from "../utils/format";
 import { safeScrollIntoView } from "../utils/motion";
 import { sortScheduleRows } from "../utils/scheduleSort";
+import CopyPublicLink from "../components/CopyPublicLink.vue";
+import { contestPath } from "../utils/publicLinks";
 import { sanitizeHref } from "../utils/url";
 
 const CompetitionPracticePanel = defineAsyncComponent(() => import("../components/CompetitionPracticePanel.vue"));
 const CompetitionCalendarPage = defineAsyncComponent(() => import("./CompetitionCalendarPage.vue"));
 const ExtraPage = defineAsyncComponent(() => import("./ExtraPage.vue"));
-const RichText = defineAsyncComponent(() => import("../components/RichText.vue"));
+const CompetitionNotices = defineAsyncComponent(() => import("../components/CompetitionNotices.vue"));
 
 const route = useRoute();
 const router = useRouter();
@@ -425,36 +230,6 @@ const requests = useRequestControllers();
 const { competitionZoneNav, loadCompetitionZoneNav } = useCompetitionZoneNav();
 
 const FILTER_ALL = "all";
-const SERIES_LABELS = { icpc: "ICPC", ccpc: "CCPC", lanqiao: "蓝桥杯", tianti: "天梯赛" };
-const STAGE_LABELS = {
-  all: "全部",
-  general: "通用",
-  regional: "区域赛",
-  invitational: "邀请赛",
-  provincial: "省赛",
-  network: "网络赛",
-  national: "国赛",
-  popular: "普及赛",
-  standard: "标准赛",
-};
-const SERIES_STAGE_KEYS = {
-  icpc: ["network", "regional", "provincial", "invitational"],
-  ccpc: ["network", "regional", "provincial", "invitational"],
-  lanqiao: ["national", "provincial"],
-  tianti: ["popular", "standard"],
-};
-const DEFAULT_NOTICE_SERIES = Object.entries(SERIES_LABELS).map(([key, name]) => ({
-  key,
-  name,
-  count: 0,
-  years: [new Date().getFullYear()],
-  stages: (SERIES_STAGE_KEYS[key] || []).map((stageKey) => ({
-    key: stageKey,
-    name: STAGE_LABELS[stageKey] || stageKey,
-    count: 0,
-  })),
-}));
-
 const resolvedZoneSections = competitionZoneNav;
 const activeTab = ref("calendar");
 const zoneReady = ref(false);
@@ -503,54 +278,6 @@ const hasActiveScheduleFilters = computed(() =>
   ),
 );
 
-const seriesOptions = ref([]);
-const activeSeries = ref(FILTER_ALL);
-const activeNoticeYear = ref(FILTER_ALL);
-const activeStage = ref(FILTER_ALL);
-const noticeRows = ref([]);
-const activeNoticeId = ref(null);
-const pendingNoticeId = ref(null);
-const loadingNotices = ref(false);
-const noticesError = ref("");
-const savingNotice = ref(false);
-const removingNoticeId = ref(null);
-const showNoticeEditor = ref(false);
-const noticeInitialized = ref(false);
-const editingNoticeId = ref(null);
-const noticeEditorRef = ref(null);
-const NOTICE_CONTENT_TEMPLATE = `比赛名称：XXXX年 [ICPC/CCPC] XX[省/市] [区域赛/邀请赛/省赛/邀请赛暨省赛]
-
-比赛时间：XXXX 年 XX 月 XX 日
-
-承办方学校：XXXX[大学/学院]
-
-邀请函链接：推荐使用markdown语法：\`[比赛名称 邀请函](邀请函链接)\`
-
-出题组：未说明可填\`无\`
-
-是否有中文：[是/否]
-
-是否有外榜：[是/否]，如果有的话可以附上外榜链接
-
-比赛场地：[机房/体育馆/线上]
-
-午饭：XXXX
-
-热身赛与正式赛是否在同一天：[是/否]
-
-周边推荐旅游场所：XXXX
-
-其他特殊说明：`;
-const noticeForm = reactive({ title: "", content_md: NOTICE_CONTENT_TEMPLATE, series: "icpc", year: new Date().getFullYear(), stage: "regional", is_visible: true });
-
-const activeNotice = computed(() => noticeRows.value.find((item) => item.id === activeNoticeId.value) || null);
-const noticeSubmitButtonText = computed(() => {
-  if (savingNotice.value) return "提交中...";
-  if (editingNoticeId.value) {
-    return canManageCompetition.value ? "保存修改" : "提交审核";
-  }
-  return canManageCompetition.value ? "发布公告" : "提交审核";
-});
 const schedulePageContributors = computed(() =>
   aggregateCreatorContributors(allScheduleRows.value, { userKey: "created_by" }),
 );
@@ -600,22 +327,6 @@ const scheduleFilterSummary = computed(() => {
   const count = filteredScheduleRows.value.length;
   return hasActiveScheduleFilters.value ? `筛选出 ${count} 场` : `共 ${count} 场比赛`;
 });
-const noticePageContributors = computed(() =>
-  aggregateCreatorContributors(noticeOptions.value.length ? noticeOptions.value : noticeRows.value, {
-    userKey: "created_by",
-    getTime: (item) => item?.published_at || item?.created_at || null,
-  }),
-);
-const activeSeriesOption = computed(() => seriesOptions.value.find((item) => item.key === activeSeries.value) || null);
-const needsYearStage = computed(() => activeSeries.value !== FILTER_ALL);
-const seriesYears = computed(() => {
-  const years = (activeSeriesOption.value?.years || []).map(Number).filter(Number.isFinite);
-  const sorted = [...new Set(years)].sort((a, b) => b - a);
-  return sorted.length ? sorted : [new Date().getFullYear()];
-});
-const stageOptions = computed(() => activeSeriesOption.value?.stages || []);
-const formStageOptions = computed(() => getStageOptionsBySeries(noticeForm.series));
-
 function normalizeZoneTab(value) {
   return resolveZoneTab(resolvedZoneSections.value, value, route.query);
 }
@@ -631,21 +342,6 @@ function syncZoneTabToRoute(tab) {
   const normalized = normalizeZoneTab(tab);
   const nextQuery = { ...route.query, tab: normalized };
   if (normalized !== findSectionKeyByBuiltinView("notice", "notice")) delete nextQuery.notice;
-  delete nextQuery.question;
-  if (
-    String(route.query.tab || "").trim() === String(nextQuery.tab || "").trim() &&
-    String(route.query.notice || "").trim() === String(nextQuery.notice || "").trim()
-  ) {
-    return;
-  }
-  router.replace({ name: "competitions", query: nextQuery }).catch(() => {});
-}
-function syncNoticeQuery(noticeId) {
-  const normalizedId = normalizePositiveId(noticeId);
-  const nextQuery = { ...route.query, tab: findSectionKeyByBuiltinView("notice", "notice") };
-  delete nextQuery.schedule;
-  if (normalizedId) nextQuery.notice = String(normalizedId);
-  else delete nextQuery.notice;
   delete nextQuery.question;
   if (
     String(route.query.tab || "").trim() === String(nextQuery.tab || "").trim() &&
@@ -711,43 +407,7 @@ function getScheduleContactHref(value) {
   if (/^www\./i.test(raw)) return sanitizeHref(`https://${raw}`, { allowRelative: false });
   return "";
 }
-function formatDateTime(value) {
-  if (!value) return "-";
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return value;
-  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")} ${String(date.getHours()).padStart(2, "0")}:${String(date.getMinutes()).padStart(2, "0")}`;
-}
-function getStageOptionsBySeries(series) {
-  return (SERIES_STAGE_KEYS[String(series || "").trim()] || []).map((stageKey) => ({
-    key: stageKey,
-    name: STAGE_LABELS[stageKey] || stageKey,
-  }));
-}
-function normalizeSeriesTaxonomyItem(item) {
-  const seriesKey = String(item?.key || "").trim();
-  const defaultItem = DEFAULT_NOTICE_SERIES.find((entry) => entry.key === seriesKey);
-  const years = [...new Set((item?.years || defaultItem?.years || []).map(Number).filter(Number.isFinite))].sort((a, b) => b - a);
-  return {
-    ...(defaultItem || {}),
-    ...item,
-    key: seriesKey,
-    name: SERIES_LABELS[seriesKey] || item?.name || seriesKey,
-    years: years.length ? years : [...(defaultItem?.years || [new Date().getFullYear()])],
-    stages: getStageOptionsBySeries(seriesKey).map((stageItem) => {
-      const matched = Array.isArray(item?.stages) ? item.stages.find((entry) => entry?.key === stageItem.key) : null;
-      return { ...stageItem, count: Number(matched?.count || 0) };
-    }),
-    count: Number(item?.count || 0),
-  };
-}
-function isSeriesWithYear(series) { return Object.prototype.hasOwnProperty.call(SERIES_LABELS, String(series || "").trim()); }
-function normalizeStageValue(stage) { return stage || "general"; }
-function stageText(stage) { return STAGE_LABELS[normalizeStageValue(stage)] || stage || "-"; }
-function seriesText(series) { return SERIES_LABELS[series] || series || "-"; }
 function normalizeDateInputValue(value) { return value ? String(value).slice(0, 10) : ""; }
-function setNoticeSeries(seriesKey) {
-  activeSeries.value = seriesKey;
-}
 function resetScheduleFilters() {
   activeScheduleYear.value = FILTER_ALL;
   scheduleSearchKeyword.value = "";
@@ -779,6 +439,7 @@ async function applyRouteScheduleQuery(rawScheduleId) {
   if (!target) return;
 
   if (activeBuiltinView.value === "schedule" && focusedScheduleId.value === scheduleId) {
+    if (target.competition_type) document.title = target.competition_type + " · AlgoWiki";
     resetScheduleFilters();
     const year = Number(String(target.event_date || "").slice(0, 4));
     if (year) activeScheduleYear.value = year;
@@ -911,50 +572,30 @@ async function removeSchedule(row) {
     removingScheduleId.value = null;
   }
 }
-async function loadNoticeTaxonomy() {
-  const controller = requests.replace("notice-taxonomy");
-  try {
-    const { data } = await api.get("/competition-notices/taxonomy/", {
-      signal: controller.signal,
-    });
-    if (!requests.isCurrent("notice-taxonomy", controller)) return;
-    const incoming = Array.isArray(data?.series) ? data.series : [];
-    const incomingMap = new Map(incoming.map((item) => [String(item?.key || "").trim(), item]));
-    seriesOptions.value = DEFAULT_NOTICE_SERIES.map((defaultItem) => normalizeSeriesTaxonomyItem(incomingMap.get(defaultItem.key) || defaultItem));
-  } catch (error) {
-    if (isRequestCanceled(error) || !requests.isCurrent("notice-taxonomy", controller)) return;
-    throw error;
-  } finally {
-    requests.release("notice-taxonomy", controller);
-  }
+function readNoticeIndex(signal, order) {
+  return fetchAll("/competition-notices/", {
+    view: "outline", include_hidden: canManageCompetition.value ? 1 : 0, page_size: 100, order,
+  }, signal);
 }
-function normalizeNoticeForm() {
-  if (!Number.isFinite(Number(noticeForm.year))) {
-    noticeForm.year = new Date().getFullYear();
-  }
-  const validStageOptions = getStageOptionsBySeries(noticeForm.series);
-  if (!validStageOptions.some((item) => item.key === noticeForm.stage)) {
-    noticeForm.stage = validStageOptions[0]?.key || "general";
-  }
+
+function invalidateNoticeData() {
+  requests.cancel("notice-options");
+  noticeOptions.value = [];
+  scheduleInitialized.value = false;
 }
-function normalizeNoticeFilter() {
-  if (!needsYearStage.value) {
-    activeNoticeYear.value = FILTER_ALL;
-    activeStage.value = FILTER_ALL;
-    return;
-  }
-  if (activeNoticeYear.value !== FILTER_ALL && !seriesYears.value.map(String).includes(String(activeNoticeYear.value))) activeNoticeYear.value = FILTER_ALL;
-  if (!stageOptions.value.some((item) => item.key === activeStage.value)) activeStage.value = FILTER_ALL;
+
+function openNoticeFromSchedule(row) {
+  return router.push({
+    name: "competitions",
+    query: { tab: findSectionKeyByBuiltinView("notice", "notice"), notice: row.announcement },
+  });
 }
+
 async function loadNoticeOptions() {
   if (!canSubmitCompetition.value) return;
   const controller = requests.replace("notice-options");
   try {
-    const nextOptions = await fetchAll(
-      "/competition-notices/",
-      { include_hidden: canManageCompetition.value ? 1 : 0, order: "oldest" },
-      controller.signal,
-    );
+    const nextOptions = await readNoticeIndex(controller.signal, "oldest");
     if (!requests.isCurrent("notice-options", controller)) return;
     noticeOptions.value = nextOptions;
   } catch (error) {
@@ -964,204 +605,10 @@ async function loadNoticeOptions() {
     requests.release("notice-options", controller);
   }
 }
-async function loadNotices() {
-  const controller = requests.replace("notices");
-  loadingNotices.value = true;
-  noticesError.value = "";
-  try {
-    const params = { include_hidden: canManageCompetition.value ? 1 : 0 };
-    if (activeSeries.value !== FILTER_ALL) params.series = activeSeries.value;
-    if (needsYearStage.value && activeNoticeYear.value !== FILTER_ALL) params.year = Number(activeNoticeYear.value);
-    if (activeStage.value && activeStage.value !== FILTER_ALL) params.stage = activeStage.value;
-    const nextRows = await fetchAll("/competition-notices/", params, controller.signal);
-    if (!requests.isCurrent("notices", controller)) return;
-    noticeRows.value = nextRows;
-    activeNoticeId.value = noticeRows.value.find((item) => item.id === pendingNoticeId.value)?.id || noticeRows.value[0]?.id || null;
-    pendingNoticeId.value = null;
-  } catch (error) {
-    if (isRequestCanceled(error) || !requests.isCurrent("notices", controller)) return;
-    const msg = extractApiError(error, "赛事公告加载失败");
-    noticesError.value = msg;
-    if (!noticeRows.value.length) {
-      ui.error(msg);
-    }
-  } finally {
-    if (requests.release("notices", controller)) {
-      loadingNotices.value = false;
-    }
-  }
-}
-async function applyRouteNoticeQuery(rawNoticeId) {
-  const noticeId = normalizePositiveId(rawNoticeId);
-  pendingNoticeId.value = noticeId;
-  if (!noticeId) {
-    requests.cancel("notice-detail");
-    return;
-  }
-
-  const existing = noticeRows.value.find((item) => Number(item.id) === noticeId);
-  if (existing) {
-    requests.cancel("notice-detail");
-    activeNoticeId.value = existing.id;
-    pendingNoticeId.value = null;
-    return;
-  }
-
-  const controller = requests.replace("notice-detail");
-  try {
-    const { data } = await api.get(`/competition-notices/${noticeId}/`, {
-      signal: controller.signal,
-    });
-    if (!requests.isCurrent("notice-detail", controller)) return;
-    if (!data?.id) {
-      pendingNoticeId.value = null;
-      return;
-    }
-    if (data.series) activeSeries.value = data.series;
-    if (data.year) activeNoticeYear.value = Number(data.year);
-    if (data.stage) activeStage.value = normalizeStageValue(data.stage);
-    if (activeBuiltinView.value === "notice") {
-      await loadNotices();
-    }
-  } catch (error) {
-    if (isRequestCanceled(error) || !requests.isCurrent("notice-detail", controller)) return;
-    pendingNoticeId.value = null;
-  } finally {
-    requests.release("notice-detail", controller);
-  }
-}
-function openNoticeDetail(id) {
-  if (Number(activeNoticeId.value) === Number(id)) {
-    activeNoticeId.value = null;
-    syncNoticeQuery(null);
-    return;
-  }
-  activeNoticeId.value = id;
-  syncNoticeQuery(id);
-}
-function openNoticeFromSchedule(row) {
-  activeTab.value = findSectionKeyByBuiltinView("notice", "notice");
-  if (row.announcement_series) activeSeries.value = row.announcement_series;
-  if (row.announcement_year) activeNoticeYear.value = Number(row.announcement_year);
-  if (row.announcement_stage) activeStage.value = normalizeStageValue(row.announcement_stage);
-  pendingNoticeId.value = Number(row.announcement);
-  syncNoticeQuery(row.announcement);
-  ensureNoticeLoaded(true);
-}
-
-function toggleNoticeEditor() {
-  if (showNoticeEditor.value || editingNoticeId.value) {
-    closeNoticeEditor();
-    return;
-  }
-  showNoticeEditor.value = true;
-}
-
-function closeNoticeEditor() {
-  resetNoticeForm();
-  showNoticeEditor.value = false;
-}
-
-function resetNoticeForm() {
-  editingNoticeId.value = null;
-  noticeForm.title = "";
-  noticeForm.content_md = NOTICE_CONTENT_TEMPLATE;
-  noticeForm.series = seriesOptions.value[0]?.key || "icpc";
-  noticeForm.year = new Date().getFullYear();
-  noticeForm.stage = getStageOptionsBySeries(noticeForm.series)[0]?.key || "general";
-  noticeForm.is_visible = true;
-  normalizeNoticeForm();
-}
-
-function startEditNotice(item) {
-  editingNoticeId.value = item.id;
-  showNoticeEditor.value = true;
-  noticeForm.title = item.title || "";
-  noticeForm.content_md = item.content_md || "";
-  noticeForm.series = item.series || "icpc";
-  noticeForm.year = item.year ?? new Date().getFullYear();
-  noticeForm.stage = normalizeStageValue(item.stage);
-  noticeForm.is_visible = Boolean(item.is_visible);
-  normalizeNoticeForm();
-  nextTick(() => safeScrollIntoView(noticeEditorRef.value, { behavior: "smooth", block: "start" }));
-}
-function canEditNotice(item) {
-  return Boolean(auth.isAuthenticated && item?.can_edit);
-}
-async function submitNotice() {
-  if (!canSubmitCompetition.value || !String(noticeForm.title || "").trim() || !String(noticeForm.content_md || "").trim()) {
-    ui.info("请填写公告标题和正文内容。");
-    return;
-  }
-  const payload = {
-    title: String(noticeForm.title || "").trim(),
-    content_md: noticeForm.content_md || "",
-    series: noticeForm.series,
-    year: Number(noticeForm.year),
-    stage: noticeForm.stage,
-    is_visible: canManageCompetition.value ? Boolean(noticeForm.is_visible) : false,
-  };
-  savingNotice.value = true;
-  try {
-    const editingId = editingNoticeId.value;
-    const { data } = editingNoticeId.value
-      ? await api.patch(`/competition-notices/${editingNoticeId.value}/`, payload)
-      : await api.post("/competition-notices/", payload);
-    ui.success(
-      editingId
-        ? canManageCompetition.value
-          ? "赛事公告已更新"
-          : "赛事公告修改已提交，等待管理员审核"
-        : data?.status === "pending"
-          ? "赛事公告已提交，等待管理员审核"
-          : "赛事公告已发布",
-    );
-    pendingNoticeId.value = editingId && !canManageCompetition.value ? editingId : data?.id || null;
-    closeNoticeEditor();
-    await Promise.all([loadNoticeTaxonomy(), loadNoticeOptions(), loadNotices(), ...(scheduleInitialized.value ? [loadSchedules()] : [])]);
-  } catch (error) {
-    ui.error(extractApiError(error, "赛事公告提交失败"));
-  } finally {
-    savingNotice.value = false;
-  }
-}
-
-async function removeNotice(item) {
-  if (!canManageCompetition.value || removingNoticeId.value === item.id) return;
-  const confirmed = await ui.confirm({
-    title: "删除赛事公告",
-    message: `确认删除赛事公告“${item.title || "未命名"}”吗？此操作不可撤销。`,
-    confirmText: "确认删除",
-    cancelText: "保留",
-    tone: "danger",
-  });
-  if (!confirmed) return;
-
-  removingNoticeId.value = item.id;
-  try {
-    await api.delete(`/competition-notices/${item.id}/`);
-    ui.success("赛事公告已删除");
-    if (editingNoticeId.value === item.id) closeNoticeEditor();
-    await Promise.all([loadNoticeTaxonomy(), loadNoticeOptions(), loadNotices(), ...(scheduleInitialized.value ? [loadSchedules()] : [])]);
-  } catch (error) {
-    ui.error(extractApiError(error, "赛事公告删除失败"));
-  } finally {
-    removingNoticeId.value = null;
-  }
-}
-
 async function ensureScheduleLoaded(force = false) {
   if (scheduleInitialized.value && !force) return;
   scheduleInitialized.value = true;
   await loadSchedules();
-}
-
-async function ensureNoticeLoaded(force = false) {
-  if (noticeInitialized.value && !force) return;
-  noticeInitialized.value = true;
-  await loadNoticeTaxonomy();
-  resetNoticeForm();
-  await loadNotices();
 }
 
 watch(
@@ -1175,8 +622,6 @@ watch(
 );
 watch(() => resolvedZoneSections.value, () => { const normalized = normalizeZoneTab(route.query.tab); activeTab.value = normalized; syncZoneTabToRoute(normalized); }, { deep: true });
 watch(showScheduleEditor, (open) => { if (open && !noticeOptions.value.length) loadNoticeOptions(); });
-watch(() => activeSeries.value, () => { normalizeNoticeFilter(); if (activeBuiltinView.value === "notice") loadNotices(); });
-watch(() => [activeNoticeYear.value, activeStage.value], () => { if (activeBuiltinView.value === "notice") loadNotices(); });
 watch(
   () => activeBuiltinView.value,
   async (value) => {
@@ -1187,25 +632,7 @@ watch(
       }
       return;
     }
-    if (value === "notice") {
-      await ensureNoticeLoaded();
-      if (pendingNoticeId.value) {
-        await applyRouteNoticeQuery(pendingNoticeId.value);
-      }
-    }
   }
-);
-watch(
-  () => route.query.notice,
-  async (value) => {
-    if (activeBuiltinView.value !== "notice" && String(route.query.tab || "").trim() !== findSectionKeyByBuiltinView("notice", "notice")) {
-      pendingNoticeId.value = normalizePositiveId(value);
-      return;
-    }
-    await ensureNoticeLoaded();
-    await applyRouteNoticeQuery(value);
-  },
-  { immediate: true }
 );
 watch(
   () => route.query.schedule,
@@ -1230,9 +657,6 @@ onMounted(async () => {
     if (activeBuiltinView.value === "schedule") {
       await ensureScheduleLoaded();
       await applyRouteScheduleQuery(route.query.schedule);
-    } else if (activeBuiltinView.value === "notice") {
-      await ensureNoticeLoaded();
-      await applyRouteNoticeQuery(route.query.notice);
     }
   } catch (error) {
     ui.error(extractApiError(error, "赛事资料初始化失败"));
@@ -1263,9 +687,8 @@ onMounted(async () => {
   border-top: 1px solid color-mix(in srgb, var(--hairline) 84%, transparent);
   padding-top: 18px;
 }
-.toolbar, .action-row, .table-actions, .year-tabs, .chips { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
-.toolbar { justify-content: space-between; }
-.editor-card, .list-card, .detail-card, .notice-filter { border-top: 1px solid color-mix(in srgb, var(--hairline) 84%, transparent); padding-top: 18px; }
+.action-row, .table-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.editor-card { border-top: 1px solid color-mix(in srgb, var(--hairline) 84%, transparent); padding-top: 18px; }
 .editor-card-head {
   display: flex;
   align-items: center;
@@ -1289,108 +712,9 @@ onMounted(async () => {
   font-weight: 700;
   color: var(--text-quiet);
 }
-.notice-list {
-  display: grid;
-  gap: 10px;
-  transition: opacity var(--dur-fast, 150ms) var(--ease-standard, ease);
-}
-.notice-list.is-loading {
-  opacity: 0.56;
-  pointer-events: none;
-}
 .form-grid { display: grid; gap: 10px; }
 .form-grid--schedule { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-.form-grid--notice { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .form-span { grid-column: 1 / -1; }
-.notice-layout { display: grid; grid-template-columns: 260px minmax(0, 1fr); gap: 24px; align-items: start; }
-.notice-main { min-width: 0; display: grid; gap: 16px; }
-.notice-filter { position: sticky; top: 88px; display: grid; gap: 12px; }
-.notice-filter-actions { display: flex; flex-wrap: wrap; gap: 8px; }
-.notice-filter-tree { display: grid; gap: 10px; }
-.notice-filter-group {
-  border: 1px solid color-mix(in srgb, var(--hairline) 90%, transparent);
-  border-radius: calc(var(--radius-sm) + 4px);
-  overflow: hidden;
-  background: color-mix(in srgb, var(--surface-soft) 72%, transparent);
-}
-.notice-filter-group--active {
-  border-color: color-mix(in srgb, var(--accent) 28%, transparent);
-  background: color-mix(in srgb, var(--accent) 6%, var(--surface-soft));
-}
-.notice-filter-series {
-  width: 100%;
-  border: 0;
-  background: transparent;
-  padding: 12px 14px;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  text-align: left;
-  font-weight: 700;
-  color: var(--text);
-}
-.notice-filter-series small {
-  color: var(--text-quiet);
-  font-size: 12px;
-  font-weight: 600;
-}
-.notice-filter-children {
-  display: grid;
-  gap: 10px;
-  padding: 0 14px 14px;
-  border-top: 1px solid color-mix(in srgb, var(--hairline) 88%, transparent);
-}
-.notice-filter-row {
-  display: grid;
-  gap: 6px;
-}
-.chips--nested {
-  gap: 6px;
-}
-.filter-label { font-size: 13px; color: var(--text-quiet); }
-.notice-list { display: grid; gap: 12px; }
-.notice-row {
-  display: grid;
-  gap: 14px;
-  padding: 14px 0;
-  border-top: 1px solid color-mix(in srgb, var(--hairline) 84%, transparent);
-}
-.notice-row:first-child {
-  border-top: 0;
-  padding-top: 0;
-}
-.notice-row-head {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  gap: 12px;
-  align-items: start;
-}
-.notice-main-btn {
-  border: 0;
-  background: transparent;
-  text-align: left;
-  padding: 0;
-  display: grid;
-  gap: 4px;
-}
-.notice-row--active {
-  padding-left: 12px;
-  border-left: 3px solid color-mix(in srgb, var(--accent) 24%, transparent);
-}
-.notice-detail-inline {
-  display: grid;
-  gap: 10px;
-  padding: 2px 0 0;
-}
-.notice-detail-inline h2 {
-  margin: 0;
-}
-.notice-textarea {
-  min-height: 620px;
-  line-height: 1.55;
-  resize: vertical;
-}
 .schedule-filter-card { display: grid; gap: 10px; }
 .schedule-filter-row {
   display: grid;
@@ -1440,8 +764,7 @@ onMounted(async () => {
   .schedule-references { justify-content: space-between; }
   .schedule-references .schedule-text-btn, .schedule-references a { min-height: 42px; }
 }
-@media (max-width: 960px) { .notice-layout { grid-template-columns: 1fr; } .notice-filter { position: static; } }
 @media (max-width: 720px) {
-  .form-grid--schedule, .form-grid--notice, .notice-row-head { grid-template-columns: 1fr; }
+  .form-grid--schedule { grid-template-columns: 1fr; }
 }
 </style>
