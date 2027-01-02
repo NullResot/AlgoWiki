@@ -11,10 +11,11 @@ from urllib.parse import urlencode
 
 from django.utils import timezone
 
+from .contest_references import contest_catalog, reference_intent
 from .glossary import lookup_definition
 from .models import CompetitionPracticeLink, CompetitionZoneSection
 from .practice_display import present_practice
-from .practice_search import STAGE_WORDS, practice_query, public_station_names, split_season
+from .practice_search import STAGE_WORDS, public_station_names, split_season
 
 
 @dataclass(frozen=True, slots=True)
@@ -52,7 +53,10 @@ def _practice_guide(text, question):
         return None
     if mentions(text, "遇到", "卡在") and not mentions(text, "链接", "去哪补", "题库"):
         return None
-    request = mentions(
+    source_kind = reference_intent(text)
+    if source_kind and not (public_station_names(question) or re.search(r"20[0-9]{2}|icpc|ccpc|历年赛事", text)):
+        source_kind = ""
+    request = source_kind or mentions(
         text,
         "补题",
         "去哪补",
@@ -134,14 +138,17 @@ def _practice_guide(text, question):
     matches = CompetitionPracticeLink.objects.filter(**filters)
     if season or search:
         filters["search"] = " ".join(part for part in (season, search) if part)
-        matches = matches.filter(practice_query(filters["search"]))
+    if source_kind:
+        filters["reference"] = source_kind
+    unfiltered = matches
+    matches = contest_catalog(unfiltered, filters.get("search"), source_kind)
 
     if not filters:
         if "找不到" in text:
             return _section(
                 "practice",
                 "历年赛事",
-                "清空年份和赛事筛选，改用城市名搜索。没有题目链接时可在赛事详情查看官网或补充链接。",
+                "清空年份和赛事筛选，改用城市名搜索。展开赛名可核对原始资料，缺少出处时可提交补充。",
             )
         return _section(
             "practice",
@@ -152,6 +159,10 @@ def _practice_guide(text, question):
         if "昨天" in text:
             matches = matches.filter(event_date=timezone.localdate() - timedelta(days=1))
         rows = list(matches.order_by("-year", "-id")[:2])
+        if not rows and source_kind in ("standings", "report") and len(years) == 1 and "昨天" not in text:
+            # A disputed date is not a reason to substitute another contest or year.
+            disputed = contest_catalog(unfiltered, filters.get("search"), "review")
+            rows = list(disputed.order_by("-year", "-id")[:2])
         if not rows:
             return _section(
                 "practice",
@@ -163,16 +174,21 @@ def _practice_guide(text, question):
             row = rows[0]
             display = present_practice(row)
             label = f"{row.year} {row.series.upper()} {display.get('title', row.short_name)}"
-            note = (
-                "展开场次查看资料来源和外部链接，也可以收藏该场。"
-                if display["links"]
-                else "这场还没有题库链接。可在场次详情查看官网或提交补充。"
-            )
+            reference = display.get("reference")
+            if reference and reference["kind"] == "review":
+                note = "这条资料待核对。" + reference["explanation"]
+            elif reference:
+                source = reference.get("report", reference) if source_kind == "report" else reference
+                note = reference.get("explanation", "") + f"在详情里点「{source['label']}」可核对来源。"
+            elif display["links"]:
+                note = "展开场次查看资料来源和外部链接，也可以收藏该场。"
+            else:
+                note = "这场还没有题库链接。可在场次详情查看原始资料或提交补充。"
             return _section("practice", "历年赛事", f"找到「{label}」。{note}", practice=row.id)
     return _section(
         "practice",
         "历年赛事",
-        "已按可识别的条件筛选。请核对年份与赛站，勾选「有外部资料」可以缩小范围。",
+        "已按可识别的条件筛选。请核对年份与赛站，可按资料来源进一步筛选。",
         **filters,
     )
 
@@ -201,8 +217,8 @@ def site_direction(question):
             "登录后在「今日话题」的共读区点「今日签到」，每天一次，按北京时间换日。无需绑定外站账号。",
         )
     if re.fullmatch(
-        r"(?:我想|想|怎么|如何|怎样|新生怎么|大一怎么)(?:加入|进|参加)"
-        r"(?:学校|我们学校|学校的)?(?:acm|icpc|算法竞赛)?(?:校队|集训队)(?:啊|呀|呢)?",
+        r"(?:我想|想|怎么|如何|怎样|新生怎么|大一怎么)(?:加入|进入?|参加)"
+        r"(?:(?:我们|咱们)?学校的?|本校的?)?(?:acm|icpc|算法竞赛)?(?:校队|集训队)(?:啊|呀|呢)?",
         text,
     ):
         return Guide(

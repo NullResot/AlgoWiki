@@ -12,6 +12,13 @@ export const stageOptions = [
   { key: "invitational", name: "邀请赛" },
   { key: "provincial", name: "省赛" },
 ];
+export const referenceOptions = [
+  { key: "all", name: "全部资料" },
+  { key: "standings", name: "成绩榜单" },
+  { key: "report", name: "赛事报道" },
+  { key: "links", name: "平台链接" },
+  { key: "review", name: "待核对" },
+];
 
 function validOption(options, key) {
   return options.some((item) => item.key === key) ? key : "all";
@@ -26,6 +33,7 @@ export function readPracticeFilters(query) {
     stage: validOption(stageOptions, value("stage")),
     progress: ["active", "saved", ...savedRecordTypes].includes(value("progress")) ? "saved" : "all",
     has_links: value("has_links") === "1",
+    reference: validOption(referenceOptions, value("reference")),
     page: /^[1-9]\d{0,5}$/.test(value("page")) ? Number(query.page) : 1,
     practice: /^[1-9]\d{0,17}$/.test(value("practice")) ? value("practice") : "",
   };
@@ -38,7 +46,8 @@ export function practiceParams(filters) {
     if (filters[key] && filters[key] !== "all") params[key] = filters[key];
   }
   if (filters.search) params.search = filters.search;
-  if (filters.has_links) params.has_links = "1";
+  if (filters.has_links || filters.reference === "links") params.has_links = "1";
+  if (filters.reference && !["all", "links"].includes(filters.reference)) params.reference = filters.reference;
   if (filters.page > 1) params.page = String(filters.page);
   return params;
 }

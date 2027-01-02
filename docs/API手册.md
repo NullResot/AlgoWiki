@@ -302,6 +302,8 @@ GET /api/competition-practice-links/
 
 列表可组合 `search`、`year`、`series`、`stage`、`has_links=1`、`page` 和 `page_size`。筛选发生在分页前，`count` 按资料记录计数。用 `practice` 可只读指定 ID。客户端折叠同场资料不改变原始记录及其归属。登录后的 `GET /api/training/progress/` 保留原简称 `short_name`，另提供 `display_name` 供赛事收藏列表使用。返回的 `practice_display` 为空时使用原字段。不要将补充数据写回编辑表单。见[赛站、年份及入口核对说明](research/practice-sources.md)。
 
+用 `reference=standings`、`report` 或 `review` 分别筛选成绩榜、报道和待核对记录。可与年份、赛站、系列、赛制和分页组合。一个场次可同时符合两种资料来源。`practice_display.reference` 可含 `kind`、`url`、`label`、`explanation` 和 `checked_on`，榜单的补充报道在 `report` 内。标为 `review` 的链接仅作核对依据。原有 `has_links=1` 仍只筛选平台链接。详见[出处与日期核对](research/contest-references.md)。
+
 可用 `progress=saved` 筛选登录账号收藏的赛事资料。旧版进度接口继续保留原始数据，导入结果同时提供按编号的 `confirmed` 和带来源键的 `confirmed_items`，用户界面仅提供收藏和取消，不推断题目状态。
 
 ### 2.8 补题链接详情

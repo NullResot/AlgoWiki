@@ -21,7 +21,7 @@ from ..models import (
     TrickTerm,
 )
 from ..practice_display import present_practice, with_practice_links
-from ..practice_search import practice_query
+from ..contest_references import REFERENCE_KINDS, contest_catalog
 from ..trick_terms import (
     FIXED_TRICK_TERM_SLUG_TO_ORDER,
     FIXED_TRICK_TERM_SLUGS,
@@ -538,6 +538,7 @@ def _serialize_practice_link(
         "practice_links_note": display["note"],
         "display_name": display.get("title", item.short_name),
         "supplement_source": display.get("source_url", ""),
+        "reference": display.get("reference"),
         "source_section": item.source_section,
         "path": path,
         "url": ctx.build_url(path),
@@ -919,6 +920,7 @@ def tool_list_practice_links(
     stage = reader.enum("stage", PRACTICE_STAGE_CHOICES)
     search = reader.str("search", max_length=MAX_SEARCH_QUERY_LEN)
     has_links_only = reader.bool("has_links_only", default=False)
+    reference = reader.enum("reference", REFERENCE_KINDS)
     order = reader.enum("order", PRACTICE_ORDER_CHOICES, default="year_desc")
     limit = reader.int("limit", default=20, minimum=1, maximum=MAX_LIST_LIMIT)
     offset = reader.int("offset", default=0, minimum=0)
@@ -932,8 +934,7 @@ def tool_list_practice_links(
         queryset = queryset.filter(series=series)
     if stage:
         queryset = queryset.filter(stage=stage)
-    if search:
-        queryset = queryset.filter(practice_query(search))
+    queryset = contest_catalog(queryset, search, reference)
     if has_links_only:
         queryset = with_practice_links(queryset)
 
@@ -1302,7 +1303,7 @@ def tool_search_algowiki(
 
     if "practice_links" in scopes:
         rows = list(
-            CompetitionPracticeLink.objects.filter(practice_query(query))
+            contest_catalog(CompetitionPracticeLink.objects.all(), query)
             .order_by("-year", "display_order", "id")[: limit_per_scope + 1]
         )
         has_more = len(rows) > limit_per_scope
@@ -1577,6 +1578,11 @@ TOOL_SPECS: tuple[McpToolSpec, ...] = (
                     "type": "string",
                     "maxLength": MAX_SEARCH_QUERY_LEN,
                     "description": "可选：按赛事简称、全称、承办方、备注或分组关键词搜索。",
+                },
+                "reference": {
+                    "type": "string",
+                    "enum": list(REFERENCE_KINDS),
+                    "description": "按成绩榜单、赛事报道或待核对记录筛选。review 的 URL 是核对依据，不代表场次已获确认。",
                 },
                 "has_links_only": {
                     "type": "boolean",

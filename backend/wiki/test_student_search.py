@@ -76,6 +76,8 @@ class StudentSearchTests(APITestCase):
     def test_a_short_conversational_definition_keeps_its_source_in_search_and_chat(self):
         for question, term in (
             ("群友说的 vp 是什么", "vp"),
+            ("人家说的 vp 是什么？", "vp"),
+            ("社团群里提到的 VP 指什么？", "vp"),
             ("听说 VP 能模拟打比赛，VP 指什么", "vp"),
             ("学姐经常提到的「封榜」是啥意思呀？", "封榜"),
             ("请问，什么叫“ｒｐ＋＋”？", "rp++"),
@@ -102,6 +104,7 @@ class StudentSearchTests(APITestCase):
 
     def test_site_help_is_shared_and_does_not_claim_to_enroll_students(self):
         for q, url in (("如何签到", "/pulse"), ("怎么加入校队", "/school-surveys"),
+                       ("怎么进入学校集训队？", "/school-surveys"), ("怎样参加本校的 ICPC 校队", "/school-surveys"),
                        ("GitHub", "/#support-project")):
             with self.subTest(query=q):
                 hit = self.search(q)["quick_answer"]
