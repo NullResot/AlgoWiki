@@ -1,29 +1,31 @@
 <template>
-  <section class="manager-stack">
+  <section class="manager-stack community-manager">
     <header class="section-head">
-      <div>
-        <h2>动态社区管理</h2>
-        <p class="meta">管理手机号验证动态、评论、举报、热门前十、验证记录和一键开关。</p>
-      </div>
-      <div class="toolbar">
-        <button class="btn" type="button" :disabled="loading" @click="loadAll">{{ loading ? "刷新中..." : "刷新" }}</button>
-        <button class="btn btn-accent" type="button" :disabled="savingSettings" @click="saveSettings">
-          {{ savingSettings ? "保存中..." : "保存设置" }}
-        </button>
-      </div>
+      <h2>社区运营</h2>
+      <button class="btn btn-mini" type="button" :disabled="loading || dirtySettings || savingSettings" @click="loadAll">
+        {{ loading ? "刷新中…" : "刷新" }}
+      </button>
     </header>
+    <p v-if="overviewError" class="warning" role="alert">统计和设置暂时不可用，请刷新后重试。</p>
+    <p v-else-if="totals" class="meta">
+      共 {{ totals.moments }} 条动态 · 已驳回图片 {{ totals.images_rejected }} 张 · 已验证手机号 {{ totals.phone_verified }} 个
+    </p>
+    <div role="group" aria-label="社区管理分区" class="sections">
+      <button v-for="section in sections" :key="section.id" type="button"
+        :aria-pressed="active === section.id" :disabled="savingSettings"
+        @click="selectSection(section.id)">
+        {{ section.title }}
+        <strong v-if="section.pending && totals" :aria-label="'待处理 ' + totals[section.pending] + ' 条'">
+          {{ totals[section.pending] }}
+        </strong>
+      </button>
+    </div>
+    <p class="meta">分区名称旁的数字表示待处理条数。</p>
 
-    <section class="stats-grid">
-      <article v-for="item in statsCards" :key="item.label" class="stat-card">
-        <strong>{{ item.value }}</strong>
-        <span>{{ item.label }}</span>
-      </article>
-    </section>
-
-    <section class="settings-panel">
+    <section v-if="active === 'settings' && totals" class="settings-panel">
       <div class="panel-title">
         <h3>全局开关</h3>
-        <span class="meta">默认关闭，管理员可随时一键控制发布、评论和热门榜。</span>
+        <span class="meta">调整动态发布、评论和热门榜。保存后生效。</span>
       </div>
       <div class="switch-grid">
         <label v-for="item in switchItems" :key="item.key" class="switch-line">
@@ -69,21 +71,24 @@
         <span>规范说明</span>
         <textarea v-model.trim="settingsForm.rules_summary" class="textarea" rows="4"></textarea>
       </label>
+      <button class="btn btn-accent" type="button" :disabled="savingSettings || !dirtySettings" @click="saveSettings">
+        {{ savingSettings ? "保存中…" : "保存设置" }}
+      </button>
     </section>
 
-    <section class="card-block">
+    <section v-if="active === 'moments'" class="card-block">
       <div class="panel-title">
         <h3>动态列表</h3>
         <div class="filter-row">
-          <select v-model="filters.status" class="select compact" @change="loadMoments">
+          <select aria-label="动态状态" v-model="filters.status" class="select compact" @change="loadList()">
             <option value="">全部状态</option>
             <option v-for="item in momentStatusOptions" :key="item.value" :value="item.value">{{ item.label }}</option>
           </select>
-          <input v-model.trim="filters.search" class="input compact" placeholder="搜索 ID / 内容 / 用户" @keyup.enter="loadMoments" />
-          <button class="btn btn-mini" type="button" @click="loadMoments">筛选</button>
+          <input aria-label="搜索动态编号、内容或用户" v-model.trim="filters.search" class="input compact" placeholder="内容或用户" @keyup.enter="loadList()" />
+          <button class="btn btn-mini" type="button" @click="loadList()">筛选</button>
         </div>
       </div>
-      <div class="table-shell">
+      <div v-if="!listError && !listBusy" class="table-shell">
         <div class="table-row table-head">
           <span>作者</span>
           <span>内容</span>
@@ -92,12 +97,12 @@
           <span>操作</span>
         </div>
         <div v-for="item in moments" :key="item.id" class="table-row">
-          <span>#{{ item.id }} · {{ item.author?.username || "-" }}</span>
-          <span class="ellipsis" :title="item.content">{{ item.content }}</span>
-          <span>{{ labelMap.momentStatus[item.status] || item.status }}</span>
-          <span class="tabular-nums">{{ item.like_count || 0 }} / {{ item.favorite_count || 0 }} / {{ item.comment_count || 0 }} / {{ item.report_count || 0 }}</span>
+          <span><span class="mobile-label">作者</span>#{{ item.id }} · {{ item.author?.username || "-" }}</span>
+          <span class="ellipsis" :title="item.content"><span class="mobile-label">内容</span>{{ item.content }}</span>
+          <span><span class="mobile-label">状态</span>{{ labelMap.momentStatus[item.status] || item.status }}</span>
+          <span class="tabular-nums"><span class="mobile-label">赞 / 藏 / 评 / 举</span>{{ item.like_count || 0 }} / {{ item.favorite_count || 0 }} / {{ item.comment_count || 0 }} / {{ item.report_count || 0 }}</span>
           <span class="action-inline">
-            <select v-model="momentActions[item.id]" class="select compact">
+            <select :aria-label="'动态 ' + item.id + ' 的处理方式'" v-model="momentActions[item.id]" class="select compact">
               <option value="">选择</option>
               <option value="approve">通过</option>
               <option value="reject">驳回</option>
@@ -122,14 +127,14 @@
           </span>
         </div>
       </div>
-      <p v-if="!moments.length" class="empty">暂无动态。</p>
+      <p v-if="!listBusy && !listError && !moments.length" class="empty">暂无动态。</p>
     </section>
 
-    <section class="card-block">
+    <section v-if="active === 'comments'" class="card-block">
       <div class="panel-title">
         <h3>评论管理</h3>
         <div class="filter-row">
-          <select v-model="filters.commentStatus" class="select compact" @change="loadComments">
+          <select aria-label="评论状态" v-model="filters.commentStatus" class="select compact" @change="loadList()">
             <option value="">全部状态</option>
             <option value="pending">待审</option>
             <option value="visible">可见</option>
@@ -137,10 +142,10 @@
             <option value="hidden">隐藏</option>
             <option value="deleted">删除</option>
           </select>
-          <button class="btn btn-mini" type="button" @click="loadComments">刷新</button>
+          <button class="btn btn-mini" type="button" @click="loadList()">刷新</button>
         </div>
       </div>
-      <div class="table-shell">
+      <div v-if="!listError && !listBusy" class="table-shell">
         <div class="table-row table-head">
           <span>作者</span>
           <span>评论</span>
@@ -149,12 +154,12 @@
           <span>操作</span>
         </div>
         <div v-for="item in comments" :key="item.id" class="table-row">
-          <span>{{ item.author?.username || "-" }}</span>
-          <span class="ellipsis" :title="item.content">{{ item.content }}</span>
-          <span class="ellipsis">{{ item.moment_summary || item.moment?.content || `#${item.moment}` }}</span>
-          <span>{{ labelMap.commentStatus[item.status] || item.status }}</span>
+          <span><span class="mobile-label">作者</span>{{ item.author?.username || "-" }}</span>
+          <span class="ellipsis" :title="item.content"><span class="mobile-label">评论</span>{{ item.content }}</span>
+          <span class="ellipsis"><span class="mobile-label">所属动态</span>{{ item.moment_summary || item.moment?.content || `#${item.moment}` }}</span>
+          <span><span class="mobile-label">状态</span>{{ labelMap.commentStatus[item.status] || item.status }}</span>
           <span class="action-inline">
-            <select v-model="commentActions[item.id]" class="select compact">
+            <select :aria-label="'动态评论 ' + item.id + ' 的处理方式'" v-model="commentActions[item.id]" class="select compact">
               <option value="">选择</option>
               <option value="approve">通过</option>
               <option value="reject">驳回</option>
@@ -173,27 +178,28 @@
           </span>
         </div>
       </div>
+      <p v-if="!listBusy && !listError && !comments.length" class="empty">没有符合条件的记录。</p>
     </section>
 
-    <section class="card-block">
+    <section v-if="active === 'images'" class="card-block">
       <div class="panel-title">
         <div>
           <h3>图片审核</h3>
           <p class="meta">图片驳回会使对应动态离开公开列表；被驳回/隐藏的图片会进入到期清理队列。</p>
         </div>
         <div class="filter-row">
-          <select v-model="filters.imageStatus" class="select compact" @change="loadMomentImages">
+          <select aria-label="图片状态" v-model="filters.imageStatus" class="select compact" @change="loadList()">
             <option value="">全部状态</option>
             <option value="pending">待审</option>
             <option value="approved">通过</option>
             <option value="rejected">驳回</option>
             <option value="hidden">隐藏</option>
           </select>
-          <input v-model.trim="filters.imageSearch" class="input compact" placeholder="搜索图片 / 动态 ID / 用户" @keyup.enter="loadMomentImages" />
-          <button class="btn btn-mini" type="button" @click="loadMomentImages">筛选</button>
+          <input aria-label="搜索图片" v-model.trim="filters.imageSearch" class="input compact" placeholder="搜索图片 / 动态 ID / 用户" @keyup.enter="loadList()" />
+          <button class="btn btn-mini" type="button" @click="loadList()">筛选</button>
         </div>
       </div>
-      <div class="table-shell">
+      <div v-if="!listError && !listBusy" class="table-shell">
         <div class="table-row table-head image-table-row">
           <span>预览</span>
           <span>上传者</span>
@@ -207,12 +213,12 @@
             <img v-if="item.thumbnail_url || item.url" class="image-thumb" :src="item.thumbnail_url || item.url" alt="" loading="lazy" decoding="async" />
             <span v-else class="image-thumb image-thumb--empty">-</span>
           </span>
-          <span>#{{ item.id }} · {{ item.uploaded_by?.username || "-" }}</span>
-          <span class="ellipsis" :title="item.moment_content">#{{ item.moment }} · {{ item.moment_content || "-" }}</span>
-          <span>{{ labelMap.imageStatus[item.status] || item.status }}</span>
-          <span class="ellipsis" :title="formatImageTrace(item)">{{ formatImageTrace(item) }}</span>
+          <span><span class="mobile-label">上传者</span>#{{ item.id }} · {{ item.uploaded_by?.username || "-" }}</span>
+          <span class="ellipsis" :title="item.moment_content"><span class="mobile-label">所属动态</span>#{{ item.moment }} · {{ item.moment_content || "-" }}</span>
+          <span><span class="mobile-label">状态</span>{{ labelMap.imageStatus[item.status] || item.status }}</span>
+          <span class="ellipsis" :title="formatImageTrace(item)"><span class="mobile-label">审核信息</span>{{ formatImageTrace(item) }}</span>
           <span class="action-inline">
-            <select v-model="imageActions[item.id]" class="select compact">
+            <select :aria-label="'图片 ' + item.id + ' 的处理方式'" v-model="imageActions[item.id]" class="select compact">
               <option value="">选择</option>
               <option value="approve">通过</option>
               <option value="reject">驳回</option>
@@ -231,23 +237,23 @@
           </span>
         </div>
       </div>
-      <p v-if="!momentImages.length" class="empty">暂无图片记录。</p>
+      <p v-if="!listBusy && !listError && !momentImages.length" class="empty">暂无图片记录。</p>
     </section>
 
-    <section class="card-block">
+    <section v-if="active === 'reports'" class="card-block">
       <div class="panel-title">
         <h3>举报中心</h3>
         <div class="filter-row">
-          <select v-model="filters.reportStatus" class="select compact" @change="loadReports">
+          <select aria-label="举报状态" v-model="filters.reportStatus" class="select compact" @change="loadList()">
             <option value="">全部状态</option>
             <option value="pending">待处理</option>
             <option value="resolved">已处理</option>
             <option value="rejected">已驳回</option>
           </select>
-          <button class="btn btn-mini" type="button" @click="loadReports">刷新</button>
+          <button class="btn btn-mini" type="button" @click="loadList()">刷新</button>
         </div>
       </div>
-      <div class="table-shell">
+      <div v-if="!listError && !listBusy" class="table-shell">
         <div class="table-row table-head">
           <span>举报对象</span>
           <span>原因</span>
@@ -256,12 +262,12 @@
           <span>操作</span>
         </div>
         <div v-for="item in reports" :key="item.id" class="table-row">
-          <span>{{ reportTargetLabel(item) }}</span>
-          <span>{{ labelMap.reportReason[item.reason] || item.reason }}</span>
-          <span>{{ labelMap.reportStatus[item.status] || item.status }}</span>
-          <span class="ellipsis" :title="item.description">{{ item.description || "-" }}</span>
+          <span><span class="mobile-label">举报对象</span>{{ reportTargetLabel(item) }}</span>
+          <span><span class="mobile-label">原因</span>{{ labelMap.reportReason[item.reason] || item.reason }}</span>
+          <span><span class="mobile-label">状态</span>{{ labelMap.reportStatus[item.status] || item.status }}</span>
+          <span class="ellipsis" :title="item.description"><span class="mobile-label">说明</span>{{ item.description || "-" }}</span>
           <span class="action-inline">
-            <select v-model="reportActions[item.id]" class="select compact">
+            <select :aria-label="'举报 ' + item.id + ' 的处理方式'" v-model="reportActions[item.id]" class="select compact">
               <option value="">选择</option>
               <option value="resolve">删除目标并处理</option>
               <option value="reject">驳回举报</option>
@@ -277,26 +283,27 @@
           </span>
         </div>
       </div>
+      <p v-if="!listBusy && !listError && !reports.length" class="empty">没有符合条件的记录。</p>
     </section>
 
-    <section class="card-block">
+    <section v-if="active === 'verification'" class="card-block">
       <div class="panel-title">
         <div>
           <h3>手机号验证</h3>
           <p class="meta">用户通过阿里云短信认证服务完成验证；管理员只处理异常拒绝、撤销和必要的超管手动通过。</p>
         </div>
         <div class="filter-row">
-          <select v-model="filters.phoneStatus" class="select compact" @change="loadVerifications">
+          <select aria-label="手机号验证状态" v-model="filters.phoneStatus" class="select compact" @change="loadList()">
             <option value="">全部状态</option>
             <option value="pending">认证中</option>
             <option value="verified">已验证</option>
             <option value="rejected">未通过</option>
             <option value="revoked">撤销</option>
           </select>
-          <button class="btn btn-mini" type="button" @click="loadVerifications">刷新</button>
+          <button class="btn btn-mini" type="button" @click="loadList()">刷新</button>
         </div>
       </div>
-      <div class="table-shell">
+      <div v-if="!listError && !listBusy" class="table-shell">
         <div class="table-row table-head">
           <span>用户</span>
           <span>手机号</span>
@@ -305,12 +312,12 @@
           <span>操作</span>
         </div>
         <div v-for="item in verifications" :key="item.id" class="table-row">
-          <span>{{ item.user?.username || "-" }}</span>
-          <span>{{ item.phone_masked || "-" }} / {{ item.phone_last4 || "-" }}</span>
-          <span>{{ labelMap.phoneStatus[item.status] || item.status }}</span>
-          <span class="ellipsis" :title="formatVerificationTrace(item)">{{ formatVerificationTrace(item) }}</span>
+          <span><span class="mobile-label">用户</span>{{ item.user?.username || "-" }}</span>
+          <span><span class="mobile-label">手机号</span>{{ item.phone_masked || "-" }} / {{ item.phone_last4 || "-" }}</span>
+          <span><span class="mobile-label">状态</span>{{ labelMap.phoneStatus[item.status] || item.status }}</span>
+          <span class="ellipsis" :title="formatVerificationTrace(item)"><span class="mobile-label">第三方流水</span>{{ formatVerificationTrace(item) }}</span>
           <span class="action-inline">
-            <select v-model="verificationActions[item.id]" class="select compact">
+            <select :aria-label="'手机号验证 ' + item.id + ' 的处理方式'" v-model="verificationActions[item.id]" class="select compact">
               <option value="">选择</option>
               <option value="approve">手动通过</option>
               <option value="reject">异常拒绝</option>
@@ -327,57 +334,17 @@
           </span>
         </div>
       </div>
+      <p v-if="!listBusy && !listError && !verifications.length" class="empty">没有符合条件的记录。</p>
     </section>
 
-    <section class="card-block">
-      <div class="panel-title">
-        <h3>权限限制</h3>
-        <div class="filter-row">
-          <input
-            v-model.trim="restrictionForm.username"
-            class="input compact"
-            placeholder="用户名"
-            @input="restrictionForm.user = null"
-            @keyup.enter="loadRestriction"
-          />
-          <button class="btn btn-mini btn-accent" type="button" :disabled="loadingRestriction" @click="loadRestriction">
-            {{ loadingRestriction ? "载入中..." : "载入" }}
-          </button>
-        </div>
-      </div>
-      <div class="form-grid">
-        <label>
-          <span>用户 ID</span>
-          <input v-model.number="restrictionForm.user" class="input" type="number" min="1" />
-        </label>
-        <label>
-          <span>临时禁言至</span>
-          <input v-model="restrictionForm.muted_until" class="input" type="datetime-local" />
-        </label>
-      </div>
-      <div class="switch-grid">
-        <label v-for="item in restrictionSwitchItems" :key="item.key" class="switch-line">
-          <input v-model="restrictionForm[item.key]" type="checkbox" />
-          <span>{{ item.label }}</span>
-        </label>
-      </div>
-      <label class="rules-block">
-        <span>限制原因</span>
-        <textarea v-model.trim="restrictionForm.reason" class="textarea" rows="3"></textarea>
-      </label>
-      <div class="toolbar">
-        <button class="btn btn-accent" type="button" :disabled="savingRestriction" @click="saveRestriction">
-          {{ savingRestriction ? "保存中..." : "保存限制" }}
-        </button>
-      </div>
-    </section>
+    <MomentRestrictionEditor v-if="active === 'permissions'" ref="permissions" />
 
-    <section class="card-block">
+    <section v-if="active === 'logs'" class="card-block">
       <div class="panel-title">
         <h3>审计日志</h3>
-        <button class="btn btn-mini" type="button" @click="loadAuditLogs">刷新</button>
+        <button class="btn btn-mini" type="button" @click="loadList()">刷新</button>
       </div>
-      <div class="table-shell">
+      <div v-if="!listError && !listBusy" class="table-shell">
         <div class="table-row table-head">
           <span>时间</span>
           <span>事件</span>
@@ -386,20 +353,36 @@
           <span>详情</span>
         </div>
         <div v-for="item in auditLogs" :key="item.id" class="table-row">
-          <span>{{ formatDateTime(item.created_at) }}</span>
-          <span>{{ labelMap.auditEvent[item.event_type] || item.event_type }}</span>
-          <span>{{ item.target_type || "-" }}{{ item.target_id ? ` #${item.target_id}` : "" }}</span>
-          <span>{{ item.actor?.username || "-" }}</span>
-          <span class="ellipsis" :title="JSON.stringify(item.payload || {})">{{ JSON.stringify(item.payload || {}) }}</span>
+          <span><span class="mobile-label">时间</span>{{ formatDateTime(item.created_at) }}</span>
+          <span><span class="mobile-label">事件</span>{{ labelMap.auditEvent[item.event_type] || item.event_type }}</span>
+          <span><span class="mobile-label">对象</span>{{ item.target_type || "-" }}{{ item.target_id ? ` #${item.target_id}` : "" }}</span>
+          <span><span class="mobile-label">操作人</span>{{ item.actor?.username || "-" }}</span>
+          <span class="ellipsis" :title="JSON.stringify(item.payload || {})"><span class="mobile-label">详情</span>{{ JSON.stringify(item.payload || {}) }}</span>
         </div>
       </div>
+      <p v-if="!listBusy && !listError && !auditLogs.length" class="empty">没有符合条件的记录。</p>
     </section>
+    <p v-if="listBusy" role="status" class="meta">正在读取记录…</p>
+    <p v-else-if="listError" class="warning" role="alert">
+      {{ listError }}
+      <button type="button" class="btn btn-mini" @click="loadList()">重试</button>
+    </p>
+    <nav v-if="!listError && !listBusy && (hasNext || page > 1)" class="pages" aria-label="社区管理分页">
+      <button type="button" class="btn" :disabled="page <= 1" @click="turnPage(page - 1)">上一页</button>
+      <span>第 {{ page }} 页</span>
+      <button type="button" class="btn" :disabled="!hasNext" @click="turnPage(page + 1)">下一页</button>
+    </nav>
   </section>
 </template>
 
 <script setup>
 import { extractApiError as getErrorText } from "../../utils/format";
-import { onMounted, reactive, ref } from "vue";
+import { computed, nextTick, onMounted, reactive, ref } from "vue";
+import { useRequestControllers } from "../../composables/useRequestControllers";
+import { useUnsavedGuard } from "../../composables/useUnsavedGuard";
+import { changedSettings } from "../../utils/moderationActivity";
+import { goToReadingTarget } from "../../utils/motion";
+import MomentRestrictionEditor from "./MomentRestrictionEditor.vue";
 
 import api from "../../services/api";
 import { useUiStore } from "../../stores/ui";
@@ -408,8 +391,6 @@ const ui = useUiStore();
 
 const loading = ref(false);
 const savingSettings = ref(false);
-const savingRestriction = ref(false);
-const loadingRestriction = ref(false);
 const busyMomentId = ref(null);
 const busyCommentId = ref(null);
 const busyImageId = ref(null);
@@ -465,18 +446,6 @@ const imageActions = reactive({});
 const reportActions = reactive({});
 const verificationActions = reactive({});
 
-const restrictionForm = reactive({
-  user: null,
-  username: "",
-  can_post: true,
-  can_comment: true,
-  can_react: true,
-  can_upload_images: true,
-  can_enter_hot: true,
-  muted_until: "",
-  reason: "",
-});
-
 const switchItems = [
   { key: "is_enabled", label: "启用动态模块" },
   { key: "publishing_enabled", label: "允许发布动态" },
@@ -487,14 +456,6 @@ const switchItems = [
   { key: "featured_feed_enabled", label: "启用站内精选" },
   { key: "require_real_name", label: "强制手机号验证" },
   { key: "require_manual_review_for_new_users", label: "新用户先审后发" },
-];
-
-const restrictionSwitchItems = [
-  { key: "can_post", label: "允许发帖" },
-  { key: "can_comment", label: "允许评论" },
-  { key: "can_react", label: "允许点赞收藏" },
-  { key: "can_upload_images", label: "允许发图" },
-  { key: "can_enter_hot", label: "允许进热门" },
 ];
 
 const momentStatusOptions = [
@@ -544,17 +505,6 @@ const labelMap = {
   },
 };
 
-const statsCards = ref([
-  { label: "动态总数", value: 0 },
-  { label: "待审核动态", value: 0 },
-  { label: "待审核评论", value: 0 },
-  { label: "待审核图片", value: 0 },
-  { label: "已驳回图片", value: 0 },
-  { label: "待处理举报", value: 0 },
-  { label: "手机号待验证", value: 0 },
-  { label: "已验证手机号", value: 0 },
-]);
-
 function formatDateTime(value) {
   if (!value) return "-";
   const date = new Date(value);
@@ -562,208 +512,129 @@ function formatDateTime(value) {
   return date.toLocaleString("zh-CN", { month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit" });
 }
 
-function extractRows(data) {
-  return Array.isArray(data?.results) ? data.results : Array.isArray(data) ? data : [];
-}
-
-function applyOverviewStats(data) {
-  const totals = data?.totals || {};
-  statsCards.value = [
-    { label: "动态总数", value: totals.moments || 0 },
-    { label: "待审核动态", value: totals.pending || 0 },
-    { label: "待审核评论", value: totals.comments_pending || 0 },
-    { label: "待审核图片", value: totals.images_pending || 0 },
-    { label: "已驳回图片", value: totals.images_rejected || 0 },
-    { label: "待处理举报", value: totals.reports_pending || 0 },
-    { label: "手机号待验证", value: totals.phone_pending || 0 },
-    { label: "已验证手机号", value: totals.phone_verified || 0 },
-  ];
-}
+const sections = [
+  { id: "moments", title: "动态", pending: "pending" },
+  { id: "comments", title: "评论", pending: "comments_pending" },
+  { id: "images", title: "图片", pending: "images_pending" },
+  { id: "reports", title: "举报", pending: "reports_pending" },
+  { id: "verification", title: "手机验证", pending: "phone_pending" },
+  { id: "permissions", title: "账号权限" },
+  { id: "logs", title: "审计日志" },
+  { id: "settings", title: "全局设置" },
+];
+const sources = {
+  moments: { path: "/moments/", rows: moments, status: "status", search: "search", all: true },
+  comments: { path: "/moment-comments/", rows: comments, status: "commentStatus", all: true },
+  images: { path: "/moment-images/", rows: momentImages, status: "imageStatus", search: "imageSearch" },
+  reports: { path: "/moment-reports/", rows: reports, status: "reportStatus" },
+  verification: { path: "/phone-verifications/", rows: verifications, status: "phoneStatus" },
+  logs: { path: "/moment-audit-logs/", rows: auditLogs },
+};
+const active = ref("moments");
+const permissions = ref(null);
+const requests = useRequestControllers();
+const page = ref(1);
+const hasNext = ref(false);
+const listBusy = ref(false);
+const listError = ref("");
+const overviewError = ref(false);
+const totals = ref(null);
+const originalSettings = ref({});
+const dirtySettings = computed(() => active.value === "settings" && Boolean(totals.value)
+  && Object.keys(changedSettings(originalSettings.value, settingsForm)).length > 0);
+const { confirmDiscard } = useUnsavedGuard(dirtySettings, {
+  title: "放弃社区设置修改？", message: "返回其他分区后，未保存的开关和规则将丢失。",
+});
 
 async function loadOverview() {
-  const { data } = await api.get("/moments/overview/");
-  applyOverviewStats(data);
-  Object.assign(settingsForm, data?.settings || {});
-}
-
-async function loadStatsOnly() {
+  const req = requests.replace("overview");
+  overviewError.value = false;
   try {
-    const { data } = await api.get("/moments/overview/");
-    applyOverviewStats(data);
+    const { data } = await api.get("/moments/overview/", { signal: req.signal });
+    if (!requests.isCurrent("overview", req)) return;
+    if (!data?.settings || !data.totals) throw new Error("Missing community overview");
+    if (!dirtySettings.value) {
+      for (const key of Object.keys(settingsForm)) settingsForm[key] = data.settings[key] ?? settingsForm[key];
+      originalSettings.value = { ...settingsForm };
+    }
+    totals.value = data.totals;
   } catch {
-    // 局部刷新失败不阻塞主操作
-  }
-}
-
-async function loadMoments() {
-  try {
-    const params = { include_all: 1 };
-    if (filters.status) params.status = filters.status;
-    if (filters.search) params.search = filters.search;
-    const { data } = await api.get("/moments/", { params });
-    moments.value = extractRows(data);
-  } catch (error) {
-    ui.error(getErrorText(error, "动态列表加载失败"));
-  }
-}
-
-async function loadComments() {
-  try {
-    const params = { include_all: 1 };
-    if (filters.commentStatus) params.status = filters.commentStatus;
-    const { data } = await api.get("/moment-comments/", { params });
-    comments.value = extractRows(data);
-  } catch (error) {
-    ui.error(getErrorText(error, "评论列表加载失败"));
-  }
-}
-
-async function loadMomentImages() {
-  try {
-    const params = {};
-    if (filters.imageStatus) params.status = filters.imageStatus;
-    if (filters.imageSearch) params.search = filters.imageSearch;
-    const { data } = await api.get("/moment-images/", { params });
-    momentImages.value = extractRows(data);
-  } catch (error) {
-    ui.error(getErrorText(error, "图片列表加载失败"));
-  }
-}
-
-async function loadReports() {
-  try {
-    const params = {};
-    if (filters.reportStatus) params.status = filters.reportStatus;
-    const { data } = await api.get("/moment-reports/", { params });
-    reports.value = extractRows(data);
-  } catch (error) {
-    ui.error(getErrorText(error, "举报列表加载失败"));
-  }
-}
-
-async function loadVerifications() {
-  try {
-    const params = {};
-    if (filters.phoneStatus) params.status = filters.phoneStatus;
-    const { data } = await api.get("/phone-verifications/", { params });
-    verifications.value = extractRows(data);
-  } catch (error) {
-    ui.error(getErrorText(error, "手机号验证记录加载失败"));
-  }
-}
-
-async function loadAuditLogs() {
-  try {
-    const { data } = await api.get("/moment-audit-logs/");
-    auditLogs.value = extractRows(data);
-  } catch (error) {
-    ui.error(getErrorText(error, "审计日志加载失败"));
-  }
-}
-
-function toLocalDateTimeInput(value) {
-  if (!value) return "";
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return "";
-  const year = date.getFullYear();
-  const month = String(date.getMonth() + 1).padStart(2, "0");
-  const day = String(date.getDate()).padStart(2, "0");
-  const hours = String(date.getHours()).padStart(2, "0");
-  const minutes = String(date.getMinutes()).padStart(2, "0");
-  return `${year}-${month}-${day}T${hours}:${minutes}`;
-}
-
-async function loadRestriction() {
-  loadingRestriction.value = true;
-  try {
-    const userId = await resolveRestrictionUser();
-    if (!userId) {
-      return;
-    }
-    const { data } = await api.get("/moment-restrictions/", {
-      params: { user: userId, search: restrictionForm.username || "" },
-    });
-    const matched = extractRows(data).find((item) => item.user?.id === userId);
-    if (matched) {
-      Object.assign(restrictionForm, matched, {
-        user: matched.user?.id || userId,
-        username: matched.user?.username || restrictionForm.username,
-        muted_until: toLocalDateTimeInput(matched.muted_until),
-      });
-      ui.success("限制信息已载入");
-      return;
-    }
-    Object.assign(restrictionForm, {
-      can_post: true,
-      can_comment: true,
-      can_react: true,
-      can_upload_images: true,
-      can_enter_hot: true,
-      muted_until: "",
-      reason: "",
-    });
-    ui.info("未找到该用户的限制记录，将按当前表单新建");
-  } catch (error) {
-    ui.error(getErrorText(error, "限制信息加载失败"));
+    if (requests.isCurrent("overview", req)) overviewError.value = true;
   } finally {
-    loadingRestriction.value = false;
+    requests.release("overview", req);
   }
 }
 
-async function resolveRestrictionUser() {
-  const username = String(restrictionForm.username || "").trim();
-  const currentUserId = Number(restrictionForm.user || 0);
-  if (currentUserId && !username) return currentUserId;
-  if (!username) {
-    ui.info("请先填写用户名或用户 ID");
-    return null;
-  }
+async function loadList(targetPage = 1) {
+  const source = sources[active.value];
+  requests.cancel("list");
+  listError.value = "";
+  listBusy.value = false;
+  hasNext.value = false;
+  page.value = targetPage;
+  if (!source) return;
+  const req = requests.replace("list");
+  listBusy.value = true;
+  const params = { page: targetPage, page_size: 20 };
+  if (source.all) params.include_all = 1;
+  if (source.status && filters[source.status]) params.status = filters[source.status];
+  if (source.search && filters[source.search]) params.search = filters[source.search];
   try {
-    const { data } = await api.get("/users/", { params: { search: username } });
-    const rows = extractRows(data);
-    const matched =
-      rows.find((item) => String(item.username || "").toLowerCase() === username.toLowerCase()) ||
-      rows[0];
-    if (!matched?.id) {
-      ui.info("未找到该用户");
-      return null;
-    }
-    if (currentUserId && matched.id !== currentUserId) {
-      restrictionForm.user = matched.id;
-    } else if (!currentUserId) {
-      restrictionForm.user = matched.id;
-    }
-    restrictionForm.username = matched.username || username;
-    return matched.id;
+    const { data } = await api.get(source.path, { params, signal: req.signal });
+    if (!requests.isCurrent("list", req)) return;
+    const rows = Array.isArray(data) ? data : data?.results;
+    if (!Array.isArray(rows)) throw new Error("Invalid list response");
+    source.rows.value = rows;
+    hasNext.value = Boolean(data?.next);
   } catch (error) {
-    ui.error(getErrorText(error, "用户查询失败"));
-    return null;
+    if (!requests.isCurrent("list", req)) return;
+    listError.value = getErrorText(error, "记录加载失败，请重试。");
+  } finally {
+    if (requests.release("list", req)) listBusy.value = false;
   }
+}
+
+async function turnPage(targetPage) {
+  await loadList(targetPage);
+  await nextTick();
+  goToReadingTarget(document.querySelector(".community-manager .card-block h3"));
+}
+
+async function selectSection(id) {
+  if (active.value === id || savingSettings.value) return;
+  if (permissions.value && !(await permissions.value.mayLeave())) return;
+  if (dirtySettings.value) {
+    if (!(await confirmDiscard({ confirmText: "放弃修改" }))) return;
+    Object.assign(settingsForm, originalSettings.value);
+  }
+  // Do not leave old records or action choices attached to a different filter.
+  const previous = sources[active.value];
+  if (previous) previous.rows.value = [];
+  for (const dict of [momentActions, commentActions, imageActions, reportActions, verificationActions]) {
+    for (const key of Object.keys(dict)) delete dict[key];
+  }
+  active.value = id;
+  await loadList();
 }
 
 async function loadAll() {
+  if (loading.value || savingSettings.value || dirtySettings.value) return;
   loading.value = true;
   try {
-    await Promise.all([
-      loadOverview(),
-      loadMoments(),
-      loadComments(),
-      loadMomentImages(),
-      loadReports(),
-      loadVerifications(),
-      loadAuditLogs(),
-    ]);
-  } catch (error) {
-    ui.error(getErrorText(error, "动态管理数据加载失败"));
+    await Promise.all([loadOverview(), loadList()]);
   } finally {
     loading.value = false;
   }
 }
 
 async function saveSettings() {
+  if (savingSettings.value || !dirtySettings.value) return;
   savingSettings.value = true;
   try {
-    await api.patch("/moment-settings/current/", settingsForm);
+    const patch = changedSettings(originalSettings.value, settingsForm);
+    const { data } = await api.patch("/moment-settings/current/", patch);
+    for (const key of Object.keys(settingsForm)) settingsForm[key] = data[key] ?? settingsForm[key];
+    originalSettings.value = { ...settingsForm };
     ui.success("动态设置已保存");
     await loadOverview();
   } catch (error) {
@@ -813,7 +684,7 @@ async function applyMomentAction(item) {
     }
     momentActions[item.id] = "";
     ui.success("操作已执行");
-    await Promise.all([loadStatsOnly(), loadMoments(), loadAuditLogs()]);
+    await Promise.all([loadOverview(), loadList(page.value)]);
   } catch (error) {
     ui.error(getErrorText(error, "动态操作失败"));
   } finally {
@@ -850,7 +721,7 @@ async function applyCommentAction(item) {
     }
     commentActions[item.id] = "";
     ui.success("操作已执行");
-    await Promise.all([loadStatsOnly(), loadComments(), loadAuditLogs()]);
+    await Promise.all([loadOverview(), loadList(page.value)]);
   } catch (error) {
     ui.error(getErrorText(error, "评论操作失败"));
   } finally {
@@ -887,7 +758,7 @@ async function applyImageAction(item) {
     }
     imageActions[item.id] = "";
     ui.success("图片操作已执行");
-    await Promise.all([loadStatsOnly(), loadMomentImages(), loadMoments(), loadAuditLogs()]);
+    await Promise.all([loadOverview(), loadList(page.value)]);
   } catch (error) {
     ui.error(getErrorText(error, "图片操作失败"));
   } finally {
@@ -917,7 +788,7 @@ async function applyReportAction(item) {
     }
     reportActions[item.id] = "";
     ui.success("举报已处理");
-    await Promise.all([loadStatsOnly(), loadReports(), loadMoments(), loadComments(), loadAuditLogs()]);
+    await Promise.all([loadOverview(), loadList(page.value)]);
   } catch (error) {
     ui.error(getErrorText(error, "举报处理失败"));
   } finally {
@@ -963,7 +834,7 @@ async function applyVerificationAction(item) {
     }
     verificationActions[item.id] = "";
     ui.success("手机号验证状态已更新");
-    await Promise.all([loadStatsOnly(), loadVerifications(), loadAuditLogs()]);
+    await Promise.all([loadOverview(), loadList(page.value)]);
   } catch (error) {
     ui.error(getErrorText(error, "手机号验证状态更新失败"));
   } finally {
@@ -999,34 +870,6 @@ function reportTargetLabel(item) {
   return `${typeLabel}：${target}`;
 }
 
-async function saveRestriction() {
-  const userId = await resolveRestrictionUser();
-  if (!userId) {
-    return;
-  }
-  savingRestriction.value = true;
-  try {
-    const payload = {
-      user: userId,
-      username: restrictionForm.username,
-      can_post: restrictionForm.can_post,
-      can_comment: restrictionForm.can_comment,
-      can_react: restrictionForm.can_react,
-      can_upload_images: restrictionForm.can_upload_images,
-      can_enter_hot: restrictionForm.can_enter_hot,
-      reason: restrictionForm.reason,
-      muted_until: restrictionForm.muted_until ? new Date(restrictionForm.muted_until).toISOString() : null,
-    };
-    await api.post("/moment-restrictions/for-user/", payload);
-    ui.success("用户限制已保存");
-    await loadAll();
-  } catch (error) {
-    ui.error(getErrorText(error, "保存限制失败"));
-  } finally {
-    savingRestriction.value = false;
-  }
-}
-
 onMounted(() => {
   loadAll();
 });
@@ -1035,8 +878,16 @@ onMounted(() => {
 <style scoped>
 .manager-stack {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  min-width: 0;
+  overflow-wrap: anywhere;
   gap: 14px;
 }
+
+.manager-stack > p, .card-block h3, .settings-panel h3 { margin: 0; }
+.manager-stack > .meta { color: var(--text-soft); }
+.card-block h3 { font-size: 1rem; }
+.card-block .panel-title { margin-bottom: 10px; }
 
 .section-head,
 .panel-title,
@@ -1054,17 +905,45 @@ onMounted(() => {
   justify-content: space-between;
 }
 
-.stats-grid {
+.sections {
   display: grid;
-  gap: 10px;
   grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+}
+.sections button {
+  display: inline-flex;
+  justify-content: center;
+  align-items: center;
+  gap: 5px;
+  border: 1px solid var(--hairline-strong);
+  border-radius: var(--radius-sm);
+  padding: 10px 6px;
+  color: var(--text-soft);
+  background: var(--surface-soft);
+  font: 600 .89rem/1.5 var(--font-body);
+  cursor: pointer;
+}
+.sections button:is(:hover,[aria-pressed="true"]) {
+  color: var(--text-strong);
+  background: var(--accent-soft);
+  border-color: var(--accent);
+}
+.section-head h2 { margin: 0; font-size: 1.05rem; }
+.panel-title h3 { scroll-margin-top: 90px; }
+.pages { display: flex; justify-content: center; align-items: center; gap: 10px; }
+.warning { border-left: 3px solid var(--danger); padding: 10px; }
+@media (max-width: 720px) {
+  .sections { gap: 5px; }
+  .sections button { font-size: .81rem; padding: 7px 3px; min-width: 0; flex-wrap: wrap; }
+}
+@media (max-width: 374px) {
+  .sections { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
 
 .tabular-nums {
   font-variant-numeric: tabular-nums;
 }
 
-.stat-card,
 .settings-panel,
 .card-block {
   border: 1px solid var(--hairline);
@@ -1072,16 +951,6 @@ onMounted(() => {
   background: var(--surface-strong);
   box-shadow: var(--shadow-sm);
   padding: 14px;
-}
-
-.stat-card {
-  display: grid;
-  gap: 4px;
-}
-
-.stat-card strong {
-  font-size: 24px;
-  font-variant-numeric: tabular-nums;
 }
 
 .switch-grid,
@@ -1133,9 +1002,13 @@ onMounted(() => {
   max-width: 180px;
 }
 
+.mobile-label { display: none; }
+
 .table-shell {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 8px;
+  min-width: 0;
   overflow-x: auto;
 }
 
@@ -1144,15 +1017,14 @@ onMounted(() => {
   grid-template-columns: 120px minmax(220px, 1fr) 90px 140px 220px;
   gap: 10px;
   align-items: center;
-  min-width: 920px;
+  min-width: 0;
   border: 1px solid var(--hairline);
   border-radius: 12px;
   padding: 10px 12px;
 }
 
 .image-table-row {
-  grid-template-columns: 72px 150px minmax(220px, 1fr) 90px minmax(220px, 1fr) 220px;
-  min-width: 1050px;
+  grid-template-columns: 64px 114px minmax(90px, 1fr) 72px minmax(110px, 1fr) 192px;
 }
 
 .image-thumb {
@@ -1192,7 +1064,6 @@ onMounted(() => {
 }
 
 @media (max-width: 1180px) {
-  .stats-grid,
   .switch-grid,
   .form-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -1208,10 +1079,40 @@ onMounted(() => {
 }
 
 @media (max-width: 760px) {
-  .stats-grid,
+  .manager-stack { gap: 10px; }
+  .filter-row { width: 100%; }
+  .filter-row .compact { flex: 1 1 110px; max-width: 100%; }
+  .table-row .action-inline .compact { flex: 1 1 7rem; max-width: 100%; }
+  .card-block { padding: 12px; }
+
+  .settings-panel, .card-block, .form-grid > *, .filter-row > * {
+    min-width: 0;
+    max-width: 100%;
+  }
+
   .switch-grid,
   .form-grid {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
+}
+
+@media (max-width: 1120px) {
+  .table-head { display: none; }
+  .mobile-label {
+    display: block;
+    margin-bottom: 2px;
+    color: var(--text-soft);
+    font-size: 0.78rem;
+  }
+  .table-row {
+    min-width: 0;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 6px;
+    align-items: start;
+  }
+
+  .table-row > * { min-width: 0; }
+  .table-row .ellipsis { overflow: visible; white-space: normal; }
+  .table-row .action-inline { border-top: 1px solid var(--hairline); padding-top: 8px; }
 }
 </style>

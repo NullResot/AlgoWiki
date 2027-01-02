@@ -216,7 +216,7 @@ const adminSections = [
   {
     key: "moments",
     label: "动态社区管理",
-    description: "管理实名动态、评论、举报、热门前十、AI 审核和一键关闭。",
+    description: "按分区处理内容和举报，管理账号权限与社区设置。",
     routeName: "manage-moments",
   },
   {
@@ -234,7 +234,7 @@ const adminSections = [
   {
     key: "ai-moderation",
     label: "AI 审核管理",
-    description: "配置评论、工单、动态和动态评论的 AI 自动审核规则，并查看审核记录。",
+    description: "查看实际审核结果、重试队列和转人工记录，按需调整审核设置。",
     routeName: "manage-ai-moderation",
   },
   {
