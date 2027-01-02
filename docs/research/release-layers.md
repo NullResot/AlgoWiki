@@ -4,7 +4,7 @@
 
 ## 为什么要重新分层
 
-1. 检查 4 个已批准的测试镜像。相邻版本仅调整 Wiki、公告或助手时，服务端静态文件与前端大资源也会进入变化的镜像层。最后两版收集的 612 个 Django 静态文件内容逐一相同。它们所在镜像层的摘要仍然变化。
+1. 检查 4 个已批准的测试镜像。相邻版本仅调整 Wiki、公告或助手时，服务端静态文件与前端大资源也会进入变化的镜像层。最后两版这层内的 612 个文件内容逐一相同，其中 611 个是 Django 静态文件，另一个是更新过执行权限的启动脚本。它们所在镜像层的摘要仍然变化。
 2. 结合 [BuildKit 的复制实现](https://github.com/moby/buildkit/blob/7cbc3e4490e7c2af6ec2d98ed549790687fa11fa/frontend/dockerfile/dockerfile2llb/convert_copy.go#L340)、[Docker 复制与缓存说明](https://docs.docker.com/reference/dockerfile/#copy---link)以及 [Docker 缓存失效条件](https://docs.docker.com/build/cache/invalidation/)检查依赖。复制缓存判断不使用文件修改时间。不要仅凭时间戳变化解释层摘要差异。
 3. [Moby RootFS](https://github.com/moby/moby/blob/21e3f5ed3f80b7a60086050a725a130227d4bffc/daemon/internal/image/rootfs.go#L39)会根据层的序列计算链标识。将稳定资源前置，使更新末尾业务代码时有更长的公共前缀。实际拉取还受镜像存储、缓存、网络和并行下载影响。
 4. [Django 静态文件后处理](https://github.com/django/django/blob/de3886e0126ca7eaec894471dce073b23ca791a0/django/contrib/staticfiles/storage.py)和 [WhiteNoise 压缩处理](https://github.com/evansd/whitenoise/blob/8d584bcbdcb558dd7cbd1ed88c8ed09c2cf07754/src/whitenoise/storage.py#L78)会产生一组配套文件。保留指纹、普通文件、压缩副本和清单。不要用手工维护的静态文件白名单。
