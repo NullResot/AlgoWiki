@@ -163,7 +163,7 @@
     </article>
 
     <article v-else-if="currentSection === 'practice'" class="review-card full">
-      <h2>补题链接审核</h2>
+      <h2>赛事资料审核</h2>
       <p class="meta">{{ formatSectionStatusLine('practice') }}</p>
       <article
         v-for="item in pendingPracticeProposals"
@@ -925,8 +925,8 @@ const reviewSections = [
   },
   {
     key: "practice",
-    label: "补题链接",
-    description: "审核补题链接新增和修改申请。",
+    label: "赛事资料",
+    description: "审核赛事资料新增和修改申请。",
     routeName: "review-practice",
   },
   {
@@ -1336,7 +1336,7 @@ async function loadPendingPracticeProposals() {
       _reviewNote: noteMap.get(item.id) ?? item._reviewNote ?? "",
     }));
   } catch (error) {
-    const message = getErrorText(error, "补题链接申请加载失败");
+    const message = getErrorText(error, "赛事资料申请加载失败");
     sectionError.value = message;
     ui.error(message);
   }
@@ -1822,11 +1822,11 @@ async function reviewPractice(item, action) {
       review_note: item._reviewNote || "",
     });
     ui.success(
-      action === "approve" ? "补题链接申请已通过" : "补题链接申请已驳回",
+      action === "approve" ? "赛事资料申请已通过" : "赛事资料申请已驳回",
     );
     await reloadCurrentSection();
   } catch (error) {
-    ui.error(getErrorText(error, "补题链接审核失败"));
+    ui.error(getErrorText(error, "赛事资料审核失败"));
   } finally {
     reviewingPracticeId.value = null;
   }

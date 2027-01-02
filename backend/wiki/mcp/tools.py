@@ -1439,7 +1439,7 @@ TOOL_SPECS: tuple[McpToolSpec, ...] = (
         name="list_trick_terms",
         title="列出 Trick 算法词条标签",
         description=(
-            "列出 AlgoWiki Trick 技巧库支持的标准算法词条标签（如数学、动态规划、字符串、图论等）"
+            "列出 AlgoWiki 竞赛技巧库支持的标准算法词条标签（如数学、动态规划、字符串、图论等）"
             "及各自已通过审核的 Trick 数量。"
         ),
         input_schema={
@@ -1457,9 +1457,9 @@ TOOL_SPECS: tuple[McpToolSpec, ...] = (
     ),
     McpToolSpec(
         name="list_tricks",
-        title="筛选 Trick 技巧列表",
+        title="筛选竞赛技巧列表",
         description=(
-            "筛选并列出 AlgoWiki 已通过审核的赛时 Trick 技巧条目，"
+            "筛选并列出 AlgoWiki 已通过审核的竞赛技巧条目，"
             "支持按算法词条（ID/slug/中文名）、关键词和作者筛选。"
         ),
         input_schema={
@@ -1507,9 +1507,9 @@ TOOL_SPECS: tuple[McpToolSpec, ...] = (
     ),
     McpToolSpec(
         name="get_random_tricks",
-        title="随机抽取 Trick 技巧",
+        title="随机浏览竞赛技巧",
         description=(
-            "从 AlgoWiki 已通过审核的 Trick 技巧库中随机抽取 1~10 条，"
+            "从 AlgoWiki 已通过审核的竞赛技巧库中随机抽取 1~10 条，"
             "支持先按算法词条、关键词、作者筛选，并可排除已看过的 Trick ID。"
         ),
         input_schema={
@@ -1550,9 +1550,9 @@ TOOL_SPECS: tuple[McpToolSpec, ...] = (
     ),
     McpToolSpec(
         name="list_practice_links",
-        title="筛选补题链接",
+        title="筛选赛事资料",
         description=(
-            "筛选并列出 AlgoWiki 历年 ICPC / CCPC 补题链接（支持按年份、系列、赛段、关键词及是否已有链接筛选）。"
+            "筛选并列出 AlgoWiki 历年 ICPC / CCPC 赛事资料（支持按年份、系列、赛段、关键词及是否已有外部链接筛选）。"
         ),
         input_schema={
             "type": "object",
@@ -1580,7 +1580,7 @@ TOOL_SPECS: tuple[McpToolSpec, ...] = (
                 },
                 "has_links_only": {
                     "type": "boolean",
-                    "description": "可选：是否只返回已收录至少一条补题链接的赛事，默认 false。",
+                    "description": "可选：是否只返回已收录至少一条外部资料链接的赛事，默认 false。",
                 },
                 "order": {
                     "type": "string",
@@ -1607,7 +1607,7 @@ TOOL_SPECS: tuple[McpToolSpec, ...] = (
         name="list_upcoming_competition_schedules",
         title="获取未结束的线下赛事时刻表",
         description=(
-            "获取 AlgoWiki 线下锦标赛时刻表中尚未结束的比赛（进行中与即将开始的区域赛、省赛、邀请赛等），"
+            "获取 AlgoWiki 线下赛程中尚未结束的比赛（进行中与即将开始的区域赛、省赛、邀请赛等），"
             "返回日期、时间段、地点、QQ 群和关联赛事公告摘要。"
         ),
         input_schema={
@@ -1735,7 +1735,7 @@ TOOL_SPECS: tuple[McpToolSpec, ...] = (
         name="search_algowiki",
         title="全站统一检索 AlgoWiki",
         description=(
-            "一次检索 AlgoWiki 多个公开模块：Wiki 文章、Trick 技巧、赛事公告、线下锦标赛时刻表和补题链接。"
+            "一次检索 AlgoWiki 多个公开模块：Wiki 文章、竞赛技巧、赛事公告、线下赛程和赛事资料。"
             "不确定内容属于哪个板块时推荐先调用此工具。"
         ),
         input_schema={

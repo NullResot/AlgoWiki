@@ -11,7 +11,8 @@ from urllib.parse import urlencode
 
 from django.utils import timezone
 
-from .models import Article, CompetitionPracticeLink, CompetitionZoneSection
+from .glossary import lookup_definition
+from .models import CompetitionPracticeLink, CompetitionZoneSection
 from .practice_display import present_practice
 from .practice_search import STAGE_WORDS, practice_query, public_station_names, split_season
 
@@ -177,36 +178,37 @@ def _practice_guide(text, question):
 
 
 def _glossary_entry(question):
-    if not mentions(
-        question, "什么是", "是什么", "啥意思", "什么意思", "啥叫", "啥是", "是啥", "指什么", "全称"
+    match = lookup_definition(question)
+    if not match:
+        return None
+    label = match.term.upper() if match.term.isascii() and match.term.isalpha() else match.term
+    return Guide(match.title, f"/wiki/{match.article_id}", f"{label} 指 {match.description}")
+
+
+def site_direction(question):
+    """Short, unambiguous site actions also useful on the search page."""
+    text = re.sub(r"[\s，。！？、,.?!]+", "", unicodedata.normalize("NFKC", question).casefold())
+    if text in {"github", "github仓库", "项目仓库", "开源地址", "项目源码", "给项目点星", "怎么给algowiki点赞"} or (
+        "github" in text and mentions(text, "star", "点赞", "点星", "支持", "仓库在哪")
     ):
-        return None
-    if mentions(question, "赛制", "题解", "怎么做", "为什么", "报名", "算法", "提交代码"):
-        return None
-    words = set(re.findall(r"[a-z][a-z0-9]{1,9}", question))
-    if len(words) != 1:
-        return None
-    articles = (
-        Article.objects.filter(
-            status=Article.Status.PUBLISHED,
-            category__is_visible=True,
-            category__slug="xcpc-common-terms",
+        return Guide(
+            "在 GitHub 支持 AlgoWiki", "/#support-project",
+            "首页点「去 GitHub 点 Star」会打开官方仓库 NullResot/AlgoWiki。登录 GitHub 后可自行点 Star。",
         )
-        .values("id", "title", "content_md")
-        .order_by("display_order", "id")
-    )
-    for article in articles:
-        for line in article["content_md"].splitlines():
-            if not line.strip().startswith("|"):
-                continue
-            cells = [cell.strip(" *\x60") for cell in line.strip().strip("|").split("|")]
-            if len(cells) < 2 or cells[0].casefold() not in words:
-                continue
-            description = " ".join(part for part in cells[1:] if part)
-            if description:
-                return Guide(
-                    article["title"], f"/wiki/{article['id']}", f"{cells[0].upper()} 指 {description[:320]}"
-                )
+    if re.fullmatch(r"(?:请问)?(?:本站|这里|今天|今日|每天)?(?:怎么|哪里|如何|在哪儿?|去哪儿?)?(?:打卡|签到)(?:在哪儿?|入口|啊|呀|呢)?", text):
+        return Guide(
+            "今日签到", "/pulse",
+            "登录后在「今日话题」的共读区点「今日签到」，每天一次，按北京时间换日。无需绑定外站账号。",
+        )
+    if re.fullmatch(
+        r"(?:我想|想|怎么|如何|怎样|新生怎么|大一怎么)(?:加入|进|参加)"
+        r"(?:学校|我们学校|学校的)?(?:acm|icpc|算法竞赛)?(?:校队|集训队)(?:啊|呀|呢)?",
+        text,
+    ):
+        return Guide(
+            "高校校队调研", "/school-surveys",
+            "先搜自己的学校，了解校队招新和训练情况。调研来自社区，报名时间与选拔要求请核对本校当年的通知。",
+        )
     return None
 
 
@@ -218,7 +220,7 @@ def student_guide(question):
 
     if mentions(text, "补签", "写一份", "帮我调", "请帮我写", "编译报错", "运行错误", "这段代码"):
         return None
-    profile_guide = _account_guide(text)
+    profile_guide = site_direction(question) or _account_guide(text)
     if profile_guide:
         return profile_guide
     return _learning_guide(text, question) or _glossary_entry(question)
@@ -361,8 +363,6 @@ def _learning_guide(text, question):
             "AlgoWiki 是大学生算法竞赛知识库。可以查术语、读参赛指南、看赛事资料，也可以和队友一起修订文章。",
         )
 
-    if "github" in text and mentions(text, "star", "点赞", "点星", "支持", "仓库在哪"):
-        return Guide("开源项目", "/#support-project", "首页的「在 GitHub 支持 AlgoWiki」可以打开官方仓库。登录 GitHub 后点击 Star 即可。")
     if text in {"在哪提交代码", "哪里提交代码", "怎么在本站提交代码", "本站能做题吗", "帮我判题", "在这里怎么做题", "这里是oj吗"}:
         return Guide("知识库首页", "/", "本站提供竞赛知识、经验和赛事资料。提交代码和判题请到原赛事平台。")
     practice = _practice_guide(text, question)

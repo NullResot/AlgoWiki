@@ -86,7 +86,7 @@ const builtinOptions = [
   { value: "tricks", label: "trick 技巧汇总" },
   { value: "schedule", label: "锦标赛" },
   { value: "notice", label: "赛事公告" },
-  { value: "practice", label: "补题链接" },
+  { value: "practice", label: "赛事资料" },
 ];
 
 const sections = ref([]);

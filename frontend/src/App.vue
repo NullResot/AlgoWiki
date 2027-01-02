@@ -12,6 +12,8 @@
       ref="bannerRef"
       v-if="route.name && !isPulseLayout && route.name !== 'auth'"
       :candidate="inlineAnnouncement"
+      :banner="banner"
+      :checking-candidate="checkingAnnouncement"
       @open="showAnnouncement = true"
       @acknowledge="dismissAnnouncement"
     />
@@ -25,6 +27,7 @@
       :class="{
         'page-shell--flush': isHomeLayout,
         'page-shell--pulse': isPulseLayout,
+        'page-shell--reading': ['wiki', 'article', 'competitions'].includes(route.name),
       }"
     >
       <section v-if="assetWarning && !route.name" class="asset-warning asset-unavailable" role="alert">
@@ -43,7 +46,7 @@
       </RouterView>
     </main>
     <BackToTop v-if="!isPulseLayout" />
-    <footer v-if="!isPulseLayout" class="site-footer">
+    <footer v-if="route.name && !isPulseLayout" class="site-footer">
       <a
         class="site-footer__record"
         href="https://beian.miit.gov.cn/"
@@ -89,7 +92,7 @@ const theme = useThemeStore();
 const ui = useUiStore();
 const isHomeLayout = computed(() => route.name === "home");
 const isPulseLayout = computed(() => route.name === "pulse");
-const { showAnnouncement, activeAnnouncement, inlineAnnouncement, dismissAnnouncement } = useAnnouncementPopup(auth);
+const { showAnnouncement, activeAnnouncement, inlineAnnouncement, banner, checkingAnnouncement, dismissAnnouncement } = useAnnouncementPopup(auth);
 
 const bannerRef = ref(null);
 function closeAnnouncement() {
@@ -203,6 +206,12 @@ onBeforeUnmount(() => {
 
 .page-shell {
   flex: 1 0 auto;
+}
+
+/* Do not paint a footer in the middle of a chapter while its text is loading. */
+.page-shell--reading {
+  min-height: calc(100vh - 58px);
+  min-height: calc(100svh - 58px);
 }
 
 .page-shell--pulse {

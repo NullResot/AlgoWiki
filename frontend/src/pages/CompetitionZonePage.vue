@@ -15,151 +15,46 @@
     </header>
 
     <section v-if="activeBuiltinView === 'schedule'" class="zone-block">
-      <section class="schedule-filter-card">
+      <section class="schedule-filter-card" aria-label="筛选线下赛程">
         <div class="schedule-filter-row">
-          <label class="schedule-filter-field schedule-filter-field--search">
-            <span class="schedule-filter-label">比赛名称搜索</span>
-            <input
-              v-model.trim="scheduleSearchKeyword"
-              class="schedule-search-input"
-              type="text"
-              placeholder="输入比赛名称、地点、QQ群或公告关键词"
-            />
-          </label>
-          <div class="schedule-filter-actions">
-            <button
-              v-if="hasActiveScheduleFilters"
-              type="button"
-              class="schedule-filter-btn"
-              @click="resetScheduleFilters"
-            >
-              重置筛选
-            </button>
-            <button type="button" class="schedule-filter-btn" :disabled="loadingSchedules" @click="loadSchedules">
-              {{ loadingSchedules ? "刷新中..." : "刷新" }}
-            </button>
-            <button
-              v-if="canSubmitCompetition"
-              type="button"
-              class="btn btn-accent btn-sm"
-              @click="toggleScheduleEditor"
-            >
-              {{ showScheduleEditor || editingScheduleId ? "收起表单" : canManageCompetition ? "＋ 新增锦标赛" : "＋ 提交锦标赛" }}
-            </button>
-          </div>
+          <input v-model.trim="scheduleSearchKeyword" class="input schedule-search-input" type="search"
+            aria-label="查找线下赛程" placeholder="搜比赛名称、地点、群号或公告" maxlength="120" />
+          <select v-model="activeScheduleYear" class="select" aria-label="举办年份">
+            <option :value="FILTER_ALL">全部年份</option>
+            <option v-for="year in scheduleYears" :key="year" :value="year">{{ year }} 年</option>
+          </select>
+          <select v-model="activeScheduleCategory" class="select" aria-label="比赛类型">
+            <option :value="FILTER_ALL">全部类型</option>
+            <option v-for="category in scheduleCategoryOptions" :key="category" :value="category">{{ category }}</option>
+          </select>
+          <select v-model="activeScheduleLocation" class="select" aria-label="比赛地点">
+            <option :value="FILTER_ALL">全部地点</option>
+            <option v-for="place in scheduleLocationOptions" :key="place" :value="place">{{ place }}</option>
+          </select>
+          <select v-model="activeScheduleStatus" class="select" aria-label="比赛状态">
+            <option :value="FILTER_ALL">全部状态</option>
+            <option value="upcoming">未结束</option>
+            <option value="past">已结束</option>
+          </select>
         </div>
-
-        <div class="schedule-filter-groups">
-          <div class="schedule-filter-group">
-            <div class="schedule-filter-group-title">年份</div>
-            <div class="schedule-filter-tag-list">
-              <button
-                v-for="year in scheduleYears"
-                :key="`year-${year}`"
-                type="button"
-                class="schedule-filter-tag schedule-filter-tag--year tabular-nums"
-                :class="{ 'is-active': Number(year) === Number(activeScheduleYear) }"
-                :aria-pressed="Number(year) === Number(activeScheduleYear)"
-                @click="activeScheduleYear = Number(year)"
-              >
-                {{ year }}
-              </button>
-            </div>
-          </div>
-
-          <div class="schedule-filter-group">
-            <div class="schedule-filter-group-title">比赛类型</div>
-            <div class="schedule-filter-tag-list">
-              <button
-                type="button"
-                class="schedule-filter-tag schedule-filter-tag--category"
-                :class="{ 'is-active': activeScheduleCategory === FILTER_ALL }"
-                :aria-pressed="activeScheduleCategory === FILTER_ALL"
-                @click="activeScheduleCategory = FILTER_ALL"
-              >
-                全部
-              </button>
-              <button
-                v-for="category in scheduleCategoryOptions"
-                :key="`schedule-category-${category}`"
-                type="button"
-                class="schedule-filter-tag schedule-filter-tag--category"
-                :class="{ 'is-active': activeScheduleCategory === category }"
-                :aria-pressed="activeScheduleCategory === category"
-                @click="activeScheduleCategory = category"
-              >
-                {{ category }}
-              </button>
-            </div>
-          </div>
-
-          <div class="schedule-filter-group">
-            <div class="schedule-filter-group-title">地点</div>
-            <div class="schedule-filter-tag-list">
-              <button
-                type="button"
-                class="schedule-filter-tag schedule-filter-tag--place"
-                :class="{ 'is-active': activeScheduleLocation === FILTER_ALL }"
-                :aria-pressed="activeScheduleLocation === FILTER_ALL"
-                @click="activeScheduleLocation = FILTER_ALL"
-              >
-                全部
-              </button>
-              <button
-                v-for="location in scheduleLocationOptions"
-                :key="`schedule-location-${location}`"
-                type="button"
-                class="schedule-filter-tag schedule-filter-tag--place"
-                :class="{ 'is-active': activeScheduleLocation === location }"
-                :aria-pressed="activeScheduleLocation === location"
-                @click="activeScheduleLocation = location"
-              >
-                {{ location }}
-              </button>
-            </div>
-          </div>
-
-          <div class="schedule-filter-group">
-            <div class="schedule-filter-group-title">状态</div>
-            <div class="schedule-filter-tag-list">
-              <button
-                type="button"
-                class="schedule-filter-tag schedule-filter-tag--status"
-                :class="{ 'is-active': activeScheduleStatus === FILTER_ALL }"
-                :aria-pressed="activeScheduleStatus === FILTER_ALL"
-                @click="activeScheduleStatus = FILTER_ALL"
-              >
-                全部
-              </button>
-              <button
-                type="button"
-                class="schedule-filter-tag schedule-filter-tag--status"
-                :class="{ 'is-active': activeScheduleStatus === 'upcoming' }"
-                :aria-pressed="activeScheduleStatus === 'upcoming'"
-                @click="activeScheduleStatus = 'upcoming'"
-              >
-                未结束
-              </button>
-              <button
-                type="button"
-                class="schedule-filter-tag schedule-filter-tag--status"
-                :class="{ 'is-active': activeScheduleStatus === 'past' }"
-                :aria-pressed="activeScheduleStatus === 'past'"
-                @click="activeScheduleStatus = 'past'"
-              >
-                已结束
-              </button>
-            </div>
-          </div>
+        <div class="schedule-filter-actions">
+          <strong class="tabular-nums" role="status">{{ scheduleFilterSummary }}</strong>
+          <button v-if="hasActiveScheduleFilters" class="schedule-text-btn" type="button" @click="resetScheduleFilters">重置筛选</button>
+          <button type="button" class="schedule-text-btn" :disabled="loadingSchedules" @click="loadSchedules">
+            {{ loadingSchedules ? "刷新中…" : "刷新" }}
+          </button>
+          <button
+            v-if="canSubmitCompetition" type="button" class="btn btn-accent btn-sm" @click="toggleScheduleEditor"
+          >
+            {{ showScheduleEditor || editingScheduleId ? "收起表单" : canManageCompetition ? "新增赛程" : "提交赛程" }}
+          </button>
         </div>
-
-        <p class="schedule-filter-result tabular-nums">{{ scheduleFilterSummary }}</p>
       </section>
 
       <Transition name="aw-collapse">
         <section v-if="canSubmitCompetition && (showScheduleEditor || editingScheduleId)" ref="scheduleEditorRef" class="editor-card">
           <div class="editor-card-head">
-            <h2>{{ editingScheduleId ? "修改锦标赛" : canManageCompetition ? "新增锦标赛" : "提交锦标赛" }}</h2>
+            <h2>{{ editingScheduleId ? "修改赛程" : canManageCompetition ? "新增赛程" : "提交赛程" }}</h2>
             <button type="button" class="btn btn-mini" :disabled="savingSchedule" @click="closeScheduleEditor">收起</button>
           </div>
           <form class="editor-form" @submit.prevent="submitSchedule">
@@ -210,113 +105,67 @@
         </section>
       </Transition>
 
-      <SkeletonBlock v-if="loadingSchedules && !scheduleRows.length" :lines="5" :line-height="18" label="正在加载锦标赛列表" />
+      <SkeletonBlock v-if="loadingSchedules && !scheduleRows.length" :lines="5" :line-height="18" label="正在加载线下赛程" />
       <EmptyErrorState
         v-else-if="schedulesError && !scheduleRows.length"
         tone="error"
-        title="锦标赛加载失败"
+        title="线下赛程加载失败"
         :description="schedulesError"
         action-label="重新加载"
         :busy="loadingSchedules"
         @action="loadSchedules"
       />
       <EmptyErrorState
-        v-else-if="!scheduleRows.length"
-        title="当前年份暂无锦标赛"
-        description="你可以切换其他年份查看，或提交新增赛程信息。"
+        v-else-if="!allScheduleRows.length"
+        title="暂无已收录的赛程"
+        description="可以稍后刷新或查看赛事公告。"
       />
       <EmptyErrorState
         v-else-if="!filteredScheduleRows.length"
-        title="当前筛选条件下暂无锦标赛"
+        title="没有符合条件的赛程"
         description="试试放宽类型、地点或状态筛选条件。"
         action-label="重置筛选"
         @action="resetScheduleFilters"
       />
-      <div v-else class="schedule-table-wrap" :class="{ 'is-loading': loadingSchedules }">
-        <table class="schedule-table">
-          <colgroup>
-            <col class="schedule-col-name" />
-            <col class="schedule-col-tags" />
-            <col class="schedule-col-period" />
-            <col class="schedule-col-location" />
-            <col class="schedule-col-contact" />
-            <col class="schedule-col-notice" />
-            <col v-if="canManageCompetition" class="schedule-col-actions" />
-          </colgroup>
-          <thead>
-            <tr>
-              <th>比赛名称</th>
-              <th>标签</th>
-              <th>比赛时期</th>
-              <th>地点</th>
-              <th>QQ群或链接</th>
-              <th>关联公告</th>
-              <th v-if="canManageCompetition">操作</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr
-              v-for="row in filteredScheduleRows"
-              :id="scheduleRowId(row)"
-              :key="row.id"
-              :class="{
-                'schedule-row--muted': row.is_past,
-                'schedule-row--focused': Number(row.id) === Number(focusedScheduleId),
-              }"
-            >
-              <td class="schedule-table__title" :title="row.competition_type || ''">
-                <span>{{ row.competition_type || "-" }}</span>
-                <small>{{ row.is_past ? "已结束" : "未结束" }}</small>
-              </td>
-              <td>
-                <div class="schedule-tags">
-                  <span
-                    v-for="tag in getScheduleTags(row)"
-                    :key="`${row.id}-${tag.label}`"
-                    class="schedule-tag"
-                    :class="`schedule-tag--${tag.type}`"
-                  >
-                    {{ tag.label }}
-                  </span>
-                </div>
-              </td>
-              <td>
-                <div class="schedule-period tabular-nums">
-                  <strong>{{ formatDateRange(row.event_date, row.end_date) }}</strong>
-                  <span>{{ row.competition_time_range || "时间待补充" }}</span>
-                </div>
-              </td>
-              <td class="schedule-cell-ellipsis" :title="row.location || ''">{{ row.location || "-" }}</td>
-              <td>
-                <a
-                  v-if="getScheduleContactHref(row.qq_group)"
-                  class="schedule-link-pill"
-                  :href="getScheduleContactHref(row.qq_group)"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                >
-                  打开链接
-                </a>
-                <span v-else class="schedule-cell-ellipsis" :title="row.qq_group || ''">{{ row.qq_group || "-" }}</span>
-              </td>
-              <td>
-                <button v-if="row.announcement" type="button" class="schedule-link-pill schedule-link-pill--notice" @click="openNoticeFromSchedule(row)">
-                  {{ row.announcement_title || "查看公告" }}
-                </button>
-                <span v-else class="meta">-</span>
-              </td>
-              <td v-if="canManageCompetition">
-                <div class="table-actions">
-                  <button type="button" class="btn btn-mini" :disabled="removingScheduleId === row.id" @click="startEditSchedule(row)">编辑</button>
-                  <button type="button" class="btn btn-mini btn-danger" :disabled="removingScheduleId === row.id" @click="removeSchedule(row)">
-                    {{ removingScheduleId === row.id ? "删除中..." : "删除" }}
-                  </button>
-                </div>
-              </td>
-            </tr>
-          </tbody>
-        </table>
-      </div>
+      <ol v-else class="schedule-list" aria-label="线下赛程列表" :aria-busy="loadingSchedules">
+        <li v-for="row in filteredScheduleRows" :id="scheduleRowId(row)" :key="row.id"
+          :class="{ 'schedule-row--focused': row.id === focusedScheduleId }" tabindex="-1">
+          <div class="schedule-info">
+            <h2>{{ row.competition_type || "比赛名称待补充" }}</h2>
+            <div class="schedule-tags">
+              <span :class="{ 'is-upcoming': !row.is_past }">{{ row.is_past ? "已结束" : "未结束" }}</span>
+              <span v-for="label in inferScheduleCategories(row)" :key="label">{{ label }}</span>
+            </div>
+          </div>
+          <div class="schedule-details">
+            <div class="schedule-period">
+              <span>日期</span>
+              <strong class="tabular-nums">{{ formatDateRange(row.event_date, row.end_date) }}</strong>
+            </div>
+            <div v-if="row.competition_time_range"><span>时段</span>{{ row.competition_time_range }}</div>
+            <div><span>地点</span>{{ row.location || "待公布" }}</div>
+          </div>
+          <div class="schedule-references">
+            <a v-if="getScheduleContactHref(row.qq_group)" :href="getScheduleContactHref(row.qq_group)"
+              target="_blank" rel="noopener noreferrer" :aria-label="'联系信息，' + row.competition_type + '（外部链接）'">
+              联系信息 <span aria-hidden="true">↗</span>
+            </a>
+            <span v-else-if="row.qq_group">QQ群 {{ row.qq_group }}</span>
+            <button v-if="row.announcement" class="schedule-text-btn" type="button"
+              :title="row.announcement_title || '查看公告'" :aria-label="'查看公告，' + (row.announcement_title || row.competition_type)"
+              @click="openNoticeFromSchedule(row)">
+              查看公告 <span aria-hidden="true">→</span>
+            </button>
+            <span v-if="!row.qq_group && !row.announcement" class="meta">暂无关联公告或联系方式</span>
+          </div>
+          <div v-if="canManageCompetition" class="table-actions">
+            <button type="button" class="btn btn-mini" :disabled="removingScheduleId === row.id" @click="startEditSchedule(row)">编辑</button>
+            <button type="button" class="btn btn-mini btn-danger" :disabled="removingScheduleId === row.id" @click="removeSchedule(row)">
+              {{ removingScheduleId === row.id ? "删除中…" : "删除" }}
+            </button>
+          </div>
+        </li>
+      </ol>
       <p class="zone-resource">需要赛站群聊或榜单？<a href="https://acmer.info/" rel="noopener noreferrer" target="_blank">查看 ACMer.info ↗</a></p>
       <div class="zone-contributors">
         <ContributorsPanel
@@ -623,10 +472,10 @@ const activeSectionDescription = computed(() => ({
 })[activeBuiltinView.value] || "");
 
 const scheduleYears = ref([new Date().getFullYear()]);
-const activeScheduleYear = ref(new Date().getFullYear());
+const activeScheduleYear = ref(FILTER_ALL);
 const allScheduleRows = ref([]);
 const scheduleRows = computed(() => allScheduleRows.value.filter(
-  (row) => Number(String(row.event_date).slice(0, 4)) === Number(activeScheduleYear.value)
+  (row) => activeScheduleYear.value === FILTER_ALL || Number(String(row.event_date).slice(0, 4)) === Number(activeScheduleYear.value)
 ));
 const noticeOptions = ref([]);
 const loadingSchedules = ref(false);
@@ -646,10 +495,11 @@ const activeScheduleLocation = ref(FILTER_ALL);
 const activeScheduleStatus = ref(FILTER_ALL);
 const hasActiveScheduleFilters = computed(() =>
   Boolean(
+    activeScheduleYear.value !== FILTER_ALL ||
     scheduleSearchKeyword.value.trim() ||
-      activeScheduleCategory.value !== FILTER_ALL ||
-      activeScheduleLocation.value !== FILTER_ALL ||
-      activeScheduleStatus.value !== FILTER_ALL,
+    activeScheduleCategory.value !== FILTER_ALL ||
+    activeScheduleLocation.value !== FILTER_ALL ||
+    activeScheduleStatus.value !== FILTER_ALL,
   ),
 );
 
@@ -706,21 +556,21 @@ const schedulePageContributors = computed(() =>
 );
 const scheduleCategoryOptions = computed(() => {
   const categories = new Set();
-  for (const row of scheduleRows.value) {
+  for (const row of allScheduleRows.value) {
     for (const category of inferScheduleCategories(row)) categories.add(category);
   }
   return [...categories].sort((a, b) => a.localeCompare(b, "zh-CN"));
 });
 const scheduleLocationOptions = computed(() => {
   const locations = new Set(
-    scheduleRows.value
+    allScheduleRows.value
       .map((row) => String(row.location || "").trim())
       .filter(Boolean),
   );
-  return [...locations].sort((a, b) => a.localeCompare(b, "zh-CN")).slice(0, 24);
+  return [...locations].sort((a, b) => a.localeCompare(b, "zh-CN"));
 });
 const filteredScheduleRows = computed(() => {
-  const keyword = scheduleSearchKeyword.value.trim().toLowerCase();
+  const terms = scheduleSearchKeyword.value.normalize("NFKC").trim().toLowerCase().split(/\s+/).filter(Boolean);
   const filtered = scheduleRows.value.filter((row) => {
     const searchableText = [
       row.competition_type,
@@ -728,12 +578,14 @@ const filteredScheduleRows = computed(() => {
       row.qq_group,
       row.announcement_title,
       row.competition_time_range,
-      formatDateRange(row.event_date, row.end_date),
+      row.event_date,
+      row.end_date,
     ]
       .filter(Boolean)
       .join(" ")
+      .normalize("NFKC")
       .toLowerCase();
-    if (keyword && !searchableText.includes(keyword)) return false;
+    if (!terms.every(term => searchableText.includes(term))) return false;
     if (activeScheduleCategory.value !== FILTER_ALL && !inferScheduleCategories(row).includes(activeScheduleCategory.value)) return false;
     if (activeScheduleLocation.value !== FILTER_ALL && String(row.location || "").trim() !== activeScheduleLocation.value) return false;
     if (activeScheduleStatus.value === "past" && !row.is_past) return false;
@@ -743,13 +595,10 @@ const filteredScheduleRows = computed(() => {
   return sortScheduleRows(filtered);
 });
 const scheduleFilterSummary = computed(() => {
-  const selected = [];
-  if (scheduleSearchKeyword.value.trim()) selected.push(`关键词：${scheduleSearchKeyword.value.trim()}`);
-  if (activeScheduleCategory.value !== FILTER_ALL) selected.push(`类型：${activeScheduleCategory.value}`);
-  if (activeScheduleLocation.value !== FILTER_ALL) selected.push(`地点：${activeScheduleLocation.value}`);
-  if (activeScheduleStatus.value !== FILTER_ALL) selected.push(`状态：${activeScheduleStatus.value === "past" ? "已结束" : "未结束"}`);
-  const suffix = selected.length ? `，${selected.join("，")}` : "";
-  return `共 ${scheduleRows.value.length} 场锦标赛，当前显示 ${filteredScheduleRows.value.length} 场${suffix}`;
+  if (loadingSchedules.value && !allScheduleRows.value.length) return "正在加载…";
+  if (schedulesError.value && !allScheduleRows.value.length) return "加载失败";
+  const count = filteredScheduleRows.value.length;
+  return hasActiveScheduleFilters.value ? `筛选出 ${count} 场` : `共 ${count} 场比赛`;
 });
 const noticePageContributors = computed(() =>
   aggregateCreatorContributors(noticeOptions.value.length ? noticeOptions.value : noticeRows.value, {
@@ -837,8 +686,8 @@ function formatDate(value) {
 function formatDateRange(startValue, endValue) {
   const start = formatDate(startValue);
   const end = formatDate(endValue || startValue);
-  if (start === "-" && end === "-") return "-";
-  return `${start} - ${end}`;
+  if (start === end) return start;
+  return start + " 至 " + (start.slice(0, 4) === end.slice(0, 4) ? end.slice(5) : end);
 }
 function inferScheduleCategories(row) {
   const text = `${row?.competition_type || ""} ${row?.announcement_title || ""}`.toLowerCase();
@@ -854,15 +703,6 @@ function inferScheduleCategories(row) {
     ["网络赛", /网络赛/],
   ];
   return rules.filter(([, pattern]) => pattern.test(text)).map(([label]) => label);
-}
-function getScheduleTags(row) {
-  const tags = [];
-  const year = Number(String(row?.event_date || "").slice(0, 4));
-  if (Number.isFinite(year)) tags.push({ label: String(year), type: "year" });
-  for (const category of inferScheduleCategories(row)) tags.push({ label: category, type: "category" });
-  if (row?.location) tags.push({ label: row.location, type: "place" });
-  tags.push({ label: row?.is_past ? "已结束" : "未结束", type: row?.is_past ? "past" : "upcoming" });
-  return tags;
 }
 function getScheduleContactHref(value) {
   const raw = String(value || "").trim();
@@ -909,6 +749,7 @@ function setNoticeSeries(seriesKey) {
   activeSeries.value = seriesKey;
 }
 function resetScheduleFilters() {
+  activeScheduleYear.value = FILTER_ALL;
   scheduleSearchKeyword.value = "";
   activeScheduleCategory.value = FILTER_ALL;
   activeScheduleLocation.value = FILTER_ALL;
@@ -937,14 +778,14 @@ async function applyRouteScheduleQuery(rawScheduleId) {
   }
   if (!target) return;
 
-  const year = Number(String(target.event_date || "").slice(0, 4));
-  if (Number.isFinite(year)) {
-    activeScheduleYear.value = year;
-  }
-  if (activeBuiltinView.value === "schedule") {
+  if (activeBuiltinView.value === "schedule" && focusedScheduleId.value === scheduleId) {
     resetScheduleFilters();
+    const year = Number(String(target.event_date || "").slice(0, 4));
+    if (year) activeScheduleYear.value = year;
     await nextTick();
-    safeScrollIntoView(document.getElementById(scheduleRowId(target)), {
+    const element = document.getElementById(scheduleRowId(target));
+    element?.focus({ preventScroll: true });
+    safeScrollIntoView(element, {
       behavior: "smooth",
       block: "center",
     });
@@ -986,7 +827,7 @@ async function loadSchedules() {
     const years = rows.map((item) => Number(String(item.event_date || "").slice(0, 4))).filter(Boolean);
     scheduleYears.value = [...new Set(years)].sort((a, b) => b - a);
     if (!scheduleYears.value.length) scheduleYears.value = [new Date().getFullYear()];
-    if (!scheduleYears.value.includes(Number(activeScheduleYear.value))) activeScheduleYear.value = scheduleYears.value[0];
+    if (!scheduleYears.value.includes(Number(activeScheduleYear.value))) activeScheduleYear.value = FILTER_ALL;
   } catch (error) {
     if (isRequestCanceled(error) || !requests.isCurrent("schedules", controller)) return;
     schedulesError.value = extractApiError(error, "线下赛程加载失败");
@@ -1035,13 +876,13 @@ async function submitSchedule() {
     if (editingScheduleId.value) await api.patch(`/competition-schedules/${editingScheduleId.value}/`, payload);
     else {
       const { data } = await api.post("/competition-schedules/", payload);
-      ui.success(data?.status === "pending" ? "锦标赛已提交，等待管理员审核" : "锦标赛已新增");
+      ui.success(data?.status === "pending" ? "赛程已提交，等待管理员审核" : "已新增赛程");
     }
     if (editingScheduleId.value) ui.success("赛程已更新");
     closeScheduleEditor();
     await loadSchedules();
   } catch (error) {
-    ui.error(extractApiError(error, "锦标赛提交失败"));
+    ui.error(extractApiError(error, "提交赛程失败"));
   } finally {
     savingSchedule.value = false;
   }
@@ -1050,8 +891,8 @@ async function submitSchedule() {
 async function removeSchedule(row) {
   if (!canManageCompetition.value || removingScheduleId.value === row.id) return;
   const confirmed = await ui.confirm({
-    title: "删除锦标赛记录",
-    message: `确认删除“${row.competition_type || "该锦标赛"}”吗？此操作不可撤销。`,
+    title: "删除赛程记录",
+    message: `确认删除“${row.competition_type || "这条赛程"}”吗？此操作不可撤销。`,
     confirmText: "确认删除",
     cancelText: "保留",
     tone: "danger",
@@ -1324,7 +1165,7 @@ async function ensureNoticeLoaded(force = false) {
 }
 
 watch(
-  () => [route.query.tab, route.query.practice, route.query.trick, route.query.notice, route.query.schedule],
+  () => [route.query.tab, route.query.practice, route.query.trick, route.query.notice, route.query.schedule, route.query.event],
   () => {
     if (route.name !== "competitions") return;
     activeTab.value = normalizeZoneTab(route.query.tab);
@@ -1394,7 +1235,7 @@ onMounted(async () => {
       await applyRouteNoticeQuery(route.query.notice);
     }
   } catch (error) {
-    ui.error(extractApiError(error, "赛事专区初始化失败"));
+    ui.error(extractApiError(error, "赛事资料初始化失败"));
   }
 });
 </script>
@@ -1550,321 +1391,57 @@ onMounted(async () => {
   line-height: 1.55;
   resize: vertical;
 }
-.schedule-filter-card {
-  background: var(--surface);
-  border: 1px solid color-mix(in srgb, var(--hairline) 84%, transparent);
-  border-radius: 18px;
-  box-shadow: 0 18px 45px rgba(15, 23, 42, 0.07);
-  padding: 18px;
-}
+.schedule-filter-card { display: grid; gap: 10px; }
 .schedule-filter-row {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-end;
-  gap: 14px;
-}
-.schedule-filter-field {
   display: grid;
-  gap: 8px;
+  grid-template-columns: minmax(230px, 2fr) minmax(105px, .7fr) minmax(105px, .8fr) minmax(130px, 1.15fr) minmax(105px, .7fr);
+  gap: 10px;
 }
-.schedule-filter-field--search {
-  flex: 1 1 320px;
-  min-width: 240px;
+.schedule-filter-row :is(input, select) { width: 100%; min-width: 0; min-height: 44px; font-size: 14px; }
+.schedule-filter-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 16px; }
+.schedule-filter-actions strong { margin-right: auto; font-size: 15px; color: var(--text-strong); }
+.schedule-text-btn, .schedule-references a {
+  display: inline-flex; align-items: center; gap: 6px; min-height: 38px; padding: 0;
+  background: transparent; border: none; font-size: 14px; font-weight: 600; color: var(--link); cursor: pointer;
 }
-.schedule-filter-label,
-.schedule-filter-group-title {
-  color: var(--text);
-  font-size: 13px;
-  font-weight: 800;
+.schedule-text-btn:disabled { cursor: wait; opacity: .68; }
+.schedule-text-btn:hover:not(:disabled), .schedule-references a:hover { text-decoration: underline; text-underline-offset: 4px; }
+.schedule-list { display: grid; list-style: none; margin: 0; padding: 0; border-radius: var(--radius-lg); border: 1px solid var(--panel-border); background: var(--surface); }
+.schedule-list > li {
+  min-width: 0; display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr) minmax(0, .8fr) auto;
+  align-items: center; gap: 16px; padding: 20px 22px; scroll-margin-top: 92px; overflow-wrap: anywhere;
 }
-.schedule-search-input {
-  width: 100%;
-  height: 42px;
-  border: 1px solid color-mix(in srgb, var(--hairline) 88%, transparent);
-  border-radius: 13px;
-  padding: 0 14px;
-  background: var(--surface);
-  color: var(--text);
-  outline: none;
-  transition: border-color 0.16s ease, box-shadow 0.16s ease;
+.schedule-list > li + li { border-top: 1px solid var(--hairline); }
+.schedule-list > li:first-child { border-top-left-radius: var(--radius-lg); border-top-right-radius: var(--radius-lg); }
+.schedule-list > li:last-child { border-bottom-left-radius: var(--radius-lg); border-bottom-right-radius: var(--radius-lg); }
+.schedule-list .schedule-row--focused { background: var(--accent-soft); box-shadow: inset 4px 0 var(--accent); }
+.schedule-info h2 { font-size: 18px; line-height: 1.5; color: var(--text-strong); margin: 0; }
+.schedule-tags, .schedule-references { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; }
+.schedule-tags { margin-top: 7px; font-size: 13px; color: var(--muted); }
+.schedule-tags .is-upcoming { color: var(--accent); background: var(--accent-soft); padding: 3px 7px; border-radius: 5px; font-weight: 650; }
+.schedule-details { display: grid; gap: 4px; font-size: 14px; }
+.schedule-details > div { display: grid; grid-template-columns: 2.3em 1fr; gap: 6px; align-items: baseline; }
+.schedule-details > div > span { color: var(--muted); }
+.schedule-details strong { font-weight: 650; color: var(--text-strong); }
+.schedule-references { font-size: 14px; }
+@media (max-width: 1000px) {
+  .schedule-filter-row { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+  .schedule-search-input { grid-column: 1 / -1; }
+  .schedule-list > li { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
 }
-.schedule-search-input:focus {
-  border-color: color-mix(in srgb, var(--accent) 60%, transparent);
-  box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent) 13%, transparent);
-}
-.schedule-filter-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-.schedule-filter-btn {
-  height: 42px;
-  border: 0;
-  border-radius: 13px;
-  padding: 0 14px;
-  background: color-mix(in srgb, var(--accent) 10%, var(--surface-soft));
-  color: color-mix(in srgb, var(--accent) 72%, var(--text));
-  cursor: pointer;
-  font-size: 13px;
-  font-weight: 800;
-  transition: transform 0.16s ease, box-shadow 0.16s ease, opacity 0.16s ease;
-}
-.schedule-filter-btn:hover:not(:disabled) {
-  transform: translateY(-1px);
-  box-shadow: 0 8px 18px rgba(15, 23, 42, 0.12);
-}
-.schedule-filter-btn:disabled {
-  cursor: not-allowed;
-  opacity: 0.62;
-}
-.schedule-filter-groups {
-  display: grid;
-  gap: 12px;
-  margin-top: 16px;
-}
-.schedule-filter-group {
-  display: grid;
-  grid-template-columns: 88px minmax(0, 1fr);
-  gap: 12px;
-  align-items: start;
-}
-.schedule-filter-group-title {
-  padding-top: 7px;
-  white-space: nowrap;
-}
-.schedule-filter-tag-list {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-.schedule-filter-tag {
-  border: 1px solid transparent;
-  border-radius: 999px;
-  padding: 6px 11px;
-  cursor: pointer;
-  font-size: 12px;
-  font-weight: 800;
-  transition:
-    background-color var(--dur-fast, 150ms) var(--ease-standard, ease),
-    color var(--dur-fast, 150ms) var(--ease-standard, ease),
-    border-color var(--dur-fast, 150ms) var(--ease-standard, ease),
-    transform var(--dur-fast, 150ms) var(--ease-out, ease);
-}
-@media (hover: hover) {
-  .schedule-filter-tag:hover {
-    transform: translate3d(0, -1px, 0);
-  }
-}
-.schedule-filter-tag:active {
-  transform: scale(0.96);
-  transition-duration: var(--dur-press, 90ms);
-}
-.schedule-filter-tag--year {
-  background: color-mix(in srgb, #10b981 14%, var(--surface-strong));
-  color: color-mix(in srgb, #10b981 55%, var(--text-strong));
-}
-.schedule-filter-tag--category {
-  background: color-mix(in srgb, #3b82f6 14%, var(--surface-strong));
-  color: color-mix(in srgb, #3b82f6 55%, var(--text-strong));
-}
-.schedule-filter-tag--place {
-  background: color-mix(in srgb, #f97316 14%, var(--surface-strong));
-  color: color-mix(in srgb, #f97316 55%, var(--text-strong));
-}
-.schedule-filter-tag--status {
-  background: color-mix(in srgb, #ec4899 14%, var(--surface-strong));
-  color: color-mix(in srgb, #ec4899 55%, var(--text-strong));
-}
-.schedule-filter-tag.is-active {
-  background: var(--accent-fill);
-  color: var(--accent-contrast, #fff);
-  border-color: color-mix(in srgb, var(--accent) 70%, var(--text-strong));
-}
-.schedule-filter-result {
-  margin: 14px 0 0;
-  color: var(--muted);
-  font-size: 13px;
-}
-.schedule-empty-card {
-  padding: 28px 18px;
-  border-radius: 18px;
-  background: var(--surface);
-  border: 1px solid color-mix(in srgb, var(--hairline) 84%, transparent);
-  color: var(--muted);
-  text-align: center;
-}
-.schedule-table-wrap {
-  overflow-x: auto;
-  background: var(--surface);
-  border: 1px solid color-mix(in srgb, var(--hairline) 84%, transparent);
-  border-radius: 18px;
-  box-shadow: var(--shadow-sm);
-  transition: opacity var(--dur-fast, 150ms) var(--ease-standard, ease);
-}
-.schedule-table-wrap.is-loading {
-  opacity: 0.56;
-  pointer-events: none;
-}
-.schedule-table {
-  width: 100%;
-  min-width: 1180px;
-  border-collapse: separate;
-  border-spacing: 0;
-  table-layout: fixed;
-}
-.schedule-col-name { width: 21%; }
-.schedule-col-tags { width: 18%; }
-.schedule-col-period { width: 17%; }
-.schedule-col-location { width: 13%; }
-.schedule-col-contact { width: 12%; }
-.schedule-col-notice { width: 9%; }
-.schedule-col-actions { width: 10%; }
-.schedule-table thead {
-  background: var(--table-head-bg);
-  color: var(--text-strong);
-}
-.schedule-table th,
-.schedule-table td {
-  padding: 16px 14px;
-  border-bottom: 1px solid color-mix(in srgb, var(--hairline) 80%, transparent);
-  text-align: left;
-  vertical-align: middle;
-}
-.schedule-table th {
-  font-size: 13px;
-  font-weight: 800;
-  color: var(--text-strong);
-  letter-spacing: 0.02em;
-  white-space: nowrap;
-}
-.schedule-table td {
-  font-size: 14px;
-}
-.schedule-table tbody tr {
-  transition: background-color var(--dur-fast, 150ms) var(--ease-standard, ease);
-}
-.schedule-table tbody tr:hover {
-  background: color-mix(in srgb, var(--surface-soft) 72%, transparent);
-}
-.schedule-table tbody tr.schedule-row--focused {
-  background: color-mix(in srgb, var(--accent) 12%, transparent);
-  outline: 2px solid color-mix(in srgb, var(--accent) 44%, transparent);
-  outline-offset: -2px;
-}
-.schedule-table tbody tr:last-child td {
-  border-bottom: 0;
-}
-.schedule-table__title {
-  display: grid;
-  gap: 5px;
-  font-weight: 700;
-  color: var(--text);
-  line-height: 1.45;
-}
-.schedule-table__title span {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.schedule-table__title small {
-  color: var(--muted);
-  font-size: 12px;
-  font-weight: 700;
-}
-.schedule-tags {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-}
-.schedule-tag {
-  display: inline-flex;
-  align-items: center;
-  border-radius: 999px;
-  padding: 4px 9px;
-  font-size: 12px;
-  font-weight: 800;
-  line-height: 1.2;
-  white-space: nowrap;
-}
-.schedule-tag--year {
-  background: color-mix(in srgb, #10b981 14%, var(--surface-strong));
-  color: color-mix(in srgb, #10b981 55%, var(--text-strong));
-}
-.schedule-tag--category {
-  background: color-mix(in srgb, #3b82f6 14%, var(--surface-strong));
-  color: color-mix(in srgb, #3b82f6 55%, var(--text-strong));
-}
-.schedule-tag--place {
-  background: color-mix(in srgb, #f97316 14%, var(--surface-strong));
-  color: color-mix(in srgb, #f97316 55%, var(--text-strong));
-}
-.schedule-tag--upcoming {
-  background: color-mix(in srgb, #ec4899 14%, var(--surface-strong));
-  color: color-mix(in srgb, #ec4899 55%, var(--text-strong));
-}
-.schedule-tag--past {
-  background: var(--surface-soft);
-  color: var(--text-quiet);
-}
-.schedule-period {
-  display: grid;
-  gap: 4px;
-}
-.schedule-period strong {
-  color: var(--text);
-  font-size: 13px;
-}
-.schedule-period span {
-  color: var(--muted);
-  font-size: 12px;
-  font-weight: 700;
-}
-.schedule-cell-ellipsis {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.schedule-link-pill {
-  display: inline-flex;
-  max-width: 100%;
-  align-items: center;
-  justify-content: center;
-  border: 1px solid color-mix(in srgb, var(--accent) 24%, var(--hairline));
-  border-radius: 999px;
-  padding: 5px 10px;
-  background: color-mix(in srgb, var(--accent) 12%, var(--surface-strong));
-  color: var(--accent);
-  cursor: pointer;
-  font-size: 12px;
-  font-weight: 800;
-  text-decoration: none;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  transition:
-    transform var(--dur-fast, 150ms) var(--ease-out, ease),
-    border-color var(--dur-fast, 150ms) var(--ease-standard, ease);
-}
-@media (hover: hover) {
-  .schedule-link-pill:hover {
-    transform: translate3d(0, -1px, 0);
-    border-color: color-mix(in srgb, var(--accent) 52%, var(--hairline));
-  }
-}
-.schedule-link-pill--notice {
-  border: 0;
-}
-
-.schedule-row--muted {
-  opacity: 0.68;
+@media (max-width: 620px) {
+  .schedule-filter-row { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .schedule-filter-row input { font-size: 16px; }
+  .schedule-search-input::placeholder { font-size: 14px; }
+  .schedule-filter-actions { gap: 5px 10px; }
+  .schedule-filter-actions strong { font-size: 14px; }
+  .schedule-list > li { grid-template-columns: minmax(0, 1fr); gap: 10px; padding: 16px; }
+  .schedule-info h2 { font-size: 17px; }
+  .schedule-references { justify-content: space-between; }
+  .schedule-references .schedule-text-btn, .schedule-references a { min-height: 42px; }
 }
 @media (max-width: 960px) { .notice-layout { grid-template-columns: 1fr; } .notice-filter { position: static; } }
 @media (max-width: 720px) {
   .form-grid--schedule, .form-grid--notice, .notice-row-head { grid-template-columns: 1fr; }
-  .schedule-filter-row { align-items: stretch; }
-  .schedule-filter-actions { width: 100%; }
-  .schedule-filter-btn { flex: 1 1 0; }
-  .schedule-filter-group { grid-template-columns: 1fr; gap: 8px; }
-  .schedule-filter-group-title { padding-top: 0; }
 }
 </style>

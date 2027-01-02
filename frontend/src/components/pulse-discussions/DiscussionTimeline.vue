@@ -41,7 +41,7 @@ function monthDay(value) {
 }
 
 function sourceLabel(value) {
-  return { hot: "社区热议", admin: "编辑精选", random: "午夜抽题" }[value] || "每日讨论";
+  return { hot: "社区热议", admin: "编辑精选", random: "随机话题" }[value] || "每日讨论";
 }
 
 function formatTime(value) {
