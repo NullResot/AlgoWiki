@@ -140,7 +140,7 @@
               rows="1"
               maxlength="1500"
               aria-label="向站内助手提问"
-              placeholder="问比赛、补题或训练方法…"
+              placeholder="问术语、赛制或站内资料…"
               @input="handleComposerInput"
               @keydown="handleComposerKeydown"
             ></textarea>
@@ -341,16 +341,15 @@ const suggestions = computed(() => {
   const section = competitionZoneNav.value.find((item) => item.key === route.query.tab)?.builtin_view;
   const page = route.name === "competitions" ? section : route.name;
   const questions = {
-    home: ["刚入门，第一道题怎么选？", "最近有哪些线上比赛？", "怎么开始赛后补题？"],
-      training: ["代码提交后显示 WA 怎么办？", "会写循环，接下来练什么？"],
-    wiki: ["这篇文章的重点是什么？", "看完这篇文章，下一步怎么练？"],
-    article: ["这篇文章的重点是什么？", "看完这篇文章，下一步怎么练？"],
-    practice: ["怎么开始赛后补题？", "找不到补题链接怎么办？"],
+    home: ["刚进校队，从哪篇文章看起？", "群里说的 VP 是什么？", "最近有哪些线上比赛？"],
+    wiki: ["这篇文章的重点是什么？", "看完这篇文章，还有哪些相关章节？"],
+    article: ["这篇文章的重点是什么？", "看完这篇文章，还有哪些相关章节？"],
+    practice: ["怎么查往届赛站资料？", "怎么收藏赛事资料？"],
     calendar: ["最近有哪些线上比赛？", "比赛时间怎么加到日历？"],
     schedule: ["最近有哪些线下比赛？", "ICPC 是什么赛制？"],
     notice: ["最近有哪些线下比赛？", "赛事公告和赛程有什么区别？"],
-    tricks: ["给我一个二分查找的提示，不要代码", "有哪些图论技巧？"],
-    pulse: ["如何开始每日挑战？", "怎么绑定 Codeforces？"],
+    tricks: ["二分查找有哪些注意事项？", "有哪些图论技巧？"],
+    pulse: ["在哪里看往期讨论？", "怎么参与今日投票？"],
   }[page] || [];
   return [...new Set([...questions, ...config.suggested_questions])].slice(0, 4);
 });
@@ -471,7 +470,7 @@ function normalizeErrorText(error, fallback = "助手暂时不可用，请稍后
 
 function buildHistoryPayload() {
   return messages.value
-    .filter((item) => !item.failed && !item.isWelcome && !item.unsent)
+    .filter((item) => !item.failed && !item.isWelcome && !item.unsent && !item.localOnly)
     .slice(-8)
     .map((item) => ({
       role: item.role,
@@ -803,9 +802,14 @@ async function submitMessage(nextMessage = "") {
       ...context,
     }, { signal, timeout: 60000 });
     if (current !== generation) return;
+    // Keep built-in lookups out of the history sent with a later model call.
+    const localOnly = String(data?.model || "").startsWith("builtin-");
+    const question = messages.value.find((item) => item.id === questionId);
+    if (question) question.localOnly = localOnly;
     messages.value.push({
       id: messageSeed++,
       role: "assistant",
+      localOnly,
       content: String(data?.answer || "").trim() || "当前没有可用回答。",
       sources: Array.isArray(data?.sources) ? data.sources : [],
       isWelcome: false,

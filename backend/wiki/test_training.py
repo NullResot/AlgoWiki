@@ -114,7 +114,9 @@ class TrainingTests(APITestCase):
         self.assertEqual(self.client.delete(detail).status_code, 204)
         other = self.client.get("/api/competition-practice-links/", {"progress": "reviewed"})
         self.assertEqual(other.data["count"], 0)
+        self.assertEqual(self.client.get("/api/competition-practice-links/?progress=saved").data["count"], 0)
         self.client.force_authenticate(self.student)
+        self.assertEqual(self.client.get("/api/competition-practice-links/?progress=saved").data["count"], 1)
         self.assertEqual(self.client.get("/api/competition-practice-links/?progress=reviewed").data["count"], 1)
         self.assertEqual(self.client.delete(detail).status_code, 204)
         self.assertFalse(PracticeProgress.objects.exists())
@@ -170,6 +172,19 @@ class TrainingTests(APITestCase):
             self.entry.pk: "reviewed", self.empty.pk: "planned",
         })
         self.assertFalse(PracticeProgress.objects.filter(user=self.teammate).exists())
+
+    def test_reused_id_only_confirms_and_removes_matching_source(self):
+        self.client.force_authenticate(self.student)
+        current = {"id": self.entry.pk, "source_key": self.entry.source_key, "status": "planned"}
+        old = {**current, "source_key": "obsolete", "status": "reviewed"}
+        url = "/api/training/progress/"
+        data = self.client.post(url, [old, current], format="json").data
+        self.assertEqual(data["confirmed"], [self.entry.pk])
+        self.assertEqual(data["confirmed_items"], [{"id": self.entry.pk, "source_key": self.entry.source_key}])
+        self.client.delete(f"{url}{self.entry.pk}/?source_key=obsolete")
+        self.assertTrue(PracticeProgress.objects.filter(user=self.student, entry=self.entry, status="planned").exists())
+        self.client.delete(f"{url}{self.entry.pk}/?source_key={self.entry.source_key}")
+        self.assertFalse(PracticeProgress.objects.filter(user=self.student, entry=self.entry).exists())
 
     def test_mastery_is_reversible_without_changing_public_credits(self):
         entry = TrickEntry.objects.create(

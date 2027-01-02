@@ -194,8 +194,8 @@ watch(
 }
 
 .banner-level--emergency {
-  background: color-mix(in srgb, var(--danger) 16%, var(--surface-strong));
-  color: var(--danger);
+  background: var(--surface-emergency);
+  color: var(--surface-emergency-text);
 }
 
 .banner-level--important {

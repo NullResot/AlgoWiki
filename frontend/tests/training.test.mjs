@@ -24,7 +24,7 @@ test("saving a round never records a verdict, another user or an external link",
 });
 
 test("filters survive a shared URL but a direct round discards unrelated filters", () => {
-  const clean = { search: "2026 ICPC", series: "icpc", stage: "regional", year: "2026", progress: "planned", page: "2", has_links: "1" };
+  const clean = { search: "2026 ICPC", series: "icpc", stage: "regional", year: "2026", progress: "saved", page: "2", has_links: "1" };
   assert.deepEqual(practiceParams(readPracticeFilters(clean)), clean);
   assert.deepEqual(practiceParams(readPracticeFilters({ ...clean, practice: "23" })), { practice: "23" });
   assert.deepEqual(practiceParams(readPracticeFilters({
@@ -34,7 +34,7 @@ test("filters survive a shared URL but a direct round discards unrelated filters
 
 test("built-in pages can be renamed or hidden without producing stale shortcuts", () => {
   const section = { target_type: "builtin", builtin_view: "practice", key: "practice-2027", title: "补题链接" };
-  assert.equal(sectionTitle(section), "历年补题");
+  assert.equal(sectionTitle(section), "历年赛事");
   assert.equal(sectionTitle({ ...section, title: "校队训练场" }), "校队训练场");
   assert.equal(zoneRoute([{ ...section, is_visible: false }], "practice"), null);
   assert.equal(zoneRoute([{ ...section, target_type: "page" }], "practice"), null);

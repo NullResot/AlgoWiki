@@ -40,7 +40,7 @@
         </section>
 
         <form v-if="auth.isAuthenticated" class="answer-composer" aria-label="发表回答" @submit.prevent="submitAnswer">
-          <div><span class="eyebrow">YOUR SIGNAL</span><h2>留下一个可验证的思路</h2><p>历史话题仍可回答。只有话题当天的首次有效回答会获得换签券。</p></div>
+          <div><span class="eyebrow">YOUR SIGNAL</span><h2>留下一个可验证的思路</h2><p>往期话题仍可参与，回复通过审核后公开展示。</p></div>
           <textarea
             v-model.trim="content"
             maxlength="20000"

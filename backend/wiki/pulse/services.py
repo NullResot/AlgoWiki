@@ -463,6 +463,19 @@ def get_or_create_user_day(*, user, edition=None, now=None, business_date=None):
     return user_day
 
 
+@transaction.atomic
+def check_in_today(*, user, now=None):
+    """Record an explicit check-in. No problem assignment, score or external account."""
+    now = now or timezone.now()
+    edition = get_or_create_daily_edition(now=now)
+    day = get_or_create_user_day(user=user, edition=edition)
+    day = PulseUserDay.objects.select_for_update().get(pk=day.pk)
+    if day.signed_at is None:
+        day.signed_at = now
+        day.save(update_fields=["signed_at", "updated_at"])
+    return day
+
+
 def get_wallet(user):
     balances = {asset: 0 for asset, _ in PulseLedgerEntry.Asset.choices}
     latest_by_asset = {}
@@ -537,11 +550,11 @@ def submit_daily_answer(*, user, content_md, now=None):
             answer, AIModerationRecord.TargetType.ANSWER
         )
         answer.refresh_from_db()
-        reward_pulse_answer_if_eligible(answer, now=now)
+        record_pulse_answer_participation(answer, now=now)
         return answer
 
 
-def reward_pulse_answer_if_eligible(answer, *, now=None):
+def record_pulse_answer_participation(answer, *, now=None):
     if answer.status != Answer.Status.VISIBLE:
         return False
     try:
@@ -553,27 +566,13 @@ def reward_pulse_answer_if_eligible(answer, *, now=None):
     with transaction.atomic():
         day = get_or_create_user_day(user=answer.author, edition=edition)
         day = PulseUserDay.objects.select_for_update().get(id=day.id)
-        completed_at = now or timezone.now()
-        update_fields = []
-        if day.community_completed_at is None:
-            day.community_completed_at = completed_at
-            update_fields.append("community_completed_at")
-        if day.community_rewarded_at is None:
-            _, created = write_ledger_entry(
-                user=answer.author,
-                asset=PulseLedgerEntry.Asset.REROLL,
-                delta=1,
-                event_key=f"pulse-answer:{edition.date.isoformat()}:{answer.author_id}",
-                source_type="answer",
-                source_id=answer.id,
-                note="每日首次有效回答奖励",
-            )
-            if created:
-                day.community_rewarded_at = completed_at
-                update_fields.append("community_rewarded_at")
-        if update_fields:
-            day.save(update_fields=[*update_fields, "updated_at"])
-        return bool(update_fields)
+        if day.community_completed_at is not None:
+            return False
+        day.community_completed_at = now or timezone.now()
+        # A published reply records participation. Existing balances are kept;
+        # retiring new draws also ends the automatic issuance of reroll tickets.
+        day.save(update_fields=["community_completed_at", "updated_at"])
+        return True
 
 
 def submit_discussion_answer(*, user, edition, content_md):
@@ -592,7 +591,7 @@ def submit_discussion_answer(*, user, edition, content_md):
 
     apply_ai_moderation_to_pending(answer, AIModerationRecord.TargetType.ANSWER)
     answer.refresh_from_db()
-    reward_pulse_answer_if_eligible(answer)
+    record_pulse_answer_participation(answer)
     return answer
 
 
@@ -1258,7 +1257,7 @@ def claim_active_campaigns(*, user, now=None):
     return claimed
 
 
-def create_makeup(*, user, target_date, kind, client, now=None, chooser=None):
+def create_makeup(*, user, target_date, kind, now=None):
     now = now or timezone.now()
     current_date = shanghai_business_date(now)
     if isinstance(target_date, str):
@@ -1286,26 +1285,11 @@ def create_makeup(*, user, target_date, kind, client, now=None, chooser=None):
     if get_wallet(user)[asset] < 1:
         raise PulseConflict("补签卷余额不足。", code="insufficient_balance")
 
-    if kind == PulseMakeup.Kind.NORMAL:
-        binding = _active_binding(user)
-        rating = _refresh_binding_rating(binding, client, now)
-        submissions = _all_user_submissions(client, binding.handle)
-        excluded = set(
-            PulseChallengeAssignment.objects.filter(user=user).values_list(
-                "target_key", flat=True
-            )
-        )
-        target_key, target_data = _select_problem_target(
-            client=client,
-            rating=rating,
-            submissions=submissions,
-            excluded_keys=excluded,
-            chooser=chooser,
-        )
-
     try:
         with transaction.atomic():
             locked_day = PulseUserDay.objects.select_for_update().get(id=day.id)
+            if locked_day.signed_at:
+                raise PulseConflict("这个日期已经签到。", code="already_signed")
             makeup = PulseMakeup.objects.create(
                 user=user,
                 target_date=target_date,
@@ -1331,28 +1315,11 @@ def create_makeup(*, user, target_date, kind, client, now=None, chooser=None):
                     source_id=makeup.id,
                     note="超级补签积分",
                 )
-                locked_day.signed_at = now
-                locked_day.save(update_fields=["signed_at", "updated_at"])
-                makeup.status = PulseMakeup.Status.COMPLETED
-                makeup.completed_at = now
-                makeup.save(update_fields=["status", "completed_at", "updated_at"])
-                return makeup
-
-            assignment = PulseChallengeAssignment.objects.create(
-                user=user,
-                user_day=locked_day,
-                business_date=target_date,
-                purpose=PulseChallengeAssignment.Purpose.MAKEUP,
-                mode=PulseChallengeAssignment.Mode.A,
-                sequence=0,
-                rating_snapshot=800 if rating is None else int(rating),
-                target_key=target_key,
-                target_data=target_data,
-                assigned_at=now,
-                deadline_at=now + timedelta(days=7),
-            )
-            makeup.assignment = assignment
-            makeup.save(update_fields=["assignment", "updated_at"])
+            locked_day.signed_at = now
+            locked_day.save(update_fields=["signed_at", "updated_at"])
+            makeup.status = PulseMakeup.Status.COMPLETED
+            makeup.completed_at = now
+            makeup.save(update_fields=["status", "completed_at", "updated_at"])
             return makeup
     except IntegrityError as exc:
         raise PulseConflict("这个日期已经申请过补签。", code="makeup_exists") from exc

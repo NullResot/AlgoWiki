@@ -76,7 +76,6 @@
       <div class="panel-head"><div><h3>管理员与活动发放</h3><p class="meta">同一幂等键重复提交不会重复发放，发放成功后自动重置表单。</p></div></div>
       <form class="form-grid" @submit.prevent="submitGrant">
         <label><span>用户 ID</span><input v-model.number="grantForm.user_id" class="input" type="number" min="1" required /></label>
-        <label><span>换签券</span><input v-model.number="grantForm.reroll" class="input" type="number" min="0" /></label>
         <label><span>补签券</span><input v-model.number="grantForm.makeup" class="input" type="number" min="0" /></label>
         <label><span>超级补签券</span><input v-model.number="grantForm.super_makeup" class="input" type="number" min="0" /></label>
         <label class="span-2"><span>活动说明</span><input v-model.trim="grantForm.note" class="input" maxlength="300" placeholder="例如：2026 夏季训练活动" /></label>
@@ -88,7 +87,6 @@
         <label class="span-2"><span>活动名称</span><input v-model.trim="campaignForm.name" class="input" maxlength="120" required /></label>
         <label><span>开始时间</span><input v-model="campaignForm.starts_at" class="input" type="datetime-local" required /></label>
         <label><span>结束时间</span><input v-model="campaignForm.ends_at" class="input" type="datetime-local" required /></label>
-        <label><span>换签券</span><input v-model.number="campaignForm.reroll" class="input" type="number" min="0" /></label>
         <label><span>补签券</span><input v-model.number="campaignForm.makeup" class="input" type="number" min="0" /></label>
         <label><span>超级补签券</span><input v-model.number="campaignForm.super_makeup" class="input" type="number" min="0" /></label>
         <button class="btn btn-accent" :disabled="saving">{{ saving ? "创建中..." : "创建活动" }}</button>
@@ -114,7 +112,6 @@
       <div class="panel-head"><div><h3>兑换码</h3><p class="meta">明文只在创建成功时显示一次，之后只能看到提示片段。</p></div></div>
       <form class="form-grid code-form" @submit.prevent="submitCode">
         <label class="span-2"><span>兑换码明文</span><input v-model.trim="codeForm.code" class="input" minlength="6" maxlength="64" required /></label>
-        <label><span>换签券</span><input v-model.number="codeForm.reroll" class="input" type="number" min="0" /></label>
         <label><span>补签券</span><input v-model.number="codeForm.makeup" class="input" type="number" min="0" /></label>
         <label><span>超级补签券</span><input v-model.number="codeForm.super_makeup" class="input" type="number" min="0" /></label>
         <label><span>总次数</span><input v-model.number="codeForm.max_uses" class="input" type="number" min="1" /></label>
@@ -215,9 +212,10 @@ const unbindPanelEl = ref(null);
 const proposalOpEl = ref(null);
 const grantIdempotencyKey = ref("");
 const unbindForm = reactive({ reason: "", allow_rebind_now: false });
-const grantForm = reactive({ user_id: null, reroll: 0, makeup: 0, super_makeup: 0, note: "" });
-const campaignForm = reactive({ key: "", name: "", starts_at: "", ends_at: "", reroll: 0, makeup: 0, super_makeup: 0 });
-const codeForm = reactive({ code: "", reroll: 0, makeup: 0, super_makeup: 0, max_uses: 1, per_user_limit: 1 });
+const emptyRewards = Object.freeze({ makeup: 0, super_makeup: 0 });
+const grantForm = reactive({ user_id: null, ...emptyRewards, note: "" });
+const campaignForm = reactive({ key: "", name: "", starts_at: "", ends_at: "", ...emptyRewards });
+const codeForm = reactive({ code: "", ...emptyRewards, max_uses: 1, per_user_limit: 1 });
 const editionForm = reactive({ date: "", title: "", content_md: "", poll_prompt: "", options_text: "", publish: false });
 const proposalForm = reactive({ scheduled_date: "", poll_prompt: "你更认同哪一种观点？", options_text: "", review_note: "" });
 const proposalMinDate = localDateInput(new Date(Date.now() + 86400000));
@@ -241,11 +239,11 @@ function eventKey(prefix) {
   return `${prefix}:${Date.now()}:${Math.random().toString(16).slice(2)}`;
 }
 function rewardsFrom(form) {
-  return Object.fromEntries(["reroll", "makeup", "super_makeup"].filter((key) => Number(form[key]) > 0).map((key) => [key, Number(form[key])]));
+  return Object.fromEntries(Object.keys(emptyRewards).filter((key) => Number(form[key]) > 0).map((key) => [key, Number(form[key])]));
 }
 function assetLabel(key) {
   return {
-    reroll: "换签券",
+    reroll: "历史换签券",
     makeup: "补签券",
     super_makeup: "超级补签券",
     points: "积分",
@@ -365,7 +363,7 @@ async function submitGrant() {
       idempotency_key: grantIdempotencyKey.value,
       note: grantForm.note,
     });
-    Object.assign(grantForm, { user_id: null, reroll: 0, makeup: 0, super_makeup: 0, note: "" });
+    Object.assign(grantForm, { user_id: null, ...emptyRewards, note: "" });
     grantIdempotencyKey.value = "";
     ui.success("道具已发放并通知用户。");
   } catch (error) { ui.error(errorText(error, "道具发放失败")); }
@@ -392,7 +390,7 @@ async function submitCampaign() {
       starts_at: startsAt.toISOString(),
       ends_at: endsAt.toISOString(),
     });
-    Object.assign(campaignForm, { key: "", name: "", starts_at: "", ends_at: "", reroll: 0, makeup: 0, super_makeup: 0 });
+    Object.assign(campaignForm, { key: "", name: "", starts_at: "", ends_at: "", ...emptyRewards });
     ui.success("自动领取活动已创建。");
     await loadCampaigns();
   } catch (error) { ui.error(errorText(error, "活动创建失败")); }

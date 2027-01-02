@@ -88,15 +88,22 @@ class PracticeProgressList(APIView):
         rows.is_valid(raise_exception=True)
         requested = {}
         for item in rows.validated_data:
-            requested.setdefault(item["id"], item)
-        pairs = CompetitionPracticeLink.objects.filter(pk__in=requested).values_list("pk", "source_key")
-        valid = {pk for pk, key in pairs if key == requested[pk]["source_key"]}
+            requested.setdefault((item["id"], item["source_key"]), item["status"])
+        known = dict(CompetitionPracticeLink.objects.filter(
+            pk__in={key[0] for key in requested}
+        ).values_list("pk", "source_key"))
+        valid = {pk: value for (pk, key), value in requested.items() if known.get(pk) == key}
         PracticeProgress.objects.bulk_create([
-            PracticeProgress(user=request.user, entry_id=pk, status=requested[pk]["status"])
-            for pk in reversed(requested) if pk in valid
+            PracticeProgress(user=request.user, entry_id=pk, status=valid[pk])
+            for pk in reversed(valid)
         ], ignore_conflicts=True)
-        confirmed = PracticeProgress.objects.filter(user=request.user, entry_id__in=valid)
-        return Response({"confirmed": list(confirmed.values_list("entry_id", flat=True))})
+        confirmed = list(PracticeProgress.objects.filter(
+            user=request.user, entry_id__in=valid
+        ).values_list("entry_id", "entry__source_key"))
+        return Response({
+            "confirmed": [pk for pk, _ in confirmed],
+            "confirmed_items": [{"id": pk, "source_key": key} for pk, key in confirmed],
+        })
 
 
 class PracticeProgressUpdate(APIView):
@@ -117,7 +124,10 @@ class PracticeProgressUpdate(APIView):
         return Response(ProgressSerializer(progress).data)
 
     def delete(self, request, pk):
-        PracticeProgress.objects.filter(user=request.user, entry_id=pk).delete()
+        items = PracticeProgress.objects.filter(user=request.user, entry_id=pk)
+        if "source_key" in request.query_params:
+            items = items.filter(entry__source_key=request.query_params["source_key"])
+        items.delete()
         return Response(status=status.HTTP_204_NO_CONTENT)
 
 class CompetitionHistory(APIView):

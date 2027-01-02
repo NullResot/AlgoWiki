@@ -24,6 +24,7 @@ from .pulse.services import (
     create_makeup,
     create_redemption_code,
     get_rankings,
+    get_or_create_user_day,
     get_wallet,
     redeem_code,
     streak_summary,
@@ -143,7 +144,7 @@ class PulseRewardServiceTests(TestCase):
             2,
         )
 
-    def test_normal_makeup_consumes_ticket_and_completes_with_new_mode_a_ac(self):
+    def test_normal_makeup_consumes_one_ticket_without_a_problem(self):
         admin_grant_assets(
             actor=self.admin,
             user=self.user,
@@ -151,30 +152,43 @@ class PulseRewardServiceTests(TestCase):
             event_key="grant:normal-makeup",
             note="测试活动",
         )
-        client = RewardCodeforcesClient()
         makeup = create_makeup(
             user=self.user,
             target_date=date(2026, 7, 17),
             kind=PulseMakeup.Kind.NORMAL,
-            client=client,
             now=self.now,
         )
-
-        self.assertEqual(makeup.status, PulseMakeup.Status.PENDING)
-        self.assertEqual(makeup.assignment.mode, PulseChallengeAssignment.Mode.A)
-        self.assertEqual(get_wallet(self.user)[PulseLedgerEntry.Asset.MAKEUP], 0)
-
-        client.submissions = [accepted_submission(5001, self.now + timedelta(hours=1))]
-        check_challenge_completion(
-            user=self.user,
-            assignment_id=makeup.assignment_id,
-            client=client,
-            now=self.now + timedelta(hours=1),
-        )
-        makeup.refresh_from_db()
-
         self.assertEqual(makeup.status, PulseMakeup.Status.COMPLETED)
+        self.assertIsNone(makeup.assignment_id)
+        self.assertEqual(get_wallet(self.user)[PulseLedgerEntry.Asset.MAKEUP], 0)
+        self.assertFalse(PulseChallengeAssignment.objects.exists())
         day = PulseUserDay.objects.get(user=self.user, business_date=date(2026, 7, 17))
+        self.assertIsNotNone(day.signed_at)
+        self.assertIsNone(day.challenge_completed_at)
+        self.assertEqual(get_wallet(self.user)[PulseLedgerEntry.Asset.POINT], 0)
+
+    def test_previous_makeup_can_still_be_settled_once(self):
+        day = get_or_create_user_day(user=self.user, business_date=date(2026, 7, 17))
+        assignment = PulseChallengeAssignment.objects.create(
+            user=self.user, user_day=day, business_date=day.business_date,
+            purpose=PulseChallengeAssignment.Purpose.MAKEUP, mode="A", sequence=0,
+            rating_snapshot=1200, target_key="500A", target_data={"contest_id": 500, "index": "A"},
+            assigned_at=self.now, deadline_at=self.now + timedelta(days=7),
+        )
+        record = PulseMakeup.objects.create(
+            user=self.user, target_date=day.business_date, assignment=assignment,
+            kind=PulseMakeup.Kind.NORMAL, status=PulseMakeup.Status.PENDING,
+        )
+        client = RewardCodeforcesClient()
+        client.submissions = [accepted_submission(5001, self.now + timedelta(hours=1))]
+        for _ in range(2):
+            check_challenge_completion(
+                user=self.user, assignment_id=assignment.pk, client=client,
+                now=self.now + timedelta(hours=2),
+            )
+        record.refresh_from_db()
+        day.refresh_from_db()
+        self.assertEqual(record.status, PulseMakeup.Status.COMPLETED)
         self.assertIsNotNone(day.signed_at)
         self.assertEqual(get_wallet(self.user)[PulseLedgerEntry.Asset.POINT], 1)
 
@@ -189,7 +203,6 @@ class PulseRewardServiceTests(TestCase):
             user=self.user,
             target_date=date(2026, 7, 16),
             kind=PulseMakeup.Kind.SUPER,
-            client=RewardCodeforcesClient(),
             now=self.now,
         )
 
@@ -201,7 +214,6 @@ class PulseRewardServiceTests(TestCase):
                 user=self.user,
                 target_date=date(2026, 7, 16),
                 kind=PulseMakeup.Kind.SUPER,
-                client=RewardCodeforcesClient(),
                 now=self.now,
             )
 

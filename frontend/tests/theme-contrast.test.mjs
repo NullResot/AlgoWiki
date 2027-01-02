@@ -42,3 +42,11 @@ test("small metadata keeps sufficient contrast on the academic paper background"
     checkText(colors[key], "#fefaf3");
   }
 });
+
+test("the small emergency announcement label remains legible in all four themes", () => {
+  const defaults = theme("modern");
+  for (const id of ["modern", "academic", "geek", "midnight"]) {
+    const colors = { ...defaults, ...theme(id) };
+    checkText(colors["surface-emergency-text"], colors["surface-emergency"]);
+  }
+});

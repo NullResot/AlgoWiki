@@ -264,10 +264,16 @@
         <section v-show="activeTab === 'codeforces'" class="section-block" id="profile-codeforces">
           <div class="section-head compact">
             <div>
-              <h3>Codeforces 训练身份</h3>
-              <p class="meta">每日挑战只读取公开提交，不保存 Codeforces 密码、Cookie 或 API Key。</p>
+              <h3>Codeforces 绑定记录</h3>
+              <p class="meta">阅读知识库、参与讨论和签到都不需要绑定外部账号。</p>
             </div>
-            <RouterLink class="btn btn-mini" :to="{ name: 'pulse' }">打开午夜脉冲</RouterLink>
+            <RouterLink class="btn btn-mini" :to="{ name: 'pulse' }">查看今日话题</RouterLink>
+          </div>
+          <div v-if="unfinishedVerification" class="compact-row">
+            <p class="meta">已有验证申请 · {{ unfinishedVerification.handle }} · 截至 {{ formatTime(unfinishedVerification.expires_at) }}</p>
+            <button class="btn btn-mini" :disabled="Boolean(pulse.activeAction)" type="button" @click="finishVerification">
+              {{ pulse.activeAction === "bind-verify" ? "核对中…" : "核对已有验证" }}
+            </button>
           </div>
           <div v-if="pulse.state.binding?.is_active" class="invite-share-card">
             <div>
@@ -281,9 +287,8 @@
             <div>
               <strong>尚未绑定活跃账号</strong>
               <p v-if="pulse.state.binding?.rebind_not_before" class="meta">最近解绑 Handle：{{ pulse.state.binding.handle }} · 冷却至 {{ formatTime(pulse.state.binding.rebind_not_before) }}</p>
-              <p v-else class="meta">准备好提交代码后再开始。验证需要在 10 分钟内重新通过 Codeforces 4A。</p>
+              <p v-else class="meta">目前不再新增绑定。已有绑定可在本页查看和解除。</p>
             </div>
-            <RouterLink class="btn btn-accent" :to="{ name: 'pulse', query: { focus: 'challenge' } }">去绑定</RouterLink>
           </div>
           <div v-if="pulse.state.binding?.is_active" class="settings-grid codeforces-unbind-grid">
             <input v-model="codeforcesUnbindPassword" class="input" type="password" autocomplete="current-password" placeholder="输入当前 AlgoWiki 密码确认解绑" />
@@ -291,7 +296,7 @@
               {{ codeforcesUnbinding ? "解绑中..." : "解除 Codeforces 绑定" }}
             </button>
           </div>
-          <p class="meta">自助解绑后，Handle 进入 7 天转移冷却期，但原用户可以在冷却期内重新绑定。历史积分、签到和挑战证据不会删除。</p>
+          <p v-if="pulse.state.binding?.is_active" class="meta">解除绑定将保留历史积分与签到记录。新绑定已关闭，请谨慎操作。</p>
         </section>
 
         <section v-show="activeTab === 'invitation'" class="section-block" id="profile-invitation">
@@ -343,6 +348,7 @@
           </div>
         </section>
 
+        <ContestBookmarks v-if="activeTab === 'stars'" class="section-block" />
         <section v-show="activeTab === 'stars'" class="section-block" id="profile-stars">
           <div class="section-head">
             <h3>收藏的 Wiki 文章</h3>
@@ -834,13 +840,12 @@
       </section>
 
       <section v-show="activeTab === 'learning'" class="tab-panel">
-        <TrainingHistory v-if="activeTab === 'learning'" class="section-block" />
         <div v-if="historyError" class="section-block" role="alert">
           {{ historyError }} <button type="button" class="btn" @click="loadCompetitionHistory">重试</button>
         </div>
         <p v-else-if="historyLoading" role="status">正在加载赛事投稿…</p>
         <section v-else class="section-block">
-          <h3>我提交的补题链接</h3>
+          <h3>我提交的赛事资料</h3>
           <p class="meta tabular-nums">共 {{ myPracticeMeta.count }} 条</p>
           <article class="history-row" v-for="item in myPracticeProposals" :key="item.id">
             <strong>{{ item.proposed_short_name || item.proposed_official_name }}</strong>
@@ -852,7 +857,7 @@
             <p class="meta" v-if="item.review_note">审核批注：{{ item.review_note }}</p>
             <p class="meta" v-else-if="item.reason">提交说明：{{ item.reason }}</p>
           </article>
-          <p v-if="!myPracticeProposals.length" class="meta">暂无补题链接提交记录。</p>
+          <p v-if="!myPracticeProposals.length" class="meta">暂无赛事资料提交记录。</p>
         </section>
       </section>
 
@@ -1159,7 +1164,7 @@ import AvatarImage from "../components/AvatarImage.vue";
 import { extractApiError as getErrorText } from "../utils/format";
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from "vue";
 import { RouterLink, useRoute, useRouter } from "vue-router";
-import TrainingHistory from "../components/training/TrainingHistory.vue";
+import ContestBookmarks from "../components/ContestBookmarks.vue";
 
 import { getCaptchaProof, captchaErrorMessage } from "../composables/useCaptcha";
 import { useOverlayA11y } from "../composables/useOverlayA11y";
@@ -1191,7 +1196,7 @@ const baseProfileNavGroups = [
     items: [
       { key: "profile", label: "个人资料", icon: "○", title: "个人资料", description: "管理昵称、学校、简介、头像和个人贡献概览。" },
       { key: "security", label: "账号安全", icon: "◇", title: "账号安全", description: "管理手机号验证、邮箱验证和登录密码。" },
-      { key: "codeforces", label: "Codeforces", icon: "◎", title: "Codeforces 绑定", description: "管理每日挑战使用的 Codeforces 训练身份。" },
+      { key: "codeforces", label: "Codeforces", icon: "◎", title: "Codeforces 绑定", description: "查看历史绑定或解除关联。" },
       { key: "invitation", label: "邀请与贡献", icon: "＋", title: "邀请与贡献", description: "复制邀请链接、查看邀请记录和社区贡献。" },
       { key: "security-log", label: "安全记录", icon: "□", title: "安全记录", description: "查看登录、验证码、改密等账号安全事件。" },
       { key: "privacy", label: "数据与隐私", icon: "◇", title: "数据与隐私", description: "了解手机号用途、内容审核、删除归档和账号数据处理规则。" },
@@ -1202,13 +1207,13 @@ const baseProfileNavGroups = [
     items: [
       { key: "published", label: "我的发布", icon: "✎", title: "我的发布", description: "查看自己的动态、解题技巧和评论记录。" },
       { key: "interaction", label: "我的互动", icon: "◎", title: "我的互动", description: "查看收藏、评论、修订、管理等社区行为记录。" },
-      { key: "stars", label: "我的收藏", icon: "☆", title: "我的收藏", description: "管理收藏的 Wiki 文章，或打开社区里收藏的动态。" },
+      { key: "stars", label: "我的收藏", icon: "☆", title: "我的收藏", description: "查看收藏的 Wiki 文章、赛事资料和社区动态。" },
     ],
   },
   {
     title: "学习与协作",
     items: [
-      { key: "learning", label: "学习记录", icon: "△", title: "学习记录", description: "继续未完成的补题，查看自己提交的赛事资料。" },
+      { key: "learning", label: "赛事投稿", icon: "△", title: "赛事投稿", description: "查看自己提交的赛事资料和审核意见。" },
       { key: "wiki", label: "Wiki 投稿", icon: "✎", title: "Wiki 投稿", description: "查看自己创建的文章和修订建议，处理审核反馈。" },
       { key: "feedback", label: "问题反馈", icon: "◇", title: "问题反馈", description: "报告页面问题、提出需求或跟进工单。请勿提交密码、验证码等敏感信息。" },
     ],
@@ -2849,11 +2854,35 @@ function formatSecurityEventType(value) {
   return labels[value] || value || "未知事件";
 }
 
+const verificationClock = ref(Date.now());
+const unfinishedVerification = computed(() => {
+  const request = pulse.state.pendingVerification;
+  return request?.id && Date.parse(request.expires_at) > verificationClock.value ? request : null;
+});
+watch(() => pulse.state.pendingVerification?.expires_at, (end, _, onCleanup) => {
+  verificationClock.value = Date.now();
+  const delay = Date.parse(end) - verificationClock.value;
+  if (delay > 0) {
+    const timer = window.setTimeout(() => { verificationClock.value = Date.now(); }, delay + 50);
+    onCleanup(() => window.clearTimeout(timer));
+  }
+}, { immediate: true });
+
+async function finishVerification() {
+  if (!unfinishedVerification.value || pulse.activeAction) return;
+  try {
+    await pulse.verifyBinding(unfinishedVerification.value.id);
+    ui.success("已核对原有绑定申请。");
+  } catch (error) {
+    ui.error(getErrorText(error, "暂时无法核对，请稍后重试。"));
+  }
+}
+
 async function unbindCodeforces() {
   if (!codeforcesUnbindPassword.value || codeforcesUnbinding.value) return;
   const confirmed = await ui.confirm({
     title: "解除 Codeforces 绑定",
-    message: "确认解除当前 Codeforces 绑定吗？历史积分和签到会保留，但 Handle 将进入 7 天转移冷却期。",
+    message: "解除关联后将无法重新绑定。历史积分和签到仍保留。确认解除当前 Codeforces 绑定吗？",
     confirmText: "确认解绑",
     cancelText: "取消",
     tone: "danger",
@@ -2863,7 +2892,7 @@ async function unbindCodeforces() {
   try {
     await pulse.selfUnbind(codeforcesUnbindPassword.value);
     codeforcesUnbindPassword.value = "";
-    ui.success("Codeforces 绑定已解除。你仍可以在冷却期内重新绑定原 Handle。");
+    ui.success("Codeforces 绑定已解除。");
   } catch (error) {
     ui.error(getErrorText(error, "Codeforces 解绑失败"));
   } finally {

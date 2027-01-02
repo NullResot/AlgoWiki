@@ -72,7 +72,7 @@ class PulseDailyServiceTests(TestCase):
         self.assertEqual(edition.question.title, "管理员预设话题")
         self.assertEqual(edition.status, PulseDailyEdition.Status.PUBLISHED)
 
-    def test_first_valid_answer_grants_one_reroll_ticket_only_once(self):
+    def test_valid_replies_note_participation_without_issuing_obsolete_draw_tickets(self):
         config = AIModerationConfig.get_solo()
         config.is_enabled = True
         config.answer_enabled = True
@@ -108,16 +108,11 @@ class PulseDailyServiceTests(TestCase):
 
         self.assertIsInstance(first, Answer)
         self.assertIsInstance(second, Answer)
-        self.assertEqual(get_wallet(self.user)[PulseLedgerEntry.Asset.REROLL], 1)
-        self.assertEqual(
-            PulseLedgerEntry.objects.filter(
-                user=self.user, asset=PulseLedgerEntry.Asset.REROLL
-            ).count(),
-            1,
-        )
+        self.assertEqual(get_wallet(self.user)[PulseLedgerEntry.Asset.REROLL], 0)
+        self.assertFalse(PulseLedgerEntry.objects.filter(user=self.user, asset=PulseLedgerEntry.Asset.REROLL).exists())
         day = PulseUserDay.objects.get(user=self.user, business_date=date(2026, 7, 19))
         self.assertIsNotNone(day.community_completed_at)
-        self.assertIsNotNone(day.community_rewarded_at)
+        self.assertIsNone(day.community_rewarded_at)
 
     def test_poll_vote_is_immutable_and_returns_aggregate(self):
         edition = get_or_create_daily_edition(now=self.now)

@@ -300,7 +300,9 @@ GET /api/competition-practice-links/
 | `display_order` | integer | 展示顺序 |
 | `contributors` | array | 贡献者 |
 
-列表可组合 `search`、`year`、`series`、`stage`、`has_links=1`、`page` 和 `page_size`。筛选发生在分页前，`count` 按资料记录计数。用 `practice` 可只读指定 ID。客户端折叠同场资料不改变原始记录及其进度。登录后的 `GET /api/training/progress/` 保留原简称 `short_name`，另提供 `display_name` 供首页续练与个人学习记录使用。返回的 `practice_display` 为空时使用原字段。不要将补充数据写回编辑表单。见[赛站、年份及入口核对说明](research/practice-sources.md)。
+列表可组合 `search`、`year`、`series`、`stage`、`has_links=1`、`page` 和 `page_size`。筛选发生在分页前，`count` 按资料记录计数。用 `practice` 可只读指定 ID。客户端折叠同场资料不改变原始记录及其归属。登录后的 `GET /api/training/progress/` 保留原简称 `short_name`，另提供 `display_name` 供赛事收藏列表使用。返回的 `practice_display` 为空时使用原字段。不要将补充数据写回编辑表单。见[赛站、年份及入口核对说明](research/practice-sources.md)。
+
+可用 `progress=saved` 筛选登录账号收藏的赛事资料。旧版进度接口继续保留原始数据，导入结果同时提供按编号的 `confirmed` 和带来源键的 `confirmed_items`，用户界面仅提供收藏和取消，不推断题目状态。
 
 ### 2.8 补题链接详情
 
@@ -668,3 +670,10 @@ POST /api/phone-verifications/check/
 | 日期 | 说明 |
 | --- | --- |
 | 2026-06-18 | 初版 API 手册，整理当前站内路由、权限和赛事专区主要接口。 |
+
+## 社区签到和旧入口
+
+- 登录后调用 `POST /api/pulse/check-in/` 记录北京时间当天的签到。请求无需用户标识，不增加做题积分。重复请求不改变首次签到时间。
+- `GET /api/pulse/today/` 的个人进度来自当天讨论、投票和签到。原 `challenge_completed` 字段继续反映历史记录，不根据签到推断。
+- 已停止新增代码验证绑定、分配编程题和换题。对应的 `/api/pulse/codeforces/bind/start/`、`/api/pulse/challenges/choose/` 与 `/api/pulse/challenges/reroll/` 对已认证用户返回 410。历史绑定可以解除，未到期的存量记录仍能由本人核对。个人数据的 `pending_makeups` 列出本人有效的待核对项，`pending_makeup` 兼容旧客户端。
+- `POST /api/pulse/makeups/` 在核对补签卡余额后直接恢复所选日期的签到。普通补签不产生额外积分，超级补签保留原有积分。旧记录和余额没有批量改写。

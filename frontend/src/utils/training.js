@@ -1,26 +1,40 @@
-export const progressLabels = Object.freeze({
-  planned: "待补",
-  reviewing: "复盘中",
-  reviewed: "已复盘",
-});
+// Imported once as private contest references. No solve status is exposed in the reader.
+export const savedRecordTypes = ["planned", "reviewing", "reviewed"];
 
 export const guestProgressKey = "algowiki_guest_practice_v1";
+
+export const competitionLabel = "赛事资料";
+
+export function wikiSectionRoute(sections, title) {
+  const section = sections.find(row => row.label.includes(title));
+  return section ? { name: "wiki", query: { category: section.slug } } : null;
+}
+
+export function contestReference(item) {
+  return { practice: item.id, source: item.source_key };
+}
+
+export function bookmarkKey(item) {
+  return JSON.stringify([item.id, item.source_key || ""]);
+}
 
 export function validProgress(rows) {
   if (!Array.isArray(rows)) return [];
   const seen = new Set();
   return rows.filter((row) => {
-    if (!Number.isSafeInteger(row?.id) || row.id <= 0 || seen.has(row.id)) return false;
-    if (!Object.prototype.hasOwnProperty.call(progressLabels, row.status)) return false;
+    if (!Number.isSafeInteger(row?.id) || row.id <= 0) return false;
+    if (!savedRecordTypes.includes(row.status)) return false;
     if (typeof row.short_name !== "string" || !Number.isInteger(row.year)) return false;
     if (row.source_key != null && (typeof row.source_key !== "string" || row.source_key.length > 200)) return false;
-    seen.add(row.id);
+    const key = bookmarkKey(row);
+    if (seen.has(key)) return false;
+    seen.add(key);
     return true;
   });
 }
 
 export function updateGuestProgress(rows, entry, status) {
-  const others = rows.filter((item) => item.id !== entry.id);
+  const others = rows.filter((item) => bookmarkKey(item) !== bookmarkKey(entry));
   if (!status) return others;
   const { id, year, short_name, source_key } = entry;
   return validProgress([{ id, year, short_name, source_key, status }, ...others]);
@@ -69,38 +83,13 @@ export function readingRoute(row) {
     : { name: "article", params: { id: row.id } };
 }
 
-export function starterRoute(level, id) {
-  return { name: "training", params: { level }, query: id ? { task: id } : {} };
-}
-
-function warmupKey(userId) {
-  return userId ? "algowiki_warmup_user_" + userId : "algowiki_warmup_guest";
-}
-
-export function rememberWarmup(userId, level, task) {
-  try {
-    if (!task) localStorage.removeItem(warmupKey(userId));
-    else localStorage.setItem(warmupKey(userId), JSON.stringify({ level, id: task.id }));
-  } catch { /* Training remains usable with storage disabled. */ }
-}
-
-export function lastWarmup(userId) {
-  try {
-    const saved = JSON.parse(localStorage.getItem(warmupKey(userId)));
-    if (["start", "basics"].includes(saved?.level) && typeof saved.id === "string" && /^P\d{4,6}$/.test(saved.id)) {
-      return { level: saved.level, id: saved.id };
-    }
-  } catch { /* No usable local record. */ }
-  return null;
-}
-
 // Keep custom titles configured by the site owner, but disambiguate the original labels.
 const sectionNames = {
   calendar: ["线上赛历", "常规赛", "比赛日历表", "比赛日历"],
   schedule: ["线下赛程", "锦标赛", "赛事时刻表"],
   notice: ["赛事公告"],
-  tricks: ["解题技巧", "trick技巧", "Trick 技巧"],
-  practice: ["历年补题", "补题链接"],
+  tricks: ["竞赛技巧", "解题技巧", "trick技巧", "Trick 技巧"],
+  practice: ["历年赛事", "历年补题", "补题链接"],
 };
 
 export function sectionTitle(section) {

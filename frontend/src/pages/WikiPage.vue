@@ -180,7 +180,7 @@
               <strong>{{ nextArticle.title }}</strong>
             </RouterLink>
             <RouterLink v-else class="chapter-next" :to="{ name: 'home' }">
-              <small>本章最后一篇</small><strong>回首页选择训练</strong>
+              <small>本章最后一篇</small><strong>回首页浏览其他主题</strong>
             </RouterLink>
           </nav>
           <p v-if="usingDemoArticles" class="chapter-demo-tip">
@@ -189,7 +189,7 @@
           <EmptyErrorState
             v-if="!chapterArticles.length"
             title="当前章节暂无可展示内容"
-            description="这个章节可能已调整。请使用章节菜单切换，或回首页选择训练。"
+            description="这个章节可能已调整。请使用章节菜单切换，或回首页浏览其他主题。"
           />
         </template>
       </section>
@@ -568,7 +568,7 @@ function ensureSelectedChapterArticle() {
       selectedChapterArticleId.value = String(match.id);
       return true;
     }
-    ui.info("该阶段的题单暂不可用，可以从目录选择其他章节。");
+    ui.info("该阶段的文章暂不可用，可以从目录选择其他章节。");
   }
   const nextId = String(selectedChapterArticle.value?.id || "");
   if (!nextId || selectedChapterArticleId.value === nextId) return false;

@@ -1,16 +1,7 @@
 ﻿<template>
   <section class="home-redesign">
     <div class="home-inner">
-      <TrainingDesk />
-      <a class="replay-banner" href="/replay/" target="_blank" rel="noopener noreferrer">
-        <img src="/replay/trophy.svg" alt="" width="38" height="38" />
-        <span class="replay-label">
-          <strong>2026 年度刷题回顾</strong>
-          <span>Codeforces · AtCoder</span>
-        </span>
-        <span class="replay-cta">查看回顾 <span aria-hidden="true">↗</span></span>
-      </a>
-
+      <KnowledgeDesk />
       <div class="home-updates">
         <section class="site-news" id="announcement-feed">
           <header>
@@ -40,10 +31,18 @@
             <RouterLink :to="{ name: 'contributions' }">贡献榜</RouterLink>
             <RouterLink to="/extra/about">使用文档</RouterLink>
             <RouterLink to="/profile/feedback">问题反馈</RouterLink>
-            <a href="https://github.com/NullResot/AlgoWiki" target="_blank" rel="noopener noreferrer">GitHub ↗</a>
           </nav>
         </section>
       </div>
+      <a class="replay-banner" href="/replay/" target="_blank" rel="noopener noreferrer">
+        <img src="/replay/trophy.svg" alt="" width="38" height="38" />
+        <span class="replay-label">
+          <strong>2026 年度回顾</strong>
+          <span>Codeforces · AtCoder</span>
+        </span>
+        <span class="replay-cta">查看回顾 <span aria-hidden="true">↗</span></span>
+      </a>
+
       <details class="team-disclosure" @toggle="showTeam = $event.target.open">
         <summary>项目维护者{{ auth.isManager ? "与成员信息管理" : "" }}</summary>
         <SiteTeam v-if="showTeam" />
@@ -57,7 +56,7 @@ import { defineAsyncComponent, onMounted, ref, shallowRef } from "vue";
 import { RouterLink } from "vue-router";
 import EmptyErrorState from "../components/EmptyErrorState.vue";
 import SkeletonBlock from "../components/SkeletonBlock.vue";
-import TrainingDesk from "../components/training/TrainingDesk.vue";
+import KnowledgeDesk from "../components/KnowledgeDesk.vue";
 import { formatDate } from "../utils/format";
 import { useAuthStore } from "../stores/auth";
 import api from "../services/api";

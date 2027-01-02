@@ -3,17 +3,17 @@
     class="pulse-header-entry"
     :class="{ 'pulse-header-entry--complete': pulse.isComplete }"
     :to="{ name: 'pulse' }"
-    :aria-label="pulse.isComplete ? '今日完成，打开算法星图' : `今日脉冲 ${pulse.progressCount}/3，打开每日挑战`"
+    :aria-label="pulse.isComplete ? '查看今日话题和签到' : `今日话题 ${pulse.progressCount}/3，打开今日讨论与投票`"
   >
     <PulseStar
       :progress="pulse.progressCount"
       :question-complete="pulse.state.communityCompleted"
-      :challenge-complete="pulse.state.challengeCompleted"
+      :challenge-complete="pulse.state.signed"
       :poll-complete="pulse.state.pollCompleted"
       compact
     />
     <span class="pulse-header-copy">
-      <strong>{{ pulse.isComplete ? "今日完成" : "今日脉冲" }}</strong>
+      <strong>{{ pulse.isComplete ? "今日完成" : "今日话题" }}</strong>
       <small v-if="!pulse.isComplete">{{ pulse.progressCount }}/3</small>
     </span>
   </RouterLink>
