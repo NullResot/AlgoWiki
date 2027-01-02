@@ -309,7 +309,9 @@
         <div class="mobile-shortcuts">
           <RouterLink to="/pulse">今日话题</RouterLink>
           <RouterLink to="/profile/learning">赛事投稿</RouterLink>
-          <RouterLink to="/profile/stars">我的收藏</RouterLink>
+          <RouterLink :to="auth.isAuthenticated ? '/profile/stars' : '/bookmarks'">
+            {{ auth.isAuthenticated ? "我的收藏" : "本机收藏" }}
+          </RouterLink>
         </div>
         <template v-for="item in primaryNav" :key="`mobile-${item.key}`">
           <div v-if="item.kind === 'dropdown'" class="mobile-group">

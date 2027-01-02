@@ -5,6 +5,7 @@ import { getShanghaiDateKey } from "../src/features/pulse/pulseState.js";
 import { matchesProgress, practiceParams, readPracticeFilters } from "../src/utils/practiceFilters.js";
 import {
   lastReading, readGuestProgress, readingKey, readingRoute, rememberArticle,
+  localContests, localContestOptions, remainingGuestContests,
   resolveZoneTab, sectionTitle, stageRoute, updateGuestProgress, validProgress, zoneRoute,
 } from "../src/utils/training.js";
 
@@ -21,6 +22,31 @@ test("saving a round never records a verdict, another user or an external link",
   assert.equal(matchesProgress(done[0], "reviewed"), true);
   assert.deepEqual(updateGuestProgress(done, practice, ""), []);
   assert.deepEqual(validProgress([{}, null, { ...practice, status: "accepted" }, ...done, ...done]), done);
+});
+
+test("importing selected contests keeps unselected, changed, and freshly re-saved records", () => {
+  const [first] = updateGuestProgress([], practice, "planned", 123);
+  const other = { ...first, id: 8 };
+  const replaced = { ...first, source_key: "xian-25" };
+  const noSource = { ...first, source_key: "" };
+  const current = [first, other, replaced, noSource];
+  const options = localContestOptions(current);
+  assert.equal(new Set(options.map(row => row.key)).size, 4);
+  assert.equal(options[3].disabled, true);
+  const confirmed = [{ id: first.id, source_key: first.source_key }];
+  assert.deepEqual(remainingGuestContests(current, [first, replaced], confirmed), [other, replaced, noSource]);
+  assert.deepEqual(remainingGuestContests(current, [other], confirmed), current);
+  const fresh = updateGuestProgress(current, practice, "planned", 124);
+  assert.deepEqual(remainingGuestContests(fresh, [first], confirmed), fresh);
+  const legacy = updateGuestProgress([], practice, "reviewed");
+  assert.deepEqual(remainingGuestContests(legacy, legacy, confirmed), []);
+});
+
+test("a failed read cannot be treated as an empty collection when editing", () => {
+  assert.throws(() => localContests({ getItem() { throw new Error("blocked"); } }));
+  assert.throws(() => localContests({ getItem: () => "invalid" }));
+  assert.throws(() => localContests({ getItem: () => "{}" }));
+  assert.deepEqual(localContests({ getItem: () => null }), []);
 });
 
 test("filters survive a shared URL but a direct round discards unrelated filters", () => {

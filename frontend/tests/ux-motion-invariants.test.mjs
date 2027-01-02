@@ -6,7 +6,8 @@ import { fileURLToPath } from "node:url";
 
 import api, { isRequestCanceled } from "../src/services/api.js";
 import { captchaErrorMessage, isCaptchaCanceled } from "../src/composables/useCaptcha.js";
-import { resolveConfirmTone } from "../src/stores/ui.js";
+import { createPinia } from "pinia";
+import { resolveConfirmTone, useUiStore } from "../src/stores/ui.js";
 import {
   extractApiError,
   formatDurationZh,
@@ -17,6 +18,23 @@ import { safeScrollBehavior } from "../src/utils/motion.js";
 
 const FRONTEND_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const SRC_DIR = path.join(FRONTEND_ROOT, "src");
+
+test("switching accounts cancels outstanding confirmations and drops old undo actions", async () => {
+  const ui = useUiStore(createPinia());
+  let undone = false;
+  ui.success("previous reader", "updated", 0, { action: { label: "undo", onClick: () => { undone = true; } } });
+  const confirm = ui.confirm({ message: "import for previous reader" });
+  ui.dismissAccountMessages();
+  assert.equal(await confirm, false);
+  assert.equal(ui.confirmDialog, null);
+  assert.equal(ui.toasts.length, 0);
+  assert.equal(undone, false);
+  const prompt = ui.promptChoice({ message: "moderate" });
+  ui.dismissAccountMessages();
+  assert.equal(await prompt, null);
+  ui.dismissAccountMessages();
+  assert.equal(ui.confirmDialog, null);
+});
 
 async function walkFiles(dir, extensions) {
   const entries = await readdir(dir, { withFileTypes: true });

@@ -115,6 +115,7 @@ from .permissions import (
     AdminOrSuperAdmin,
     SuperAdminOnly,
     can_moderate_category,
+    check_bookmark_account,
 )
 from .security import (
     record_password_history,
@@ -152,6 +153,7 @@ from .serializers import (
     AnswerSerializer,
     ArticleCommentSerializer,
     ArticleDetailSerializer,
+    ArticleStarImportSerializer,
     ArticleSerializer,
     CategorySerializer,
     CalendarReaderSerializer,
@@ -6543,6 +6545,7 @@ class ArticleViewSet(ActionThrottleMixin, viewsets.ModelViewSet):
     pagination_class = CatalogPagination
     queryset = Article.objects.select_related("category", "author", "last_editor").all()
     throttle_action_classes = {
+        "import_stars": [CommunityReactionRateThrottle],
         "create": [ContentCreateRateThrottle],
         "update": [ContentUpdateRateThrottle],
         "partial_update": [ContentUpdateRateThrottle],
@@ -6559,7 +6562,7 @@ class ArticleViewSet(ActionThrottleMixin, viewsets.ModelViewSet):
             "export_collection_pdf",
         }:
             return [AllowAny()]
-        if self.action in {"star", "unstar", "mine", "starred"}:
+        if self.action in {"star", "unstar", "mine", "starred", "import_stars"}:
             return [AuthenticatedAndNotBanned()]
         if self.action in {"publish", "bulk_moderate"}:
             return [AuthenticatedAndNotBanned()]
@@ -7608,6 +7611,7 @@ class ArticleViewSet(ActionThrottleMixin, viewsets.ModelViewSet):
         detail=True, methods=["post"], permission_classes=[AuthenticatedAndNotBanned]
     )
     def star(self, request, pk=None):
+        check_bookmark_account(request)
         article = self.get_object()
         star, created = ArticleStar.objects.get_or_create(
             user=request.user, article=article
@@ -7620,6 +7624,7 @@ class ArticleViewSet(ActionThrottleMixin, viewsets.ModelViewSet):
         detail=True, methods=["post"], permission_classes=[AuthenticatedAndNotBanned]
     )
     def unstar(self, request, pk=None):
+        check_bookmark_account(request)
         article = self.get_object()
         ArticleStar.objects.filter(user=request.user, article=article).delete()
         return Response({"starred": False})
@@ -7638,6 +7643,42 @@ class ArticleViewSet(ActionThrottleMixin, viewsets.ModelViewSet):
             return self.get_paginated_response(serializer.data)
         serializer = self.get_serializer(queryset, many=True)
         return Response(serializer.data)
+
+    @action(detail=False, methods=["post"], url_path="import-stars")
+    def import_stars(self, request):
+        serializer = ArticleStarImportSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        check_bookmark_account(request, required=True)
+        entries = serializer.validated_data["entries"]
+        try:
+            with transaction.atomic():
+                # Guest references are always public. A manager's extra access
+                # must not restore a draft, a hidden article or a reused ID.
+                candidates = dict(
+                    Article.objects.select_for_update().filter(
+                        pk__in=[item["id"] for item in entries],
+                        status=Article.Status.PUBLISHED,
+                        category__is_visible=True,
+                    ).order_by("pk").values_list("id", "created_at")
+                )
+                confirmed = [item["id"] for item in entries if candidates.get(item["id"]) == item["created_at"]]
+                existing = set(ArticleStar.objects.filter(
+                    user=request.user, article_id__in=confirmed,
+                ).values_list("article_id", flat=True))
+                # Write oldest first. Keep the dates of existing account saves.
+                new = [key for key in reversed(confirmed) if key not in existing]
+                ArticleStar.objects.bulk_create([
+                    ArticleStar(user=request.user, article_id=key) for key in new
+                ])
+                ContributionEvent.objects.bulk_create([
+                    ContributionEvent(
+                        user=request.user, event_type=ContributionEvent.EventType.STAR,
+                        target_type="Article", target_id=key,
+                    ) for key in new
+                ])
+        except IntegrityError:
+            return Response({"detail": "收藏状态已变化，请刷新后重新导入。"}, status=409)
+        return Response({"confirmed": confirmed, "created": len(new), "account": request.user.pk})
 
     @action(
         detail=False, methods=["get"], permission_classes=[AuthenticatedAndNotBanned]

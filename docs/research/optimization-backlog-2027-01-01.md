@@ -13,7 +13,8 @@
 - [#145](https://github.com/NullResot/AlgoWiki/pull/145) 已发布。分享与公告页面的设计、验证和收录边界见[从校队群打开同一份资料](public-sharing.md)。仍需真实学生在校内浏览器、聊天客户端和不同读屏设备上的使用反馈。
 - [#148](https://github.com/NullResot/AlgoWiki/pull/148) 已发布。资料助手补充了赛制判断、证据不足的处理与用量统计，样本和限制见[公开资料阅读和助手依据](materials-and-assistant.md)。尚未完成真实学生或付费模型质量评估。
 - [#150](https://github.com/NullResot/AlgoWiki/pull/150) 已发布，包含 [#147](https://github.com/NullResot/AlgoWiki/pull/147) 的分层改进和 [#149](https://github.com/NullResot/AlgoWiki/pull/149) 的审核恢复。首次分层前后 664 份网页资源和 611 份 Django 静态文件内容一致。下一次业务更新复用了 22 层中的 20 层，变化层共 4,323,198 字节。实际传输还受本机缓存和网络影响。见[镜像层分析](release-layers.md)和[社区审核恢复](community-moderation.md)。
-- [赛历读取与状态切换](agenda-reader.md)记录了按需读取往期比赛、键盘焦点和跨时段的验证。隔离站的短场次实验和真实比赛观察单独统计。
+- [#152](https://github.com/NullResot/AlgoWiki/pull/152) 已发布。正式站 3 种宽度核对 48 场比赛，赛历初次读取从 27,191 字节降到 4,959 字节。见[赛历读取与状态切换](agenda-reader.md)。隔离站的短场次实验和真实比赛观察单独统计。
+- [游客收藏与跨账号核对](guest-reading.md)记录本机文章、赛事按需导入及旧标签页的处理。后续复查术语表把多个缩写合并为一行时的搜索与原文定位。
 - 后续重点为真实学生试用、赛历和签到跨日、校园出口受限比例、外部模型与审核质量、旧浏览器脚本更新、慢速镜像下载和可验证恢复。不要把模拟角色和实验室测量当成真实转化数据。
 
 ## 产品方向

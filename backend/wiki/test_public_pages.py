@@ -115,6 +115,7 @@ class PublicPageTests(TestCase):
     def test_unpublished_private_and_missing_content_cannot_supply_public_metadata(self):
         self.client.force_login(self.owner)
         for path in (f"/wiki/{self.draft.id}", "/wiki/9999999", "/auth?invite=secret", "/profile/learning",
+                     "/bookmarks?title=secret", "/profile/stars",
                      "/search?q=secret", "/review", "/manage", "/moments", "/wiki/999999999999999999999999"):
             page = self.head(path)
             self.assertIn("noindex", page.meta["robots"])

@@ -202,6 +202,14 @@ def _glossary_entry(question):
     return Guide(match.title, target, f"{label} 指 {match.description}")
 
 
+def _bookmarks_guide():
+    return Guide(
+        "我的收藏", "/bookmarks",
+        "游客在公开文章旁点「本机收藏」，在原浏览器打开「本机收藏」找回文章和赛事。"
+        "登录后在「我的收藏」勾选要导入的记录，确认账号后再导入。共用电脑时只选自己的收藏。",
+    )
+
+
 def site_direction(question):
     """Short, unambiguous site actions also useful on the search page."""
     text = re.sub(r"[\s，。！？、,.?!]+", "", unicodedata.normalize("NFKC", question).casefold())
@@ -220,13 +228,22 @@ def site_direction(question):
     if re.fullmatch(
         r"(?:我|我的)?(?:上次|刚才|之前|本机)?收藏(?:过)?的(?:比赛|赛事|赛站|场次)(?:资料)?"
         r"(?:在|去)?(?:哪儿|哪里|哪|怎么|如何)(?:找|看|查|查看|找回)?(?:呢|了)?", text,
-    ) or re.fullmatch(r"(?:我的)?(?:赛事|比赛)?收藏夹(?:在哪儿?|在哪里|怎么找)?", text) or text in {
-        "我的收藏", "我的赛事收藏", "我的收藏在哪", "想找我的收藏",
+    ) or re.fullmatch(r"(?:我的)?(?:赛事|比赛)收藏夹(?:在哪儿?|在哪里|怎么找)?", text) or text in {
+        "我的赛事收藏", "我的比赛收藏",
     }:
         return Guide(
             "我的收藏", "/profile/stars",
-            "登录后打开「个人中心 → 我的收藏」。游客收藏只存在原浏览器，在「历年赛事 → 我的收藏」查看。",
+            "登录后打开「个人中心 → 我的收藏」。游客在原浏览器的首页点「本机收藏」查看。",
         )
+    if re.fullmatch(
+        r"(?:请问)?(?:哪找|怎么找|如何找回|想找|在哪看|去哪看)?(?:我|我的)?(?:上次|刚才|之前|昨天)?"
+        r"(?:本机|游客|文章|wiki)?收藏(?:夹|过)?(?:的(?:wiki)?(?:文章|资料|条目))?"
+        r"(?:(?:在|去)?(?:哪儿|哪里|哪|怎么|如何)(?:找|看|查|查看|找回|导入)?)?(?:呢|了)?", text,
+    ) or re.fullmatch(
+        r"(?:请问)?(?:游客|不登录|没登录|未登录|登录后|换电脑了)?(?:可以|能|怎么|如何)(?:收藏(?:wiki)?文章|导入(?:本机|游客)收藏|本机收藏)(?:吗|呢)?",
+        text,
+    ) or text in {"没登录能收藏吗", "游客能收藏吗", "未登录能收藏吗"}:
+        return _bookmarks_guide()
     if re.fullmatch(
         r"(?:请问)?(?:在)?(?:algowiki|这里|本站|这个网站|这个站|这个平台)"
         r"(?:(?:能不能|可不可以|能|可以|支持|怎么|如何|在哪|是否支持)(?:提交代码|交代码|判题|做题|刷题)|(?:是|是不是)oj)"
@@ -321,11 +338,8 @@ def _account_guide(text):
             "在「赛事资料 → 历年赛事」找到场次，点「收藏」。登录后可在「我的收藏」查看。游客收藏只保存在当前浏览器。",
         )
     if looking and mentions(text, "收藏的文章", "收藏的wiki", "文章收藏", "我的收藏", "收藏夹"):
-        return Guide(
-            "我的收藏",
-            "/profile/stars",
-            "在个人中心打开「我的收藏」，可以查收藏的文章和赛事资料，也能打开收藏的动态。",
-        )
+        if not mentions(text, "外站", "洛谷", "codeforces", "atcoder", "牛客", "github", "浏览器收藏夹"):
+            return _bookmarks_guide()
     if not mentions(text, "问卷", "校队调研", "外站", "codeforces", "洛谷", "牛客", "atcoder") and mentions(
         text,
         "改学校",

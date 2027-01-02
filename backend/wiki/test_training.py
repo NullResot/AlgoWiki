@@ -173,6 +173,25 @@ class TrainingTests(APITestCase):
         })
         self.assertFalse(PracticeProgress.objects.filter(user=self.teammate).exists())
 
+    def test_checked_selection_cannot_be_imported_or_changed_as_the_next_user(self):
+        self.client.force_authenticate(self.student)
+        url = "/api/training/progress/"
+        entry = {"id": self.entry.pk, "source_key": self.entry.source_key, "status": "planned"}
+        stale = {"account": self.teammate.pk, "entries": [entry]}
+        self.assertEqual(self.client.post(url, stale, format="json").status_code, 409)
+        self.assertEqual(self.client.post(url, {"entries": [entry]}, format="json").status_code, 409)
+        self.assertFalse(PracticeProgress.objects.exists())
+        current = {**stale, "account": self.student.pk}
+        data = self.client.post(url, current, format="json").data
+        self.assertEqual(data["account"], self.student.pk)
+        self.assertEqual(data["confirmed_items"], [{"id": self.entry.pk, "source_key": self.entry.source_key}])
+        target = f"{url}{self.entry.pk}/"
+        self.assertEqual(self.client.post(target, {"account": self.teammate.pk, "status": "reviewed"}).status_code, 409)
+        self.assertEqual(self.client.delete(f"{target}?account={self.teammate.pk}").status_code, 409)
+        self.assertTrue(PracticeProgress.objects.filter(user=self.student, status="planned").exists())
+        self.assertEqual(self.client.delete(f"{target}?account={self.student.pk}").status_code, 204)
+        self.assertFalse(PracticeProgress.objects.exists())
+
     def test_reused_id_only_confirms_and_removes_matching_source(self):
         self.client.force_authenticate(self.student)
         current = {"id": self.entry.pk, "source_key": self.entry.source_key, "status": "planned"}

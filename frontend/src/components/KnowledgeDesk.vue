@@ -86,12 +86,21 @@
       </a>
     </section>
 
-    <section v-if="resume" class="resume" aria-label="继续阅读">
-      <div class="resume-line">
+    <section v-if="resume || auth.isAuthenticated || guestCount" class="resume" aria-label="继续阅读和收藏">
+      <div v-if="resume" class="resume-line">
         <span>上次阅读</span>
         <RouterLink :to="readingRoute(resume)">{{ resume.title }}</RouterLink>
         <button type="button" class="forget" aria-label="清除上次阅读记录" title="清除本机阅读记录" @click="forget">×</button>
       </div>
+      <RouterLink v-if="auth.isAuthenticated || guestCount" class="saved-link"
+        :to="auth.isAuthenticated ? '/profile/stars' : '/bookmarks'">
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" aria-hidden="true" stroke="currentColor"
+          stroke-width="1.8" stroke-linejoin="round">
+          <path d="M6 3h12a1 1 0 0 1 1 1v17l-7-4-7 4V4a1 1 0 0 1 1-1Z"/>
+        </svg>
+        {{ auth.isAuthenticated ? "我的收藏" : "本机收藏（" + guestCount + "）" }}
+        <span aria-hidden="true">→</span>
+      </RouterLink>
     </section>
     <nav class="task-list" aria-label="常用资料和社区">
       <RouterLink v-for="item in shortcuts" :key="item.name" :to="item.to" class="shortcut">
@@ -112,10 +121,13 @@ import { RouterLink, useRouter } from "vue-router";
 import { useAuthStore } from "../stores/auth";
 import { useCompetitionZoneNav } from "../composables/useCompetitionZoneNav";
 import { useContestClock } from "../composables/useContestClock";
+import { useLocalArticles } from "../composables/useLocalArticles";
 import { useSectionNav } from "../composables/useSectionNav";
 import { getShanghaiDateKey } from "../features/pulse/pulseState";
 import { contestTime, contestUrl } from "../utils/contestCalendar";
-import { lastReading, readingKey, readingRoute, stageRoute, wikiSectionRoute, zoneRoute } from "../utils/training";
+import {
+  guestProgressKey, lastReading, readingKey, readingRoute, readGuestProgress, stageRoute, wikiSectionRoute, zoneRoute,
+} from "../utils/training";
 import api from "../services/api";
 import WikiBooks from "./WikiBooks.vue";
 import CalendarDownload from "./training/CalendarDownload.vue";
@@ -132,6 +144,9 @@ const { sectionNav } = useSectionNav();
 const calendar = computed(() => zoneRoute(competitionZoneNav.value, "calendar"));
 const archive = computed(() => zoneRoute(competitionZoneNav.value, "practice"));
 const resume = shallowRef<Guide | null>(null);
+const { entries: savedArticles } = useLocalArticles();
+const savedContests = ref(0);
+const guestCount = computed(() => savedArticles.value.length + savedContests.value);
 const guides = shallowRef<Guide[]>([]);
 const schedule = shallowRef<Contest[]>([]);
 const tick = useContestClock(schedule);
@@ -168,9 +183,11 @@ const shortcuts = computed(() => [
     icon: "M20 14a3 3 0 0 1-3 3h-7l-6 4V6a3 3 0 0 1 3-3h10a3 3 0 0 1 3 3ZM8 8h8m-8 4h5" },
 ].filter((item) => item.to));
 
-watch(() => auth.user?.id, (id) => {
-  resume.value = lastReading(id);
-}, { immediate: true });
+function updateReading(event?: StorageEvent) {
+  if (!event?.key || event.key === readingKey(auth.user?.id)) resume.value = lastReading(auth.user?.id);
+  if (!event?.key || event.key === guestProgressKey) savedContests.value = readGuestProgress().length;
+}
+watch(() => auth.user?.id, () => updateReading(), { immediate: true });
 
 function forget() {
   resume.value = null;
@@ -208,8 +225,14 @@ watch(tick, (now, previous) => {
   if (expired || getShanghaiDateKey(new Date(previous)) !== today.value) loadOverview();
 });
 
-onMounted(loadOverview);
-onBeforeUnmount(() => controller?.abort());
+onMounted(() => {
+  window.addEventListener("storage", updateReading);
+  loadOverview();
+});
+onBeforeUnmount(() => {
+  window.removeEventListener("storage", updateReading);
+  controller?.abort();
+});
 </script>
 
 <style scoped>
@@ -276,7 +299,17 @@ onBeforeUnmount(() => controller?.abort());
 .schedule-state { display: grid; align-content: center; justify-items: start; gap: 10px; min-height: 145px; flex: 1; color: var(--text-soft); }
 .timezone { margin: 0; }
 .resume { display: flex; flex-wrap: wrap; gap: 10px 28px; padding: 12px 20px; align-items: center; }
-.resume-line { flex: 1 1 300px; display: flex; align-items: center; min-width: 0; gap: 12px; }
+.resume-line { flex: 1 1 280px; display: flex; align-items: center; min-width: 0; gap: 12px; }
+.saved-link {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+  min-height: 36px;
+  font-size: 14px;
+  font-weight: 650;
+  color: var(--link);
+}
+.saved-link:hover { text-decoration: underline; }
 .resume-line span { color: var(--muted); flex: none; font-size: 13px; }
 .resume-line a { color: var(--accent); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
 .resume-line a:hover { text-decoration: underline; }

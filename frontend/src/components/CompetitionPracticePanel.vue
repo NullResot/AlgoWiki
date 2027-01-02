@@ -1,6 +1,8 @@
 <template>
   <section class="practice-page">
-    <details v-if="localItems.length" class="local-records">
+    <LocalImportPicker v-if="importOptions.length" noun="赛事" unit="场" :options="importOptions"
+      :busy="loadingProgress || Boolean(saving)" @import="importGuestProgress" @remove="removeLocal" />
+    <details v-else-if="localItems.length" class="local-records">
       <summary>管理本机收藏（{{ localItems.length }} 场）</summary>
       <p>只移除这台设备的收藏，不影响账号。若场次下架，也可以在此移除。</p>
       <div v-for="item in localItems" :key="bookmarkKey(item)">
@@ -56,9 +58,7 @@
           v-if="foldedCount && !loadingRows && !rowsError" class="text-btn show-copies" type="button"
           :aria-expanded="showCopies" aria-controls="practice-results" @click="showCopies = !showCopies"
         >{{ showCopies ? "收起同场资料" : "展开同场资料（" + foldedCount + "）" }}</button>
-        <button v-if="guestCount" type="button" class="text-btn" :disabled="loadingProgress || Boolean(saving)" @click="importGuestProgress">
-          导入游客收藏（{{ guestCount }}）
-        </button>
+        <RouterLink v-if="localItems.length && !auth.isAuthenticated" class="text-btn" to="/bookmarks">查看本机收藏</RouterLink>
       </div>
       <div class="editor-actions">
         <button type="button" class="text-btn" :disabled="loadingRows" @click="reload">刷新</button>
@@ -191,6 +191,7 @@ import { RouterLink, useRoute, useRouter } from "vue-router";
 import ContributorsPanel from "./ContributorsPanel.vue";
 import ContestProposalEditor from "./ContestProposalEditor.vue";
 import CopyPublicLink from "./CopyPublicLink.vue";
+import LocalImportPicker from "./LocalImportPicker.vue";
 import { contestPath } from "../utils/publicLinks";
 import EmptyErrorState from "./EmptyErrorState.vue";
 import SkeletonBlock from "./SkeletonBlock.vue";
@@ -232,7 +233,7 @@ const credits = ref(null);
 const loadingCredits = ref(false);
 const {
   items, statusFor, localItems, removeLocal, loading: loadingProgress, error: progressError,
-  saving, refresh: refreshProgress, change, guestCount, importGuest,
+  saving, refresh: refreshProgress, change, importOptions, importGuest,
 } = usePracticeProgress();
 const showCopies = ref(false);
 const foldedRows = computed(() => {
@@ -282,8 +283,8 @@ async function toggleBookmark(row) {
   if (filters.value.progress !== "all" && auth.isAuthenticated) await loadRows();
 }
 
-async function importGuestProgress() {
-  await importGuest();
+async function importGuestProgress(selection) {
+  await importGuest(selection);
   if (filters.value.progress !== "all") await loadRows();
 }
 

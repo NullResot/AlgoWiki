@@ -12,7 +12,7 @@ from .models import (
     Article, CompetitionCalendarEvent, CompetitionNotice, CompetitionPracticeLink,
     CompetitionPracticeLinkProposal, CompetitionScheduleEntry, PracticeProgress,
 )
-from .permissions import AuthenticatedAndNotBanned
+from .permissions import AuthenticatedAndNotBanned, check_bookmark_account
 from .practice_search import practice_title
 from .serializers import CompetitionCalendarEventSerializer
 from .throttles import PracticeProgressRateThrottle
@@ -84,14 +84,18 @@ class PracticeProgressList(APIView):
     @transaction.atomic
     def post(self, request):
         """Explicit guest import. Preserve existing account progress, even across retries."""
-        rows = GuestProgressSerializer(data=request.data, many=True, allow_empty=False, max_length=100)
+        payload = request.data
+        if isinstance(payload, dict):
+            check_bookmark_account(request, required=True)
+            payload = payload.get("entries")
+        rows = GuestProgressSerializer(data=payload, many=True, allow_empty=False, max_length=100)
         rows.is_valid(raise_exception=True)
         requested = {}
         for item in rows.validated_data:
             requested.setdefault((item["id"], item["source_key"]), item["status"])
-        known = dict(CompetitionPracticeLink.objects.filter(
+        known = dict(CompetitionPracticeLink.objects.select_for_update().filter(
             pk__in={key[0] for key in requested}
-        ).values_list("pk", "source_key"))
+        ).order_by("pk").values_list("pk", "source_key"))
         valid = {pk: value for (pk, key), value in requested.items() if known.get(pk) == key}
         PracticeProgress.objects.bulk_create([
             PracticeProgress(user=request.user, entry_id=pk, status=valid[pk])
@@ -101,6 +105,7 @@ class PracticeProgressList(APIView):
             user=request.user, entry_id__in=valid
         ).values_list("entry_id", "entry__source_key"))
         return Response({
+            "account": request.user.pk,
             "confirmed": [pk for pk, _ in confirmed],
             "confirmed_items": [{"id": pk, "source_key": key} for pk, key in confirmed],
         })
@@ -111,6 +116,7 @@ class PracticeProgressUpdate(APIView):
     throttle_classes = [PracticeProgressRateThrottle]
 
     def post(self, request, pk):
+        check_bookmark_account(request)
         serializer = ProgressSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         entry = get_object_or_404(CompetitionPracticeLink, pk=pk)
@@ -124,6 +130,7 @@ class PracticeProgressUpdate(APIView):
         return Response(ProgressSerializer(progress).data)
 
     def delete(self, request, pk):
+        check_bookmark_account(request)
         items = PracticeProgress.objects.filter(user=request.user, entry_id=pk)
         if "source_key" in request.query_params:
             items = items.filter(entry__source_key=request.query_params["source_key"])

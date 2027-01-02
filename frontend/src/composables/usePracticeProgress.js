@@ -3,7 +3,10 @@ import api, { isRequestCanceled } from "../services/api";
 import { useAuthStore } from "../stores/auth";
 import { useUiStore } from "../stores/ui";
 import { extractApiError } from "../utils/format";
-import { bookmarkKey, guestProgressKey, readGuestProgress, updateGuestProgress, validProgress } from "../utils/training";
+import {
+  bookmarkKey, guestProgressKey, localContestKey, localContestOptions, localContests,
+  readGuestProgress, remainingGuestContests, updateGuestProgress, validProgress,
+} from "../utils/training";
 
 export function usePracticeProgress() {
   const auth = useAuthStore();
@@ -19,7 +22,8 @@ export function usePracticeProgress() {
   const loading = ref(false);
   const saving = ref(null);
   const localItems = shallowRef([]);
-  const guestCount = computed(() => owner.value ? localItems.value.length : 0);
+  const importOptions = computed(() => owner.value ? localContestOptions(localItems.value) : []);
+  let closed = false;
   let controller;
 
   async function refresh() {
@@ -37,7 +41,7 @@ export function usePracticeProgress() {
     const current = new AbortController();
     controller = current;
     try {
-      const { data } = await api.get("/training/progress/", { signal: current.signal });
+      const { data } = await api.get("/training/progress/", { signal: current.signal, __skipAuthRetry: true });
       if (!current.signal.aborted && owner.value === account) items.value = validProgress(data);
     } catch (err) {
       if (!current.signal.aborted && !isRequestCanceled(err)) {
@@ -55,12 +59,14 @@ export function usePracticeProgress() {
     try {
       if (account) {
         const endpoint = `/training/progress/${entry.id}/`;
-        const { data } = status ? await api.post(endpoint, { status, source_key: entry.source_key }) : await api.delete(endpoint, { params: { source_key: entry.source_key } });
+        const { data } = status
+          ? await api.post(endpoint, { account, status, source_key: entry.source_key })
+          : await api.delete(endpoint, { params: { account, source_key: entry.source_key } });
         if (owner.value !== account) return false;
         const rest = items.value.filter((item) => bookmarkKey(item) !== bookmarkKey(entry));
         items.value = status ? [data, ...rest] : rest;
       } else {
-        const next = updateGuestProgress(readGuestProgress(), entry, status);
+        const next = updateGuestProgress(localContests(), entry, status, Date.now());
         if (next.length > 100) {
           ui.info("本机已记录 100 场。请移除旧记录或登录后使用账号保存。");
           return false;
@@ -88,9 +94,7 @@ export function usePracticeProgress() {
   function removeLocal(entry) {
     if (saving.value) return;
     try {
-      const rows = readGuestProgress().filter((row) =>
-        row.id !== entry.id || row.source_key !== entry.source_key
-      );
+      const rows = localContests().filter(row => localContestKey(row) !== localContestKey(entry));
       localStorage.setItem(guestProgressKey, JSON.stringify(rows));
       localItems.value = rows;
       if (!owner.value) items.value = rows;
@@ -99,47 +103,45 @@ export function usePracticeProgress() {
     }
   }
 
-  async function importGuest() {
+  async function importGuest(pending) {
     const account = owner.value;
-    const pending = readGuestProgress().filter((item) => item.source_key);
-    if (!account || account === "pending" || saving.value || loading.value) return;
-    if (!pending.length) {
-      ui.info("没有能核对来源的场次，请在本机收藏中移除旧条目后重新收藏。");
-      return;
-    }
+    if (!account || account === "pending" || saving.value || loading.value || !pending?.length) return;
     const confirmed = await ui.confirm({
-      title: "将本机的游客收藏转到当前账号？",
-      message: `请确认这 ${pending.length} 场是你本人的收藏。导入到 ${auth.user.username} 后，账号已有的收藏优先，已同步的游客收藏会从这台设备移除。`,
+      title: "导入到当前账号？",
+      message: "将核对所选 " + pending.length + " 场赛事并加入「" + auth.user.username +
+        "」的收藏。已下架或来源变化的场次会留在本机。",
       confirmText: "确认导入",
       cancelText: "暂不导入",
     });
-    if (!confirmed || owner.value !== account || saving.value) return;
+    if (!confirmed || closed || owner.value !== account || saving.value) return;
     saving.value = "import";
     try {
-      const payload = pending.map(({ id, status, source_key }) => ({ id, status, source_key }));
-      const { data } = await api.post("/training/progress/", payload);
+      const present = new Set(localContests().map(localContestKey));
+      if (!pending.every(row => present.has(localContestKey(row)))) {
+        ui.info("本机收藏已变化，请重新核对选择。");
+        return;
+      }
+      const entries = pending.map(({ id, status, source_key }) => ({ id, status, source_key }));
+      const { data } = await api.post("/training/progress/", { account, entries });
       if (owner.value !== account) return;
-      // An older API acknowledges only numeric IDs. Never drop an ambiguous
-      // local entry when a catalog has reused its number.
-      const accepted = data.confirmed_items || pending.filter(row =>
-        data.confirmed?.includes(row.id) && pending.filter(item => item.id === row.id).length === 1
-      );
-      const synced = new Set(accepted.map(bookmarkKey));
-      const remaining = readGuestProgress().filter(item =>
-        !synced.has(bookmarkKey(item)) || !pending.some(row =>
-          bookmarkKey(row) === bookmarkKey(item) && row.status === item.status
-        )
-      );
-      localStorage.setItem(guestProgressKey, JSON.stringify(remaining));
-      ui.info(synced.size === pending.length
-        ? `已同步 ${synced.size} 场，账号原有收藏已保留。`
-        : `已同步 ${synced.size} 场。其余场次已变化，请在本机收藏中核对或移除。`);
+      if (data?.account !== account || !Array.isArray(data.confirmed_items)) throw new Error("导入结果无法确认，本机收藏仍保留。");
+      const accepted = data.confirmed_items;
+      try {
+        const remaining = remainingGuestContests(localContests(), pending, accepted);
+        localStorage.setItem(guestProgressKey, JSON.stringify(remaining));
+      } catch {
+        ui.info("账号已收藏核对通过的赛事，本机记录未能移除。");
+        return;
+      }
+      ui.info(accepted.length === pending.length
+        ? "已同步 " + accepted.length + " 场，账号原有收藏已保留。"
+        : "已同步 " + accepted.length + " 场。其余场次无法确认来源，已保留在本机。");
     } catch (err) {
-      if (owner.value === account) ui.error(extractApiError(err, "同步未完成，请重试。"));
+      if (owner.value === account) ui.error(extractApiError(err, "导入未完成，本机收藏仍保留。"));
     } finally {
       if (owner.value === account) {
         saving.value = null;
-        await refresh();
+        if (!closed) await refresh();
       }
     }
   }
@@ -151,8 +153,9 @@ export function usePracticeProgress() {
   }, { immediate: true, flush: "sync" });
   onMounted(() => window.addEventListener("storage", onStorage));
   onBeforeUnmount(() => {
+    closed = true;
     controller?.abort();
     window.removeEventListener("storage", onStorage);
   });
-  return { items, statusFor, loading, error, saving, refresh, change, localItems, guestCount, importGuest, removeLocal };
+  return { items, statusFor, loading, error, saving, refresh, change, localItems, importOptions, importGuest, removeLocal };
 }

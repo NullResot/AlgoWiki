@@ -441,8 +441,9 @@ const loginHint = computed(() => {
   if (next?.startsWith("/moments/discussions")) return "登录后将回到这场讨论，可以写下你的思路。";
   if (next?.startsWith("/school-surveys")) return "登录后返回高校调研，查看或填写校队问卷。";
   if (next?.startsWith("/competitions")) return "登录后将回到当前赛事页面。可按需导入本机收藏的赛事资料。";
+  if (next === "/profile/stars" || next === "/bookmarks") return "登录后打开「我的收藏」。本机记录只有在你选择并确认后才会导入。";
   if (next) return "登录后将返回刚才的页面。";
-  return "登录后可以收藏文章和赛事资料，参与讨论、协作修订 Wiki。";
+  return "登录后可以跨设备查看收藏，参与讨论、协作修订 Wiki。";
 });
 
 function resolvePostAuthDestination() {

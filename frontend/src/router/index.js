@@ -14,6 +14,7 @@ const CompetitionZonePage = () => import("../pages/CompetitionZonePage.vue");
 const SearchPage = () => import("../pages/SearchPage.vue");
 const WikiPage = () => import("../pages/WikiPage.vue");
 const ArticlePage = () => import("../pages/ArticlePage.vue");
+const GuestBookmarksPage = () => import("../pages/GuestBookmarksPage.vue");
 const SchoolSurveyPage = () => import("../pages/SchoolSurveyPage.vue");
 const ContributionRankPage = () => import("../pages/ContributionRankPage.vue");
 const ProfilePage = () => import("../pages/ProfilePage.vue");
@@ -162,6 +163,7 @@ const routes = [
     },
   },
   { path: "/wiki", name: "wiki", component: WikiPage },
+  { path: "/bookmarks", name: "bookmarks", component: GuestBookmarksPage },
   { path: "/wiki/:id", name: "article", component: ArticlePage, props: true },
   { path: "/questions", redirect: { name: "home" } },
   {
@@ -322,6 +324,14 @@ router.beforeEach(async (to) => {
     });
   }
 
+  if (to.name === "bookmarks" && auth.isAuthenticated) {
+    return { name: "profile-section", params: { section: "stars" }, replace: true };
+  }
+
+  if (to.name === "profile-section" && to.params.section === "stars" && !auth.isAuthenticated) {
+    return { name: "bookmarks", replace: true };
+  }
+
   if (requiresProtected && !auth.isAuthenticated) {
     const safeRedirect = resolveSafeRedirect(to.fullPath);
     return {
@@ -346,7 +356,7 @@ router.afterEach((to, from, failure) => {
     return;
   }
   const titles = {
-    home: "算法竞赛知识库",
+    home: "算法竞赛知识库", bookmarks: "本机收藏",
     pulse: "今日话题", announcements: "站内公告",
     competitions: competitionLabel, "school-surveys": "高校校队调研", contributions: "贡献榜",
     search: "站内搜索", wiki: "竞赛 Wiki", article: "竞赛 Wiki", moments: "社区动态",
