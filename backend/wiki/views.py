@@ -235,11 +235,13 @@ from .user_identity import (
 )
 from .visibility import (
     filter_articles_visible_to,
+    filter_visible_competition_calendar_events,
     public_competition_notices,
     public_competition_schedules,
 )
 from .practice_display import with_practice_links
 from .assistant_guides import site_direction
+from .calendar_answers import calendar_answer, calendar_key, calendar_url, time_question
 from .glossary import lookup_definition
 from .contest_references import contest_catalog, reference_for
 from .practice_search import practice_title, split_season
@@ -1484,7 +1486,6 @@ def move_ordered_instance(
 INVALID_EXPORT_FILENAME_CHARS = re.compile(r'[\\/:*?"<>|]+')
 MARKDOWN_IMAGE_PATTERN = re.compile(r"!\[[^\]]*]\(([^)\n]+)\)")
 MARKDOWN_LINK_PATTERN = re.compile(r"\[([^\]]+)\]\(([^)\n]+)\)")
-COMPETITION_CALENDAR_FINISHED_RETENTION_DAYS = 30
 EXPORT_FEATURE_DISABLED_DETAIL = (
     "Export has been disabled to keep cost and abuse risk under control."
 )
@@ -1629,14 +1630,6 @@ def markdown_line_to_plain_text(line: str) -> str:
     value = re.sub(r"[*_~`>#]", "", value)
     value = re.sub(r"\s+", " ", value).strip()
     return value
-
-
-def filter_visible_competition_calendar_events(queryset, *, now=None):
-    reference_now = now or timezone.now()
-    cutoff = reference_now - timedelta(
-        days=COMPETITION_CALENDAR_FINISHED_RETENTION_DAYS
-    )
-    return queryset.filter(end_time__gte=cutoff)
 
 
 MOMENT_ALLOWED_IMAGE_EXTENSIONS = {".jpg", ".jpeg", ".png", ".webp"}
@@ -2591,7 +2584,11 @@ class GlobalSearchView(APIView):
         return self.window.payload(key, label, results, limit)
 
     @staticmethod
-    def _quick_answer(query):
+    def _quick_answer(query, scope="all"):
+        if scope in ("all", "competitions"):
+            event = calendar_answer(query)
+            if event or scope == "competitions":
+                return event
         action = site_direction(query)
         if action:
             return {"kind": "navigation", "title": action.title, "text": action.answer, "url": action.url}
@@ -2863,13 +2860,14 @@ class GlobalSearchView(APIView):
                 )
             )
 
-        calendar_events = (
+        calendar_events = list(
             filter_visible_competition_calendar_events(CompetitionCalendarEvent.objects.all())
-            .only("title", "organizer", "source_site", "start_time", *_SEARCH_BASE)
+            .only("title", "organizer", "source_site", "start_time", "end_time", *_SEARCH_BASE)
             .filter(calendar_query)
             .order_by("-updated_at", "-id")[self.window.take("competition_calendar", limit)]
         )
-        for item in calendar_events:
+        calendar = calendar_key() if calendar_events else None
+        for item in (calendar_events if calendar else ()):
             results.append(
                 build_global_search_item(
                     item_type="competition_calendar",
@@ -2877,7 +2875,7 @@ class GlobalSearchView(APIView):
                     item_id=item.id,
                     title=item.title,
                     summary=item.organizer,
-                    url=f"/competitions?tab=calendar&event={item.id}",
+                    url=calendar_url(calendar, item),
                     status_value="visible",
                     status_label="可见",
                     created_at=item.created_at,
@@ -2886,6 +2884,7 @@ class GlobalSearchView(APIView):
                     meta={
                         "source": item.get_source_site_display(),
                         "start_time": item.start_time.isoformat() if item.start_time else "",
+                        "end_time": item.end_time.isoformat() if item.end_time else "",
                     },
                 )
             )
@@ -3200,12 +3199,17 @@ class GlobalSearchView(APIView):
         groups = []
         quick_answer = None
         query_terms = split_global_search_terms(query)
-        if query_terms and scope in ("all", "wiki") and not self.window.offsets:
-            quick_answer = self._quick_answer(query)
+        if query_terms and scope in ("all", "wiki", "competitions") and not self.window.offsets:
+            quick_answer = self._quick_answer(query, scope)
+        if quick_answer and quick_answer["kind"] == "calendar" and (
+            time_question(query) or not quick_answer["events"]
+        ):
+            # Full-text substring results could suggest ABC 491 for a missing ABC 49.
+            query_terms = []
         if len(query_terms) > 3 or any(len(term) > 40 for term in query_terms):
-            # A long definition question can have one exact, public match.
+            # An exact public lookup can be answered without full-text scans.
             # Do not run the user's long text against any full-text groups.
-            if not quick_answer or quick_answer["kind"] != "glossary":
+            if not quick_answer or quick_answer["kind"] not in ("glossary", "calendar"):
                 return Response(
                     {"detail": "Search query is too complex."},
                     status=status.HTTP_400_BAD_REQUEST,
@@ -13116,7 +13120,7 @@ class AssistantChatView(APIView):
         sources = []
         try:
             reservation = reserve_daily_budget(config, estimated_tokens=0)
-            special = build_training_digest(message) or build_recent_competition_digest(message)
+            special = build_training_digest(message) or build_recent_competition_digest(message, current_path=current_path)
             if not special:
                 special = build_competition_format_digest(
                     message,

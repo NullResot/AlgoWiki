@@ -73,7 +73,7 @@
           </svg>
           <label v-if="pageContext.current_title" class="context-label">
             <input type="checkbox" v-model="useContext" />
-            <span>参考当前页「{{ pageContext.current_title }}」</span>
+            <span :title="pageContext.current_title">参考当前页「{{ pageContext.current_title }}」</span>
           </label>
           <span v-else>根据站内公开内容回答，附可查看的来源。</span>
         </div>
@@ -86,8 +86,8 @@
             :class="`assistant-message--${item.role}`"
           >
             <div class="assistant-bubble">
-              <RichText v-if="item.role === 'assistant' && !item.isWelcome && !item.failed && hasMarkup(item.content)" :text="item.content" />
-              <p v-else>{{ item.content }}</p>
+              <RichText v-if="item.role === 'assistant' && !item.isWelcome && !item.failed && !item.calendar && hasMarkup(item.content)" :text="item.content" />
+              <p v-else :class="{ 'calendar-response': item.calendar }">{{ item.content }}</p>
               <button v-if="item.failed && !loading" type="button" class="assistant-clear" @click="prepareQuestion(item.failed)">
                 重新编辑问题
               </button>
@@ -104,7 +104,7 @@
                   :title="source.title"
                   @click="handleSourceClick(source, $event)"
                 >
-                  <span>{{ source.title }}</span>
+                  <span>{{ sourceLabel(item, source) }}</span>
                 </a>
               </div>
             </div>
@@ -214,6 +214,8 @@ import { useCompetitionZoneNav } from "../composables/useCompetitionZoneNav";
 import { useAuthStore } from "../stores/auth";
 import { useUiStore } from "../stores/ui";
 import { sanitizeHref, sanitizeInternalPath } from "../utils/url";
+import { safeScrollIntoView } from "../utils/motion";
+import { sectionTitle } from "../utils/training";
 
 const RichText = defineAsyncComponent(() => import("./RichText.vue"));
 const emit = defineEmits(["opened"]);
@@ -301,7 +303,12 @@ const launcherStyle = computed(() => ({
 }));
 
 const isMobile = computed(() => viewport.width <= 640 || viewport.height <= 480);
-useOverlayA11y({ isOpen: () => isOpen.value && isMobile.value, onClose: closePanel, containerRef: panelRef });
+// closePanel owns the trigger focus. A second delayed restore would steal focus
+// from a source that opened on the same page (for example another contest).
+useOverlayA11y({
+  isOpen: () => isOpen.value && isMobile.value, onClose: closePanel,
+  containerRef: panelRef, restoreFocus: false,
+});
 const panelStyle = computed(() => {
   if (isMobile.value) {
     return { inset: "max(8px, env(safe-area-inset-top)) 8px max(8px, env(safe-area-inset-bottom))",
@@ -344,8 +351,11 @@ const suggestions = computed(() => {
     home: ["刚进校队，从哪篇文章看起？", "群里说的 VP 是什么？", "最近有哪些线上比赛？"],
     wiki: ["这篇文章的重点是什么？", "看完这篇文章，还有哪些相关章节？"],
     article: ["这篇文章的重点是什么？", "看完这篇文章，还有哪些相关章节？"],
-    practice: ["怎么查往届赛站资料？", "怎么收藏赛事资料？"],
-    calendar: ["最近有哪些线上比赛？", "比赛时间怎么加到日历？"],
+    practice: ["怎么查往届赛站资料？", "怎么收藏赛事资料？", "我提交的赛事资料在哪看审核结果？"],
+    calendar: [
+      ...(useContext.value && pageContext.value.current_path?.includes("&event=") ? ["这场比赛几点结束？"] : []),
+      "最近有哪些线上比赛？", "比赛时间怎么加到日历？",
+    ],
     schedule: ["最近有哪些线下比赛？", "ICPC 是什么赛制？"],
     notice: ["最近有哪些线下比赛？", "赛事公告和赛程有什么区别？"],
     tricks: ["二分查找有哪些注意事项？", "有哪些图论技巧？"],
@@ -490,6 +500,15 @@ function buildPageContextPayload() {
   }
   if (route.name === "competitions") {
     const section = competitionZoneNav.value.find((item) => item.key === route.query.tab && item.target_type === "builtin");
+    const id = route.query.event;
+    const calendarEvent = section?.builtin_view === "calendar" && typeof id === "string" && /^[1-9]\d{0,17}$/.test(id)
+      ? document.getElementById("calendar-event-" + id) : null;
+    if (calendarEvent?.classList.contains("focused")) {
+      return {
+        current_path: "/competitions?tab=" + encodeURIComponent(section.key) + "&event=" + id,
+        current_title: (calendarEvent.querySelector("h3")?.textContent?.trim() || sectionTitle(section)).slice(0, 120),
+      };
+    }
     const detail = document.querySelector("main .round[data-practice-id]");
     if (section?.builtin_view === "practice" && detail && detail.dataset.practiceId === route.query.practice) {
       return {
@@ -499,7 +518,7 @@ function buildPageContextPayload() {
     }
     if (section) return {
       current_path: "/competitions?tab=" + encodeURIComponent(section.key),
-      current_title: String(section.title).slice(0, 120),
+      current_title: sectionTitle(section).slice(0, 120),
     };
   }
   return {};
@@ -513,6 +532,15 @@ function normalizeSourceTitle(source) {
   return String(source?.title || "")
     .replace(/\s+/g, " ")
     .trim();
+}
+
+function sourceLabel(item, source) {
+  if (item.sources.length === 1) {
+    if (source.source_type === "competition_calendar") return "在赛历中查看这场比赛 →";
+    if (source.source_type === "competition_schedule") return "查看这场线下赛 →";
+    if (source.url.startsWith("/wiki/") && source.url.includes("?term=")) return "在原文中查看词条 →";
+  }
+  return source.title;
 }
 
 function getUniqueSources(item) {
@@ -546,7 +574,17 @@ async function handleSourceClick(source, event) {
   }
   if (!isInternalSourceUrl(url)) return;
   event.preventDefault();
+  const eventId = route.query.event;
+  const sameCalendarEvent = route.fullPath === url && source.source_type === "competition_calendar"
+    && String(source.source_id) === eventId;
   closePanel();
+  await nextTick();
+  if (sameCalendarEvent) {
+    const target = document.getElementById("calendar-event-" + eventId);
+    target?.focus({ preventScroll: true });
+    safeScrollIntoView(target, { block: "center" });
+    return;
+  }
   await router.push(url);
   if (url.includes("#")) {
     window.setTimeout(() => {
@@ -810,6 +848,7 @@ async function submitMessage(nextMessage = "") {
       id: messageSeed++,
       role: "assistant",
       localOnly,
+      calendar: data?.model === "builtin-competition-brief",
       content: String(data?.answer || "").trim() || "当前没有可用回答。",
       sources: Array.isArray(data?.sources) ? data.sources : [],
       isWelcome: false,
@@ -929,6 +968,7 @@ onBeforeUnmount(() => {
 .assistant-panel {
   position: fixed;
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   grid-template-rows: auto auto minmax(0, 1fr) auto auto;
   overflow: hidden;
   border-radius: 1.75rem;
@@ -954,7 +994,14 @@ onBeforeUnmount(() => {
 }
 .assistant-trigger:hover { background: var(--accent-soft); }
 .context-label { display: flex; min-width: 0; align-items: center; cursor: pointer; gap: 5px; }
-.context-label span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.context-label span {
+  display: -webkit-box;
+  min-width: 0;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+}
 .context-label input { accent-color: var(--accent); }
 @media (max-width: 1460px) {
   .assistant-trigger span { display: none; }
@@ -972,6 +1019,7 @@ onBeforeUnmount(() => {
 
 .assistant-header-actions {
   display: inline-flex;
+  flex: none;
   align-items: center;
   gap: 6px;
 }
@@ -1035,7 +1083,11 @@ onBeforeUnmount(() => {
   text-transform: uppercase;
 }
 
+.assistant-header-copy > div:last-child { min-width: 0; }
 .assistant-header h3 {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
   margin: 0;
   color: var(--text-strong);
   font-size: clamp(1.12rem, 1.8vw, 1.34rem);
@@ -1077,6 +1129,7 @@ onBeforeUnmount(() => {
 
 .assistant-info {
   display: flex;
+  min-width: 0;
   align-items: center;
   gap: 0.45rem;
   padding: 0.62rem 1.2rem;
@@ -1166,6 +1219,8 @@ onBeforeUnmount(() => {
 .assistant-bubble :deep(blockquote) {
   margin: 0;
 }
+
+.calendar-response { white-space: pre-line; font-variant-numeric: tabular-nums; }
 
 .assistant-bubble :deep(p),
 .assistant-bubble :deep(li),
@@ -1291,7 +1346,7 @@ onBeforeUnmount(() => {
   flex: 0 1 auto;
   max-width: 100%;
   min-width: 0;
-  min-height: 1.78rem;
+  min-height: 2.25rem;
   padding: 0.24rem 0.6rem;
   border-radius: 999px;
   text-decoration: none;
@@ -1325,7 +1380,7 @@ onBeforeUnmount(() => {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: 0.68rem;
+  font-size: 0.8rem;
   font-weight: 700;
 }
 

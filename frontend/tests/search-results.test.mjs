@@ -41,3 +41,16 @@ test("an exact glossary answer appears only once even after loading another page
   assert.equal(input.results.length, 2);
   assert.equal(withoutDefinition(input, null), input);
 });
+
+test("a highlighted event only removes a duplicate of that type, preserving pagination and other sources", () => {
+  const group = {
+    key: "competitions", count: 4, next_cursor: "competition_calendar:3",
+    results: [{ type: "competition_calendar", id: 11 }, { type: "practice_link", id: 11 }, { type: "competition_calendar", id: 110 }],
+  };
+  const result = withoutDefinition(group, { kind: "calendar", events: [{ id: 11 }] });
+  assert.deepEqual(result.results, group.results.slice(1));
+  assert.equal(result.count, 3);
+  assert.equal(result.next_cursor, group.next_cursor);
+  assert.equal(group.count, 4);
+  assert.equal(withoutDefinition(group, { kind: "calendar", events: [] }), group);
+});

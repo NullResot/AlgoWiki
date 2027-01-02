@@ -198,12 +198,54 @@ def _glossary_entry(question):
     if not match:
         return None
     label = match.term.upper() if match.term.isascii() and match.term.isalpha() else match.term
-    return Guide(match.title, f"/wiki/{match.article_id}", f"{label} 指 {match.description}")
+    target = f"/wiki/{match.article_id}?" + urlencode({"term": match.term})
+    return Guide(match.title, target, f"{label} 指 {match.description}")
 
 
 def site_direction(question):
     """Short, unambiguous site actions also useful on the search page."""
     text = re.sub(r"[\s，。！？、,.?!]+", "", unicodedata.normalize("NFKC", question).casefold())
+    if len(text) > 90:
+        return None
+    if re.fullmatch(
+        r"(?:请问)?(?:我|我的)?(?:刚|刚才|之前|上次)?(?:提交|投|投稿|补充|修改)(?:过|了)?的?"
+        r"(?:比赛资料|赛事资料|赛事公告|赛事链接|比赛链接|赛程|赛事投稿)"
+        r"(?:的)?(?:审核进度|审核状态|审核结果|审核意见|进度|通过了没有|有没有通过|审核通过了吗)?"
+        r"(?:去哪|哪里|在哪里|在哪|怎么|如何)(?:查|查看|看|找到|找)(?:我的)?(?:审核进度|审核状态|审核结果|审核意见|进度)?(?:呢|到)?", text,
+    ) or text in {"我的赛事投稿", "赛事投稿", "赛事投稿在哪", "赛事投稿进度", "怎么看我的赛事投稿", "我的赛事投稿在哪看"}:
+        return Guide(
+            "我的赛事投稿", "/profile/learning",
+            "登录后在「个人中心 → 赛事投稿」查看自己的审核结果和意见。已通过的场次可点「查看已发布资料」。",
+        )
+    if re.fullmatch(
+        r"(?:我|我的)?(?:上次|刚才|之前|本机)?收藏(?:过)?的(?:比赛|赛事|赛站|场次)(?:资料)?"
+        r"(?:在|去)?(?:哪儿|哪里|哪|怎么|如何)(?:找|看|查|查看|找回)?(?:呢|了)?", text,
+    ) or re.fullmatch(r"(?:我的)?(?:赛事|比赛)?收藏夹(?:在哪儿?|在哪里|怎么找)?", text) or text in {
+        "我的收藏", "我的赛事收藏", "我的收藏在哪", "想找我的收藏",
+    }:
+        return Guide(
+            "我的收藏", "/profile/stars",
+            "登录后打开「个人中心 → 我的收藏」。游客收藏只存在原浏览器，在「历年赛事 → 我的收藏」查看。",
+        )
+    if re.fullmatch(
+        r"(?:请问)?(?:在)?(?:algowiki|这里|本站|这个网站|这个站|这个平台)"
+        r"(?:(?:能不能|可不可以|能|可以|支持|怎么|如何|在哪|是否支持)(?:提交代码|交代码|判题|做题|刷题)|(?:是|是不是)oj)"
+        r"(?:吗|么|啊|呢)?", text,
+    ) or re.fullmatch(
+        r"(?:请问)?(?:现在)?(?:能|可以|能不能|可不可以)在(?:algowiki|本站|这里|这个网站)上?"
+        r"(?:提交代码|交代码|刷题|做题|判题)(?:吗|么|呢)?", text
+    ) or text in {"在哪提交代码", "哪里提交代码", "怎么在本站提交代码", "在这里怎么做题", "帮我判题"}:
+        return Guide(
+            "AlgoWiki 的用途", "/",
+            "AlgoWiki 提供竞赛知识、参赛经验和赛事资料。代码提交与判题请前往原比赛平台。这里可以查赛制、术语和赛程。",
+        )
+    if re.fullmatch(
+        r"(?:请问)?(?:怎么|怎样|如何)(?:把|将)?(?:比赛时间|比赛|线上赛|赛程)(?:导入|加入|加到|保存到)(?:手机|系统|我的)?日历", text,
+    ):
+        return _section(
+            "calendar", "线上赛历",
+            "在未结束的比赛旁点「加到日历」，用手机或电脑的日历打开下载的 .ics 文件。比赛改期后请核对主办方通知。",
+        )
     if text in {"github", "github仓库", "项目仓库", "开源地址", "项目源码", "给项目点星", "怎么给algowiki点赞"} or (
         "github" in text and mentions(text, "star", "点赞", "点星", "支持", "仓库在哪")
     ):
@@ -379,8 +421,6 @@ def _learning_guide(text, question):
             "AlgoWiki 是大学生算法竞赛知识库。可以查术语、读参赛指南、看赛事资料，也可以和队友一起修订文章。",
         )
 
-    if text in {"在哪提交代码", "哪里提交代码", "怎么在本站提交代码", "本站能做题吗", "帮我判题", "在这里怎么做题", "这里是oj吗"}:
-        return Guide("知识库首页", "/", "本站提供竞赛知识、经验和赛事资料。提交代码和判题请到原赛事平台。")
     practice = _practice_guide(text, question)
     if practice:
         return practice
@@ -444,31 +484,40 @@ class ContestWindow:
     until: datetime | None
 
 
-def contest_window(text: str, now: datetime) -> ContestWindow:
+def contest_window(text: str, now: datetime, *, include_finished=False) -> ContestWindow:
     """Calendar periods are half-open, in the site's Shanghai time zone."""
     today = timezone.localdate(now)
 
     def window(label, first, days, hour=0):
         start = timezone.make_aware(datetime.combine(first, time(hour)))
         end = timezone.make_aware(datetime.combine(first + timedelta(days=days), time.min))
-        return ContestWindow(label, max(start, now), end)
+        return ContestWindow(label, start if include_finished else max(start, now), end)
 
     if mentions(text, "明晚", "明天晚上"):
         return window("明晚", today + timedelta(days=1), 1, 18)
     if mentions(text, "今晚", "今天晚上"):
         return window("今晚", today, 1, 18)
-    for label, offset in (("后天", 2), ("明天", 1), ("今天", 0)):
+    for label, offset in (("后天", 2), ("明天", 1), ("今天", 0), ("昨天", -1)):
         if label in text:
             return window(label, today + timedelta(days=offset), 1)
     monday = today - timedelta(days=today.weekday())
+    weekday = re.search(r"([上本这下]?)(?:周|星期)([一二三四五六日天])", text)
+    if weekday:
+        index = "一二三四五六日".index(weekday[2].replace("天", "日"))
+        weeks = {"上": -1, "下": 1}.get(weekday[1], 0)
+        if not weekday[1] and index < today.weekday():
+            weeks = 1
+        return window(weekday[0], monday + timedelta(days=weeks * 7 + index), 1)
     if "周末" in text:
-        next_week = mentions(text, "下周末", "下个周末")
+        weeks = 1 if mentions(text, "下周末", "下个周末") else -1 if "上周末" in text else 0
         return window(
-            "下周末" if next_week else "本周末", monday + timedelta(days=12 if next_week else 5), 2
+            {-1: "上周末", 0: "本周末", 1: "下周末"}[weeks], monday + timedelta(days=weeks * 7 + 5), 2
         )
+    if mentions(text, "上周", "上星期"):
+        return window("上周", monday - timedelta(days=7), 7)
     if mentions(text, "下周", "下星期"):
         return window("下周", monday + timedelta(days=7), 7)
-    if mentions(text, "本周", "这周", "这星期"):
+    if mentions(text, "本周", "这周", "这星期", "本星期"):
         return window("本周", monday, 7)
     if "本月" in text:
         first = today.replace(day=1)
@@ -482,7 +531,7 @@ def calendar_sites(text):
     sites = []
     if "codeforces" in text or re.search(r"(?<![a-z])cf(?![a-z])", text):
         sites.append("codeforces")
-    if "atcoder" in text or re.search(r"(?<![a-z])(?:abc|arc|agc)(?![a-z])", text):
+    if "atcoder" in text or re.search(r"(?<![a-z])(?:abc|arc|agc|ahc)(?![a-z])", text):
         sites.append("atcoder")
     if mentions(text, "牛客", "nowcoder"):
         sites.append("nowcoder")
