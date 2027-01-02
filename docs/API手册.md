@@ -316,20 +316,31 @@ GET /api/competition-practice-links/{id}/
 
 权限：公开读取。
 
-### 2.9 补题链接提案
+### 2.9 赛事资料投稿与审核
 
 ```http
 GET /api/competition-practice-proposals/
 POST /api/competition-practice-proposals/
 ```
 
-权限：登录用户可提交，管理员审核。
-
-用途：用户提交补题链接修改建议。个人中心接口也提供当前用户自己的提案列表：
+登录用户可提交新场次或为已发布场次提出修改申请。修改使用原始投稿字段，`target_entry` 指向原记录。新增时该值为空。投稿人可以读取自己的申请。个人中心使用下列接口。
 
 ```http
 GET /api/me/competition-practice-proposals/
+GET /api/me/competition-history/
 ```
+
+第二个接口按本人账号返回 `practice`、`notices` 和 `schedules`。资料已通过且场次仍存在时，`practice[].published_entry` 包含 `id` 和 `source_key`，否则为 `null`。站内通知的 `/profile/learning?proposal=<申请编号>` 只在自己的投稿中定位，不会读取其他人的申请。
+
+```http
+GET /api/competition-practice-proposals/?view=review&status=pending&page=1
+POST /api/competition-practice-proposals/{id}/approve/
+POST /api/competition-practice-proposals/{id}/reject/
+```
+
+管理员按页看待审记录。仅管理员申请 `view=review` 列表时附带当前资料 `current_entry` 和版本标识 `review_version`。对照的是打开列表时的已发布内容，不能据此推断历史审批时的原文。没有对应已发布记录时，通过操作将新增一条资料。
+
+审核请求按原样回传 `review_version` 和可选的 `review_note`。处理时锁定投稿和目标资料。若已更新或原目标已移除，版本不符会返回 HTTP 409，未作出审核决定。重新读取后由审核人再次确认。旧客户端省略版本标识时沿用原有行为，仍需审核权限且申请必须处于待审状态。
 
 ### 2.10 比赛日历
 

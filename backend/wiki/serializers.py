@@ -3648,6 +3648,24 @@ class CompetitionPracticeLinkProposalSerializer(serializers.ModelSerializer):
         return attrs
 
 
+def practice_review_version(proposal):
+    """Identify the pending submission and published entry the reviewer saw."""
+    target = proposal.target_entry
+    current = f"{target.pk}:{target.updated_at.isoformat()}" if target else "new"
+    return f"{proposal.pk}:{proposal.updated_at.isoformat()}|{current}"
+
+
+class CompetitionPracticeReviewSerializer(CompetitionPracticeLinkProposalSerializer):
+    current_entry = CompetitionPracticeReaderSerializer(source="target_entry", read_only=True)
+    review_version = serializers.SerializerMethodField()
+
+    class Meta(CompetitionPracticeLinkProposalSerializer.Meta):
+        fields = CompetitionPracticeLinkProposalSerializer.Meta.fields + ["current_entry", "review_version"]
+
+    def get_review_version(self, obj):
+        return practice_review_version(obj)
+
+
 class CompetitionCalendarEventSerializer(serializers.ModelSerializer):
     source_site_label = serializers.CharField(
         source="get_source_site_display", read_only=True

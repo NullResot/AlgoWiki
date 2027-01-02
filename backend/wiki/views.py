@@ -159,6 +159,8 @@ from .serializers import (
     CompetitionPracticeLinkProposalSerializer,
     CompetitionPracticeLinkSerializer,
     CompetitionPracticeReaderSerializer,
+    CompetitionPracticeReviewSerializer,
+    practice_review_version,
     practice_contributors,
     trick_contributors,
     CompetitionScheduleEntrySerializer,
@@ -14404,6 +14406,15 @@ class CompetitionPracticeLinkProposalViewSet(
         "destroy": [ContentDeleteRateThrottle],
     }
 
+    def get_serializer_class(self):
+        if (
+            self.action == "list"
+            and self.request.query_params.get("view") == "review"
+            and is_manager(self.request.user)
+        ):
+            return CompetitionPracticeReviewSerializer
+        return super().get_serializer_class()
+
     def get_queryset(self):
         queryset = super().get_queryset()
         user = self.request.user
@@ -14555,6 +14566,7 @@ class CompetitionPracticeLinkProposalViewSet(
         *,
         action,
         review_note="",
+        review_version=None,
         _locked=False,
     ):
         if not _locked:
@@ -14575,6 +14587,7 @@ class CompetitionPracticeLinkProposalViewSet(
                     reviewer,
                     action=action,
                     review_note=review_note,
+                    review_version=review_version,
                     _locked=True,
                 )
                 if result[0]:
@@ -14588,6 +14601,13 @@ class CompetitionPracticeLinkProposalViewSet(
             )
         if proposal.status != CompetitionPracticeLinkProposal.Status.PENDING:
             return False, status.HTTP_400_BAD_REQUEST, "Proposal is already reviewed."
+
+        if review_version is not None and review_version != practice_review_version(proposal):
+            return (
+                False,
+                status.HTTP_409_CONFLICT,
+                "投稿或当前赛事资料已变化。请刷新列表，重新核对后再处理。",
+            )
 
         action = (action or "").strip().lower()
         review_note = "" if review_note is None else str(review_note)
@@ -14696,7 +14716,7 @@ class CompetitionPracticeLinkProposalViewSet(
                     approved_fallback="管理员已处理你的赛事资料申请。",
                     rejected_fallback="管理员驳回了你的赛事资料申请。",
                 ),
-                link="/competition",
+                link=f"/profile/learning?proposal={proposal.pk}",
                 level=(
                     UserNotification.Level.WARNING
                     if action == "reject"
@@ -14714,6 +14734,7 @@ class CompetitionPracticeLinkProposalViewSet(
                 request.user,
                 action="approve",
                 review_note=request.data.get("review_note", ""),
+                review_version=request.data.get("review_version"),
             )
             if not ok:
                 return Response({"detail": detail}, status=error_status)
@@ -14730,6 +14751,7 @@ class CompetitionPracticeLinkProposalViewSet(
                 request.user,
                 action="reject",
                 review_note=request.data.get("review_note", ""),
+                review_version=request.data.get("review_version"),
             )
             if not ok:
                 return Response({"detail": detail}, status=error_status)

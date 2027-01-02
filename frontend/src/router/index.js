@@ -125,6 +125,8 @@ const routes = [
     name: "announcements",
     component: AnnouncementsPage,
   },
+  // Archived moderation notices did not include a submission ID.
+  { path: "/competition", redirect: "/profile/learning" },
   {
     path: "/competition-calendar",
     name: "competition-calendar",
