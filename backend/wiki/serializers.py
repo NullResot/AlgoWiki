@@ -4002,6 +4002,10 @@ class AIModerationRecordSerializer(serializers.ModelSerializer):
             "status",
             "status_label",
             "error_message",
+            "retry_state",
+            "attempt_count",
+            "last_attempt_at",
+            "next_retry_at",
             "created_at",
         ]
         read_only_fields = fields
@@ -4645,6 +4649,17 @@ class MomentReportSerializer(serializers.ModelSerializer):
         if obj.moment_id and getattr(obj, "moment", None):
             return str(obj.moment.content or "").strip()[:120]
         return ""
+
+
+class MomentRestrictionTargetSerializer(serializers.Serializer):
+    user = serializers.IntegerField(required=False, min_value=1, max_value=2**63 - 1)
+    username = serializers.CharField(required=False, allow_blank=True, max_length=150, trim_whitespace=True)
+    base_updated_at = serializers.DateTimeField(required=False, allow_null=True)
+
+    def validate(self, attrs):
+        if not attrs.get("user") and not attrs.get("username"):
+            raise serializers.ValidationError("请提供完整用户名或用户编号。")
+        return attrs
 
 
 class MomentUserRestrictionSerializer(serializers.ModelSerializer):
