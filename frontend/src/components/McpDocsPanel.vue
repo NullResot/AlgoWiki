@@ -457,8 +457,8 @@ onBeforeUnmount(() => {
 .mcp-endpoint-url {
   flex: 1 1 auto;
   min-inline-size: 0;
-  overflow-x: auto;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
+  white-space: normal;
   font-family: var(--font-mono);
   font-size: 14px;
   font-weight: 500;
@@ -659,6 +659,10 @@ onBeforeUnmount(() => {
 .mcp-tool-chip {
   display: inline-flex;
   align-items: center;
+  max-width: 100%;
+  min-width: 0;
+  text-align: start;
+  overflow-wrap: anywhere;
   gap: 7px;
   min-block-size: 32px;
   padding: 5px 10px;
@@ -690,6 +694,9 @@ onBeforeUnmount(() => {
   font-weight: 600;
   color: var(--accent);
   background: transparent;
+  min-width: 0;
+  white-space: normal;
+  overflow-wrap: anywhere;
   padding: 0;
 }
 
@@ -715,6 +722,14 @@ onBeforeUnmount(() => {
 }
 
 @media (max-width: 720px) {
+  .mcp-tablist { flex-wrap: wrap; }
+  .mcp-tab { padding-inline: 9px; }
+
+  .mcp-tool-chip {
+    flex-wrap: wrap;
+    row-gap: 4px;
+  }
+
   .mcp-endpoint-bar {
     flex-direction: column;
     align-items: stretch;

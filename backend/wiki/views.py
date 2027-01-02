@@ -209,6 +209,7 @@ from .serializers import (
     MomentReportSerializer,
     MomentSerializer,
     MomentSettingsSerializer,
+    MomentRestrictionTargetSerializer,
     MomentUserRestrictionSerializer,
     PhoneVerificationCheckSerializer,
     PhoneVerificationStartSerializer,
@@ -248,6 +249,7 @@ from .contest_references import contest_catalog, reference_for
 from .practice_search import practice_title, split_season
 from .search_window import SOURCES as SEARCH_SOURCES, SearchWindow
 from .assistant_reporting import NO_SOURCE_MODEL, assistant_stats
+from .moderation_reporting import community_totals, moderation_stats, visible_records
 from .assistant import (
     AssistantProviderError,
     assistant_page_reference,
@@ -5445,22 +5447,50 @@ class MomentUserRestrictionViewSet(viewsets.ModelViewSet):
             payload={"action": "update_restriction"},
         )
 
-    @action(detail=False, methods=["post"], url_path="for-user")
+    @action(detail=False, methods=["get", "post"], url_path="for-user")
+    @transaction.atomic
     def for_user(self, request):
-        user_id = request.data.get("user")
-        username = str(request.data.get("username") or "").strip()
-        target_user = None
-        if user_id:
-            target_user = User.objects.filter(pk=user_id).first()
-        if not target_user and username:
-            target_user = (
-                User.objects.filter(username__iexact=username).first()
-                or User.objects.filter(username__icontains=username).order_by("username").first()
-            )
-        if not target_user:
-            return Response({"detail": "User not found."}, status=status.HTTP_404_NOT_FOUND)
-        restriction, _ = MomentUserRestriction.objects.get_or_create(user=target_user)
-        serializer = self.get_serializer(restriction, data=request.data, partial=True)
+        saving = request.method == "POST"
+        target = MomentRestrictionTargetSerializer(data=request.data if saving else request.query_params)
+        target.is_valid(raise_exception=True)
+        values = target.validated_data
+        username = values.get("username")
+        users = User.objects.all()
+        restrictions = MomentUserRestriction.objects.all()
+        if saving:
+            # The user row also serializes first-time changes with no existing restriction.
+            users = users.select_for_update()
+            restrictions = restrictions.select_for_update()
+        else:
+            users = users.only("id", "username")
+        if values.get("user"):
+            users = users.filter(pk=values["user"])
+        else:
+            users = users.filter(username__iexact=username)
+        matches = list(users.order_by("pk")[:2])
+        if not matches:
+            return Response({"detail": "未找到这个账号，请核对完整用户名或编号。"}, status=404)
+        if len(matches) != 1:
+            return Response({"detail": "匹配到多个账号，请改用用户编号。"}, status=409)
+        account = matches[0]
+        if username and account.username.casefold() != username.casefold():
+            return Response({"detail": "账号信息不一致，请重新载入后核对。"}, status=409)
+        restrictions = restrictions.filter(user=account)
+        if not saving:
+            return Response({
+                "user": {"id": account.pk, "username": account.username},
+                "restriction": restrictions.values(
+                    "can_post", "can_comment", "can_react", "can_upload_images", "can_enter_hot",
+                    "muted_until", "reason", "updated_at",
+                ).first(),
+            })
+        restriction = restrictions.first()
+        current_version = restriction.updated_at if restriction else None
+        if "base_updated_at" in values and values["base_updated_at"] != current_version:
+            return Response({"detail": "权限已被其他管理员修改，请重新载入并核对。"}, status=409)
+        serializer = self.get_serializer(
+            restriction or MomentUserRestriction(user=account), data=request.data, partial=True,
+        )
         serializer.is_valid(raise_exception=True)
         self.perform_update(serializer)
         return Response(serializer.data)
@@ -5486,70 +5516,11 @@ class MomentOverviewView(APIView):
     permission_classes = [AdminOrSuperAdmin]
 
     def get(self, request):
-        now = timezone.now()
-        day_start = now - timedelta(hours=24)
         settings_obj = MomentSettings.get_solo()
-        return Response(
-            {
-                "settings": MomentSettingsSerializer(settings_obj, context={"request": request}).data,
-                "last_24h": {
-                    "moments": Moment.objects.filter(created_at__gte=day_start).count(),
-                    "published": Moment.objects.filter(
-                        created_at__gte=day_start, status=Moment.Status.PUBLISHED
-                    ).count(),
-                    "pending": Moment.objects.filter(status=Moment.Status.PENDING).count(),
-                    "images": MomentImage.objects.filter(created_at__gte=day_start).count(),
-                    "images_pending": MomentImage.objects.filter(
-                        status=MomentImage.Status.PENDING
-                    ).count(),
-                    "comments": MomentComment.objects.filter(created_at__gte=day_start).count(),
-                    "reports": MomentReport.objects.filter(
-                        created_at__gte=day_start, status=MomentReport.Status.PENDING
-                    ).count(),
-                },
-                "totals": {
-                    "moments": Moment.objects.count(),
-                    "pending": Moment.objects.filter(status=Moment.Status.PENDING).count(),
-                    "hidden": Moment.objects.filter(status=Moment.Status.HIDDEN).count(),
-                    "published": Moment.objects.filter(status=Moment.Status.PUBLISHED).count(),
-                    "images": MomentImage.objects.count(),
-                    "images_pending": MomentImage.objects.filter(
-                        status=MomentImage.Status.PENDING
-                    ).count(),
-                    "images_approved": MomentImage.objects.filter(
-                        status=MomentImage.Status.APPROVED
-                    ).count(),
-                    "images_rejected": MomentImage.objects.filter(
-                        status=MomentImage.Status.REJECTED
-                    ).count(),
-                    "images_hidden": MomentImage.objects.filter(
-                        status=MomentImage.Status.HIDDEN
-                    ).count(),
-                    "image_bytes": MomentImage.objects.aggregate(total=Sum("size_bytes"))["total"] or 0,
-                    "thumbnail_bytes": MomentImage.objects.aggregate(total=Sum("thumbnail_size_bytes"))["total"] or 0,
-                    "comments": MomentComment.objects.count(),
-                    "comments_pending": MomentComment.objects.filter(
-                        status=MomentComment.Status.PENDING
-                    ).count(),
-                    "comments_hidden": MomentComment.objects.filter(
-                        status=MomentComment.Status.HIDDEN
-                    ).count(),
-                    "reports_pending": MomentReport.objects.filter(status=MomentReport.Status.PENDING).count(),
-                    "phone_pending": PhoneVerification.objects.filter(
-                        status=PhoneVerification.Status.PENDING
-                    ).count(),
-                    "phone_verified": PhoneVerification.objects.filter(
-                        status=PhoneVerification.Status.VERIFIED
-                    ).count(),
-                    "real_name_pending": RealNameVerification.objects.filter(
-                        status=RealNameVerification.Status.PENDING
-                    ).count(),
-                    "real_name_verified": RealNameVerification.objects.filter(
-                        status=RealNameVerification.Status.VERIFIED
-                    ).count(),
-                },
-            }
-        )
+        return Response({
+            "settings": MomentSettingsSerializer(settings_obj, context={"request": request}).data,
+            **community_totals(),
+        })
 
 
 class RegisterPhoneCodeView(APIView):
@@ -12765,62 +12736,25 @@ class AIModerationConfigViewSet(viewsets.ModelViewSet):
         url_path="stats",
     )
     def stats(self, request):
-        now = timezone.now()
-        day_start = now - timedelta(hours=24)
-        week_start = now - timedelta(days=7)
-        queryset = AIModerationRecord.objects.all()
-        if not is_qa_module_enabled():
-            queryset = queryset.exclude(
-                target_type__in={
-                    AIModerationRecord.TargetType.QUESTION,
-                    AIModerationRecord.TargetType.ANSWER,
-                }
-            )
-        last_24h = queryset.filter(created_at__gte=day_start)
-        last_7d = queryset.filter(created_at__gte=week_start)
-        by_type = list(
-            last_7d.values("target_type").annotate(total=Count("id")).order_by("target_type")
-        )
-        by_decision = list(
-            last_7d.values("decision").annotate(total=Count("id")).order_by("decision")
-        )
-        return Response(
-            {
-                "last_24h": {
-                    "total": last_24h.count(),
-                    "approved": last_24h.filter(decision=AIModerationRecord.Decision.APPROVE).count(),
-                    "rejected": last_24h.filter(decision=AIModerationRecord.Decision.REJECT).count(),
-                    "manual": last_24h.filter(decision=AIModerationRecord.Decision.MANUAL).count(),
-                    "errors": last_24h.filter(decision=AIModerationRecord.Decision.ERROR).count(),
-                    "tokens": int(last_24h.aggregate(total=Sum("total_tokens")).get("total") or 0),
-                },
-                "last_7d": {
-                    "total": last_7d.count(),
-                    "approved": last_7d.filter(decision=AIModerationRecord.Decision.APPROVE).count(),
-                    "rejected": last_7d.filter(decision=AIModerationRecord.Decision.REJECT).count(),
-                    "manual": last_7d.filter(decision=AIModerationRecord.Decision.MANUAL).count(),
-                    "errors": last_7d.filter(decision=AIModerationRecord.Decision.ERROR).count(),
-                    "tokens": int(last_7d.aggregate(total=Sum("total_tokens")).get("total") or 0),
-                },
-                "by_type": by_type,
-                "by_decision": by_decision,
-            }
-        )
+        records = visible_records(AIModerationRecord.objects.all(), qa_enabled=is_qa_module_enabled())
+        return Response(moderation_stats(records))
 
 
 class AIModerationRecordViewSet(viewsets.ReadOnlyModelViewSet):
     serializer_class = AIModerationRecordSerializer
-    queryset = AIModerationRecord.objects.select_related("config", "author").all()
+    queryset = AIModerationRecord.objects.select_related("config", "author").defer(
+        "raw_response", "content_fingerprint", "config__api_key_encrypted",
+    )
     permission_classes = [AdminOrSuperAdmin]
 
     def get_queryset(self):
-        queryset = super().get_queryset()
-        if not is_qa_module_enabled():
-            queryset = queryset.exclude(
-                target_type__in={
-                    AIModerationRecord.TargetType.QUESTION,
-                    AIModerationRecord.TargetType.ANSWER,
-                }
+        queryset = visible_records(super().get_queryset(), qa_enabled=is_qa_module_enabled())
+        retry_state = self.request.query_params.get("retry_state")
+        if retry_state in AIModerationRecord.RetryState.values:
+            queryset = queryset.filter(retry_state=retry_state)
+        if self.request.query_params.get("due") == "1":
+            queryset = queryset.filter(
+                retry_state=AIModerationRecord.RetryState.QUEUED, next_retry_at__lte=timezone.now(),
             )
         target_type = self.request.query_params.get("target_type")
         if target_type in dict(AIModerationRecord.TargetType.choices):

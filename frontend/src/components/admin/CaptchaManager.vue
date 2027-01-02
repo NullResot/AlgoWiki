@@ -1,10 +1,7 @@
 <template>
   <section class="manager-stack">
     <header class="section-head">
-      <div>
-        <h2>验证码管理</h2>
-        <p class="meta">查看 Turnstile、人机验证、二次验证配置状态和验证码审计日志。</p>
-      </div>
+      <h2>服务状态</h2>
       <button class="btn" type="button" :disabled="loading" @click="loadAll">
         {{ loading ? "刷新中..." : "刷新验证码状态" }}
       </button>
@@ -60,7 +57,7 @@
     </div>
 
     <div class="toolbar">
-      <select v-model="windowHours" class="select" @change="loadSummary">
+      <select v-model="windowHours" class="select" aria-label="验证统计时段" @change="loadSummary">
         <option :value="6">最近 6 小时</option>
         <option :value="24">最近 24 小时</option>
         <option :value="72">最近 72 小时</option>
@@ -85,7 +82,7 @@
         <span>失败</span>
       </div>
       <div class="summary-item">
-        <strong>{{ successRate }}%</strong>
+        <strong>{{ summary.totals?.all ? successRate + "%" : "—" }}</strong>
         <span>成功率</span>
       </div>
       <div class="summary-item">
@@ -146,18 +143,18 @@
     </section>
 
     <div class="toolbar">
-      <select v-model="filters.scene" class="select" @change="loadLogs(1, false)">
+      <select v-model="filters.scene" aria-label="验证场景" class="select" @change="loadLogs(1, false)">
         <option value="">全部场景</option>
         <option v-for="item in sceneOptions" :key="item.key" :value="item.key">
           {{ item.label }}
         </option>
       </select>
-      <select v-model="filters.result" class="select" @change="loadLogs(1, false)">
+      <select v-model="filters.result" aria-label="验证结果" class="select" @change="loadLogs(1, false)">
         <option value="">全部结果</option>
         <option value="success">验证通过</option>
         <option value="failed">验证失败</option>
       </select>
-      <select v-model="filters.error_code" class="select" @change="loadLogs(1, false)">
+      <select v-model="filters.error_code" aria-label="错误类型" class="select" @change="loadLogs(1, false)">
         <option value="">全部错误</option>
         <option value="CAPTCHA_REQUIRED">缺少验证凭证</option>
         <option value="CAPTCHA_INVALID">验证未通过</option>
@@ -165,12 +162,12 @@
         <option value="CAPTCHA_PROVIDER_ERROR">上游服务异常</option>
         <option value="CAPTCHA_DUPLICATED">凭证重复提交</option>
       </select>
-      <input v-model="filters.user" class="input" placeholder="用户 ID / 用户名" @keyup.enter="loadLogs(1, false)" />
-      <input v-model="filters.ip" class="input" placeholder="IP 地址" @keyup.enter="loadLogs(1, false)" />
-      <input v-model="filters.target_type" class="input" placeholder="目标类型" @keyup.enter="loadLogs(1, false)" />
-      <input v-model="filters.search" class="input grow" placeholder="错误信息 / UA / target hash" @keyup.enter="loadLogs(1, false)" />
-      <input v-model="filters.start_at" class="input" type="datetime-local" />
-      <input v-model="filters.end_at" class="input" type="datetime-local" />
+      <input v-model="filters.user" aria-label="用户编号或用户名" class="input" placeholder="用户编号或用户名" @keyup.enter="loadLogs(1, false)" />
+      <input v-model="filters.ip" aria-label="IP 地址" class="input" placeholder="IP 地址" @keyup.enter="loadLogs(1, false)" />
+      <input v-model="filters.target_type" aria-label="目标类型" class="input" placeholder="目标类型" @keyup.enter="loadLogs(1, false)" />
+      <input v-model="filters.search" aria-label="搜索验证日志" class="input grow" placeholder="错误信息、浏览器或目标摘要" @keyup.enter="loadLogs(1, false)" />
+      <label class="time-filter">开始时间<input v-model="filters.start_at" class="input" type="datetime-local" /></label>
+      <label class="time-filter">结束时间<input v-model="filters.end_at" class="input" type="datetime-local" /></label>
       <button class="btn" type="button" :disabled="logsLoading" @click="loadLogs(1, false)">
         {{ logsLoading ? "筛选中..." : "筛选" }}
       </button>
@@ -180,7 +177,8 @@
       <button class="btn" type="button" :disabled="logsLoading" @click="resetFilters">重置</button>
     </div>
 
-    <p class="meta">共 {{ meta.count }} 条验证码日志</p>
+    <p v-if="logsError" role="alert">{{ logsError }}</p>
+    <p v-else class="meta">共 {{ meta.count }} 条验证码日志</p>
 
     <div v-if="(loading || logsLoading) && !logs.length" class="loading-box">
       <SkeletonBlock :lines="3" :line-height="18" label="正在加载验证码日志" />
@@ -217,8 +215,12 @@ import { computed, onMounted, reactive, ref } from "vue";
 import SkeletonBlock from "../SkeletonBlock.vue";
 import api from "../../services/api";
 import { useUiStore } from "../../stores/ui";
+import { useRequestControllers } from "../../composables/useRequestControllers";
 
 const ui = useUiStore();
+const requests = useRequestControllers();
+const logsError = ref("");
+let previousFilters = "";
 
 const loading = ref(false);
 const summaryLoading = ref(false);
@@ -316,35 +318,52 @@ async function loadOverview() {
 }
 
 async function loadSummary() {
+  const request = requests.replace("summary");
   summaryLoading.value = true;
   try {
     const { data } = await api.get("/captcha-audit-logs/summary/", {
-      params: { window_hours: windowHours.value },
+      params: { window_hours: windowHours.value }, signal: request.signal,
     });
+    if (!requests.isCurrent("summary", request)) return;
     summary.value = data || null;
     if (data?.config) {
       overview.value = { ...(overview.value || {}), config: data.config };
     }
   } catch (error) {
+    if (!requests.isCurrent("summary", request)) return;
+    summary.value = null;
     ui.error(getErrorText(error, "验证码统计加载失败"));
   } finally {
-    summaryLoading.value = false;
+    if (requests.release("summary", request)) summaryLoading.value = false;
   }
 }
 
 async function loadLogs(page = 1, append = false) {
+  const current = JSON.stringify(buildLogParams());
+  if (append && current !== previousFilters) return loadLogs();
+  const request = requests.replace("logs");
   logsLoading.value = true;
+  logsError.value = "";
   try {
-    const { data } = await api.get("/captcha-audit-logs/", { params: buildLogParams(page) });
+    const { data } = await api.get("/captcha-audit-logs/", {
+      params: buildLogParams(page), signal: request.signal,
+    });
+    if (!requests.isCurrent("logs", request)) return;
+    previousFilters = current;
     const { results, count } = unpackListPayload(data);
     logs.value = append ? appendUniqueById(logs.value, results) : results;
     meta.count = count;
     meta.page = page;
     meta.hasMore = logs.value.length < count;
   } catch (error) {
-    ui.error(getErrorText(error, "验证码日志加载失败"));
+    if (!requests.isCurrent("logs", request)) return;
+    if (!append) {
+      logs.value = [];
+      meta.hasMore = false;
+    }
+    logsError.value = getErrorText(error, "验证码日志加载失败，请重试。");
   } finally {
-    logsLoading.value = false;
+    if (requests.release("logs", request)) logsLoading.value = false;
   }
 }
 
@@ -451,6 +470,8 @@ onMounted(() => {
 
 <style scoped>
 .manager-stack {
+  min-width: 0;
+  overflow-wrap: anywhere;
   display: grid;
   gap: 12px;
 }
@@ -462,6 +483,10 @@ onMounted(() => {
   gap: 8px;
   align-items: center;
 }
+
+.section-head h2 { margin: 0; font-size: 1.05rem; }
+.time-filter { display: grid; gap: 5px; font-size: .85rem; color: var(--text-soft); }
+.toolbar > *, .time-filter .input { min-width: 0; max-width: 100%; }
 
 .section-head {
   justify-content: space-between;
@@ -622,6 +647,7 @@ onMounted(() => {
 }
 
 @media (max-width: 720px) {
+  .time-filter { width: 100%; }
   .status-panel {
     display: grid;
   }
