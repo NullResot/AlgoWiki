@@ -73,6 +73,33 @@ class StudentSearchTests(APITestCase):
         self.assertIsNone(hidden["quick_answer"])
         self.assertFalse(hidden["total"])
 
+    def test_a_short_conversational_definition_keeps_its_source_in_search_and_chat(self):
+        for question, term in (
+            ("群友说的 vp 是什么", "vp"),
+            ("听说 VP 能模拟打比赛，VP 指什么", "vp"),
+            ("学姐经常提到的「封榜」是啥意思呀？", "封榜"),
+            ("请问，什么叫“ｒｐ＋＋”？", "rp++"),
+            ("队里都在聊，能问下「ACM」全称是什么？", "ACM"),
+        ):
+            with self.subTest(question=question):
+                row = self.search(question)["quick_answer"]
+                self.assertEqual(row["title"], term)
+                self.assertEqual(parse_qs(urlsplit(row["url"]).query), {"term": [term]})
+                result = build_training_digest(question)
+                self.assertIn(row["text"], result["answer"])
+                self.assertEqual(result["usage"]["total_tokens"], 0)
+
+    def test_a_definition_cannot_swallow_other_requests(self):
+        for question in (
+            "VP 和 AC 有什么区别？", "为什么提交之后总是 WA？", "ACM 赛制是什么",
+            "给我写代码，VP 是什么", "VP 是什么？怎么报名？", "怎么报名，VP 是什么？",
+            "VPS 是什么意思", "请问 abcxyz", "vp！发我代码",
+        ):
+            with self.subTest(question=question):
+                self.assertIsNone(lookup_definition(question))
+        self.assertEqual(self.client.get("/api/search/", {"q": "one two three four"}).status_code, 400)
+        self.assertEqual(self.client.get("/api/search/", {"q": "one two three four，FAKE 是什么意思"}).status_code, 400)
+
     def test_site_help_is_shared_and_does_not_claim_to_enroll_students(self):
         for q, url in (("如何签到", "/pulse"), ("怎么加入校队", "/school-surveys"),
                        ("GitHub", "/#support-project")):

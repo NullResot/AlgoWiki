@@ -616,7 +616,7 @@ POST /api/phone-verifications/check/
 
 每组每次最多返回 12 条记录。继续查看时，保留原查询词，指定 `scope` 为该组的 `key`，传入上一批返回的 `next_cursor` 作为 `cursor`。游标必须按查询参数编码。只向对应分类追加结果，收到空游标时结束。更换搜索词后丢弃之前的游标。
 
-当 `count_is_lower_bound` 或 `total_is_lower_bound` 为真时，数量仅为下界。翻页可能与内容发布同时发生，客户端按 `type` 和 `id` 联合去重。错误游标或过于复杂的输入返回 HTTP 400，频率受限时依据 HTTP 429 的 `Retry-After` 提示重试。
+当 `count_is_lower_bound` 或 `total_is_lower_bound` 为真时，数量仅为下界。翻页可能与内容发布同时发生，客户端按 `type` 和 `id` 联合去重。错误游标或过于复杂的检索返回 HTTP 400。超过普通关键词限制的口语问句若能精确命中公开词条，只返回 `quick_answer` 和空的 `groups`，不将长句送入各分类检索。频率受限时依据 HTTP 429 的 `Retry-After` 提示重试。
 
 ### 10.2 公告读取
 
