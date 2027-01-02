@@ -28,7 +28,7 @@
           <RouterLink v-if="calendar" :to="calendar">全部赛历</RouterLink>
         </header>
         <div v-if="loading" class="schedule-state" role="status">正在获取比赛时间…</div>
-        <div v-else-if="failure" class="schedule-state">
+        <div v-else-if="failure && !events.length" class="schedule-state">
           <p>暂时无法获取赛程</p>
           <button type="button" class="btn" @click="loadOverview">重新加载</button>
         </div>
@@ -53,7 +53,11 @@
           <p>近期还没有已公布的线上赛。</p>
           <RouterLink v-if="archive" :to="archive">查阅往届赛事资料</RouterLink>
         </div>
-        <p v-if="events.length" class="timezone">北京时间，点日历图标可保存赛程</p>
+        <p v-if="failure && events.length" class="timezone" role="status">
+          更新未完成，仍显示上次读取的赛程。
+          <button type="button" @click="loadOverview">重试</button>
+        </p>
+        <p v-else-if="events.length" class="timezone">北京时间，点日历图标可保存赛程</p>
       </section>
     </div>
 
@@ -107,6 +111,7 @@ import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from "vu
 import { RouterLink, useRouter } from "vue-router";
 import { useAuthStore } from "../stores/auth";
 import { useCompetitionZoneNav } from "../composables/useCompetitionZoneNav";
+import { useContestClock } from "../composables/useContestClock";
 import { useSectionNav } from "../composables/useSectionNav";
 import { getShanghaiDateKey } from "../features/pulse/pulseState";
 import { contestTime, contestUrl } from "../utils/contestCalendar";
@@ -128,13 +133,16 @@ const calendar = computed(() => zoneRoute(competitionZoneNav.value, "calendar"))
 const archive = computed(() => zoneRoute(competitionZoneNav.value, "practice"));
 const resume = shallowRef<Guide | null>(null);
 const guides = shallowRef<Guide[]>([]);
-const events = shallowRef<Contest[]>([]);
-const today = ref(getShanghaiDateKey());
+const schedule = shallowRef<Contest[]>([]);
+const tick = useContestClock(schedule);
+const today = computed(() => getShanghaiDateKey(new Date(tick.value)));
+const events = computed(() => schedule.value
+  .filter(item => Date.parse(item.end_time) > tick.value)
+  .map(item => ({ ...item, status: Date.parse(item.start_time) <= tick.value ? "ongoing" : "upcoming" })));
 const loading = ref(true);
 const failure = ref(false);
 const keyword = ref("");
 let controller: AbortController | undefined;
-let clock: number | undefined;
 
 function search() {
   const q = keyword.value.trim();
@@ -179,7 +187,7 @@ async function loadOverview() {
     const { data } = await api.get("/training/overview/", { signal: task.signal });
     if (task.signal.aborted) return;
     guides.value = Array.isArray(data?.guides) ? data.guides : [];
-    events.value = (Array.isArray(data?.upcoming) ? data.upcoming : [])
+    schedule.value = (Array.isArray(data?.upcoming) ? data.upcoming : [])
       .filter((item: Contest) => Date.parse(item.end_time) > Date.now() && Number.isFinite(Date.parse(item.start_time))).slice(0, 3);
   } catch {
     if (!task.signal.aborted) failure.value = true;
@@ -191,27 +199,17 @@ async function loadOverview() {
   }
 }
 
-function checkAgenda() {
-  if (document.hidden) return;
-  const now = Date.now();
-  today.value = getShanghaiDateKey(new Date(now));
+watch(tick, (now, previous) => {
   if (controller || failure.value) return;
-  const changed = events.value.some((item) =>
-    Date.parse(item.end_time) <= now || (item.status === "upcoming" && Date.parse(item.start_time) <= now)
-  );
-  if (changed) loadOverview();
-}
+  const expired = schedule.value.some((item) => {
+    const end = Date.parse(item.end_time);
+    return previous < end && end <= now;
+  });
+  if (expired || getShanghaiDateKey(new Date(previous)) !== today.value) loadOverview();
+});
 
-onMounted(() => {
-  loadOverview();
-  clock = window.setInterval(checkAgenda, 60000);
-  document.addEventListener("visibilitychange", checkAgenda);
-});
-onBeforeUnmount(() => {
-  controller?.abort();
-  window.clearInterval(clock);
-  document.removeEventListener("visibilitychange", checkAgenda);
-});
+onMounted(loadOverview);
+onBeforeUnmount(() => controller?.abort());
 </script>
 
 <style scoped>

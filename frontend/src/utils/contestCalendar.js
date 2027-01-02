@@ -1,5 +1,20 @@
 import { sanitizeHref } from "./url.js";
 
+// Wake for the next visible change instead of waiting another full polling
+// interval after a contest starts, ends, or Beijing rolls over to a new day.
+export function nextCalendarDelay(events, now) {
+  const day = 24 * 60 * 60 * 1000;
+  const untilMidnight = day - ((now + 8 * 60 * 60 * 1000) % day);
+  let delay = Math.min(60000, untilMidnight);
+  for (const event of events || []) {
+    for (const value of [event.start_time, event.end_time]) {
+      const remaining = Date.parse(value) - now;
+      if (remaining > 0 && remaining < delay) delay = remaining;
+    }
+  }
+  return delay;
+}
+
 function shanghaiParts(value) {
   if (value == null || value === "") return null;
   const shifted = new Date(new Date(value).getTime() + 8 * 3600 * 1000);
