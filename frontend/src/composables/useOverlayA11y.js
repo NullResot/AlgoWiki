@@ -162,7 +162,7 @@ export function useOverlayA11y(isOpenOrOptions, onCloseArg, optionsArg = {}) {
     () => Boolean(typeof isOpen === "function" ? isOpen() : isOpen?.value),
     (open) => {
       if (open) activate();
-      else deactivate(true);
+      else deactivate(config.restoreFocus !== false);
     },
     { immediate: true }
   );

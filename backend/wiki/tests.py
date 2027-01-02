@@ -9422,6 +9422,20 @@ class AssistantApiTests(APITestCase):
         self.assertEqual(usage.request_count, 1)
         self.assertEqual(usage.token_count, 0)
 
+    def test_selected_calendar_event_is_a_public_source_and_never_needs_the_provider(self):
+        path = f"/competitions?tab=calendar&event={self.calendar_event.pk}"
+        with patch("wiki.views.invoke_assistant_completion") as provider:
+            for message in ("这场比赛几点结束？", "CF Round 999 几点开赛？"):
+                response = self.client.post(
+                    "/api/assistant/chat/", {"message": message, "current_path": path}, format="json",
+                )
+                self.assertEqual(response.status_code, 200)
+                self.assertIn("北京时间", response.data["answer"])
+                self.assertEqual(response.data["model"], "builtin-competition-brief")
+                self.assertEqual(response.data["sources"][0]["url"], path)
+                self.assertEqual(response.data["usage"]["total_tokens"], 0)
+            provider.assert_not_called()
+
     def test_recent_competition_query_uses_builtin_digest_without_calling_provider(
         self,
     ):

@@ -26,9 +26,16 @@ export function searchProblem(status) {
 }
 
 export function withoutDefinition(group, answer) {
-  if (group.key !== "wiki" || answer?.kind !== "glossary") return group;
-  const source = answer.url.split("?")[0];
-  const results = group.results.filter(item => item.url !== source);
+  let results;
+  if (group.key === "wiki" && answer?.kind === "glossary") {
+    const source = answer.url.split("?")[0];
+    results = group.results.filter(item => item.url !== source);
+  } else if (group.key === "competitions" && answer?.kind === "calendar") {
+    const events = new Set(answer.events.map(item => item.id));
+    results = group.results.filter(item => item.type !== "competition_calendar" || !events.has(item.id));
+  } else {
+    return group;
+  }
   const removed = group.results.length - results.length;
   return removed ? { ...group, results, count: Math.max(0, Number(group.count) - removed) } : group;
 }

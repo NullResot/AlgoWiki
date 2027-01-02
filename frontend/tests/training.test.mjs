@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { calendarFile, calendarInstant, calendarPeriod, contestTime, contestUrl } from "../src/utils/contestCalendar.js";
+import { calendarFile, calendarInstant, calendarPeriod, calendarRange, contestTime, contestUrl } from "../src/utils/contestCalendar.js";
 import { getShanghaiDateKey } from "../src/features/pulse/pulseState.js";
 import { matchesProgress, practiceParams, readPracticeFilters } from "../src/utils/practiceFilters.js";
 import {
@@ -112,6 +112,11 @@ test("the agenda and full calendar use Beijing time even across local midnight a
   const event = { start_time: "2026-12-31T15:35:00Z", end_time: "2026-12-31T17:35:00Z" };
   assert.deepEqual(calendarPeriod(event, now), { day: "12/31 今天", hours: "23:35 – 2027/01/01 01:35" });
   assert.equal(calendarInstant(event.end_time), "2027-01-01 01:35");
+  assert.equal(calendarRange(event), "2026-12-31 23:35 – 2027-01-01 01:35");
+  assert.equal(calendarRange({ start_time: "2027-01-02T12:00:00Z", end_time: "2027-01-02T13:40:00Z" }),
+    "2027-01-02 20:00 – 21:40");
+  assert.equal(calendarRange({ start_time: "2027-01-02T12:00:00Z" }), "2027-01-02 20:00");
+  assert.equal(calendarRange(null), "时间待确认");
   const upcoming = { start_time: "2027-01-01T20:00:00+08:00", end_time: "2027-01-01T21:40:00+08:00" };
   assert.deepEqual(calendarPeriod(upcoming, now), { day: "2027/01/01 明天", hours: "20:00 – 21:40" });
   assert.equal(calendarPeriod(upcoming, Date.parse(event.end_time)).day, "01/01 今天");

@@ -13,6 +13,13 @@ export function calendarInstant(value) {
   return parts ? `${parts.date} ${parts.clock}` : "时间待确认";
 }
 
+export function calendarRange(event) {
+  const start = shanghaiParts(event?.start_time);
+  const end = shanghaiParts(event?.end_time);
+  if (!start || !end) return calendarInstant(event?.start_time);
+  return start.date + " " + start.clock + " – " + (end.date === start.date ? "" : end.date + " ") + end.clock;
+}
+
 export function calendarPeriod(event, now = Date.now()) {
   const start = shanghaiParts(event.start_time);
   const end = shanghaiParts(event.end_time);
