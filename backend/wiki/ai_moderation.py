@@ -1,6 +1,7 @@
 import hashlib
 import http.client
 import json
+import logging
 import re
 import time
 import urllib.error
@@ -8,7 +9,7 @@ import urllib.request
 from datetime import datetime, time as datetime_time, timedelta
 from urllib.parse import urlparse
 
-from django.db import connection, transaction
+from django.db import DatabaseError, transaction
 from django.db.models import Count, F, Q, Sum
 from django.utils import timezone
 
@@ -32,6 +33,11 @@ from .security import (
     validate_outbound_ai_base_url,
 )
 
+
+logger = logging.getLogger("algowiki.api")
+# An individual provider call is configured for at most 120 seconds. Allow
+# extra time for I/O and cleanup before handing an interrupted job to a human.
+REVIEW_CLAIM_TIMEOUT = timedelta(minutes=10)
 
 TARGET_TYPE_ENABLED_FIELD = {
     AIModerationRecord.TargetType.COMMENT: "comment_enabled",
@@ -835,47 +841,91 @@ def _apply_record_decision(record, instance, target_type):
     return record
 
 
-def retry_ai_moderation_record(record):
+def _update_retry(record, **changes):
+    # A timed-out worker must not reclaim an item that has already been
+    # handed to a moderator, even when its original provider call finishes.
+    updated = AIModerationRecord.objects.filter(
+        pk=record.pk, retry_state=record.retry_state,
+        last_attempt_at=record.last_attempt_at, next_retry_at=record.next_retry_at,
+    ).update(**changes)
+    if updated:
+        for name, value in changes.items():
+            setattr(record, name, value)
+    return bool(updated)
+
+
+def _close_retry(record, reason):
+    return _update_retry(
+        record,
+        status=AIModerationRecord.Status.SKIPPED,
+        retry_state=AIModerationRecord.RetryState.FINISHED,
+        next_retry_at=None, error_message=reason,
+    )
+
+
+def _handoff_interrupted(record):
+    if record.retry_state != AIModerationRecord.RetryState.PROCESSING:
+        return False
     instance = _target_instance(record.target_type, record.target_id)
     if not instance or not _is_pending_target(instance, record.target_type):
-        record.status = AIModerationRecord.Status.SKIPPED
-        record.retry_state = AIModerationRecord.RetryState.FINISHED
-        record.next_retry_at = None
-        record.error_message = "Target is missing or no longer pending review."
-        record.save(
-            update_fields=["status", "retry_state", "next_retry_at", "error_message"]
-        )
+        return _close_retry(record, "Target is missing or no longer pending review.")
+    # A provider might have received the request. Keep the target pending
+    # and do not dispatch or notify a second time for an uncertain outcome.
+    return _update_retry(
+        record,
+        status=AIModerationRecord.Status.PENDING_REVIEW,
+        retry_state=AIModerationRecord.RetryState.FINISHED,
+        next_retry_at=None,
+        summary="上一次审核中断，内容保留给人工复核。",
+        error_message="Moderation processing interrupted.",
+    )
+
+
+def _claim_expired(record):
+    return (
+        record.retry_state == AIModerationRecord.RetryState.PROCESSING
+        and (record.last_attempt_at or record.created_at) <= timezone.now() - REVIEW_CLAIM_TIMEOUT
+    )
+
+
+def retry_ai_moderation_record(record):
+    if record.retry_state == AIModerationRecord.RetryState.FINISHED:
+        return record
+    if _claim_expired(record):
+        _handoff_interrupted(record)
+        return record
+    instance = _target_instance(record.target_type, record.target_id)
+    if not instance or not _is_pending_target(instance, record.target_type):
+        _close_retry(record, "Target is missing or no longer pending review.")
         return record
 
     current_fingerprint = content_fingerprint(instance, record.target_type)
     if record.content_fingerprint != current_fingerprint:
-        record.status = AIModerationRecord.Status.SKIPPED
-        record.retry_state = AIModerationRecord.RetryState.FINISHED
-        record.next_retry_at = None
-        record.error_message = "Target content changed after this review was queued."
-        record.save(
-            update_fields=["status", "retry_state", "next_retry_at", "error_message"]
-        )
-        _create_record(
-            config=record.config,
-            instance=instance,
-            target_type=record.target_type,
-            decision=AIModerationRecord.Decision.ERROR,
-            risk_level=AIModerationRecord.RiskLevel.ERROR,
-            status=AIModerationRecord.Status.ERROR,
-            summary="内容已更新，等待重新审核",
-            retry_state=AIModerationRecord.RetryState.QUEUED,
-            next_retry_at=timezone.now(),
-            fingerprint=current_fingerprint,
-        )
+        with transaction.atomic():
+            if not _close_retry(record, "Target content changed after this review was queued."):
+                return record
+            _create_record(
+                config=record.config,
+                instance=instance,
+                target_type=record.target_type,
+                decision=AIModerationRecord.Decision.ERROR,
+                risk_level=AIModerationRecord.RiskLevel.ERROR,
+                status=AIModerationRecord.Status.ERROR,
+                summary="内容已更新，等待重新审核",
+                retry_state=AIModerationRecord.RetryState.QUEUED,
+                next_retry_at=timezone.now(),
+                fingerprint=current_fingerprint,
+            )
         return record
 
     config = record.config or AIModerationConfig.objects.order_by("id").first()
     if (not config or not config.is_enabled or not config.has_api_key
             or not getattr(config, TARGET_TYPE_ENABLED_FIELD.get(record.target_type, ""), False)):
-        record.retry_state = AIModerationRecord.RetryState.QUEUED
-        record.next_retry_at = timezone.now() + _retry_delay(record.attempt_count + 1)
-        record.save(update_fields=["retry_state", "next_retry_at"])
+        _update_retry(
+            record,
+            retry_state=AIModerationRecord.RetryState.QUEUED,
+            next_retry_at=timezone.now() + _retry_delay(record.attempt_count + 1),
+        )
         return record
 
     result = _evaluate_target(
@@ -884,37 +934,60 @@ def retry_ai_moderation_record(record):
         record.target_type,
         prior_attempt_count=record.attempt_count,
     )
-    record.status = AIModerationRecord.Status.SKIPPED
-    record.retry_state = AIModerationRecord.RetryState.FINISHED
-    record.next_retry_at = None
-    record.error_message = "Superseded by retry record."
-    record.save(
-        update_fields=["status", "retry_state", "next_retry_at", "error_message"]
-    )
-    return _apply_record_decision(result, instance, record.target_type)
+    with transaction.atomic():
+        if _claim_expired(record):
+            _handoff_interrupted(record)
+            _close_retry(result, "Review exceeded processing deadline.")
+            return result
+        if not _close_retry(record, "Superseded by retry record."):
+            _close_retry(result, "Review already handed off.")
+            return result
+        return _apply_record_decision(result, instance, record.target_type)
 
 
 def process_due_ai_moderation_records(*, limit=50):
     limit = max(1, min(int(limit or 50), 500))
-    with transaction.atomic():
-        queryset = AIModerationRecord.objects.filter(
-            retry_state=AIModerationRecord.RetryState.QUEUED,
-            next_retry_at__lte=timezone.now(),
-        ).order_by("next_retry_at", "id")
-        if connection.features.has_select_for_update:
-            queryset = queryset.select_for_update(
-                skip_locked=connection.features.has_select_for_update_skip_locked
-            )
-        record_ids = list(queryset.values_list("id", flat=True)[:limit])
-        if record_ids:
-            AIModerationRecord.objects.filter(id__in=record_ids).update(
-                retry_state=AIModerationRecord.RetryState.PROCESSING
-            )
-
-    for record in AIModerationRecord.objects.filter(id__in=record_ids).order_by("id"):
-        retry_ai_moderation_record(record)
-    return len(record_ids)
-
+    state = AIModerationRecord.RetryState
+    now = timezone.now()
+    cutoff = now - REVIEW_CLAIM_TIMEOUT
+    stale = AIModerationRecord.objects.filter(retry_state=state.PROCESSING).filter(
+        Q(last_attempt_at__lte=cutoff)
+        | Q(last_attempt_at__isnull=True, created_at__lte=cutoff)
+    ).order_by("id")[:limit]
+    processed = sum(_handoff_interrupted(record) for record in stale)
+    due = AIModerationRecord.objects.filter(
+        retry_state=state.QUEUED, next_retry_at__lte=now,
+    )
+    candidates = list(
+        due.order_by("next_retry_at", "id").values_list("id", flat=True)[:limit - processed]
+    )
+    for pk in candidates:
+        # Atomically claim just the next record. Independent workers can race
+        # on the same list; only the one that changed this row may dispatch.
+        claimed_at = timezone.now()
+        if not due.filter(pk=pk).update(
+            retry_state=state.PROCESSING, last_attempt_at=claimed_at, next_retry_at=None,
+        ):
+            continue
+        record = AIModerationRecord.objects.filter(pk=pk, retry_state=state.PROCESSING).first()
+        if not record:
+            continue
+        try:
+            retry_ai_moderation_record(record)
+        except DatabaseError:
+            raise
+        except Exception as exc:
+            # Do not log request bodies, private reviews or provider responses.
+            logger.error("Moderation retry interrupted record=%s type=%s", pk, type(exc).__name__)
+            # A failed atomic apply can leave the Python instance ahead of
+            # the rolled-back row. Only hand off this specific claim.
+            current = AIModerationRecord.objects.filter(
+                pk=pk, retry_state=state.PROCESSING, last_attempt_at=claimed_at
+            ).first()
+            if current:
+                _handoff_interrupted(current)
+        processed += 1
+    return processed
 
 def apply_ai_moderation_to_pending(instance, target_type):
     target_type = str(target_type or "").strip()
