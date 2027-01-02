@@ -15,6 +15,12 @@ function key(text) {
   return text.normalize("NFKC").toLowerCase().replace(/\s+/gu, "");
 }
 
+export function sharedTerm(entries, value) {
+  if (typeof value !== "string" || !value.trim() || value.length > 80) return "";
+  const wanted = value.trim().normalize("NFKC").toLowerCase();
+  return entries.find(entry => entry.term.normalize("NFKC").toLowerCase() === wanted)?.term || "";
+}
+
 /** Work on the final, sanitized reader DOM. Never rewrite an author's Markdown. */
 export function indexGlossary(root, title) {
   const entries = [];

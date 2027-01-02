@@ -1700,9 +1700,13 @@ class ArticleContributorSerializer(serializers.Serializer):
 
 class ArticleDetailSerializer(ArticleSerializer):
     contributors = serializers.SerializerMethodField()
+    can_share = serializers.SerializerMethodField()
 
     class Meta(ArticleSerializer.Meta):
-        fields = [*ArticleSerializer.Meta.fields, "contributors"]
+        fields = [*ArticleSerializer.Meta.fields, "contributors", "can_share"]
+
+    def get_can_share(self, obj):
+        return obj.status == Article.Status.PUBLISHED and obj.category.is_visible
 
     def get_contributors(self, obj):
         contributor_map = {}
@@ -2914,6 +2918,19 @@ class FriendlyLinkSerializer(serializers.ModelSerializer):
             "updated_at",
         ]
         read_only_fields = ["created_by", "created_at", "updated_at"]
+
+
+class CompetitionNoticeOutlineSerializer(serializers.ModelSerializer):
+    """The notice directory and schedule picker only need the public byline and headings."""
+    created_by = UserPublicSerializer(read_only=True)
+
+    class Meta:
+        model = CompetitionNotice
+        fields = [
+            "id", "title", "series", "year", "stage", "published_at", "created_at",
+            "is_visible", "status", "created_by",
+        ]
+        read_only_fields = fields
 
 
 class CompetitionNoticeSerializer(serializers.ModelSerializer):

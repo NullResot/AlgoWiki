@@ -355,8 +355,15 @@ router.afterEach((to, from, failure) => {
     "not-found": "页面不存在",
   };
   const title = titles[to.name] || (to.meta.requiresManager ? "管理与审核" : "算法竞赛知识库");
-  document.title = title + " · AlgoWiki";
   const isInitialNavigation = !from.name;
+  // Server previews belong to the requested document, not the next SPA route.
+  const initialTitle = isInitialNavigation && document.querySelector('meta[data-aw-head][property="og:title"]')?.content;
+  if (!isInitialNavigation && to.fullPath.split("#")[0] !== from.fullPath.split("#")[0]) {
+    document.querySelectorAll("[data-aw-head]").forEach(node => node.remove());
+  }
+  if (isInitialNavigation || to.fullPath.split("#")[0] !== from.fullPath.split("#")[0]) {
+    document.title = initialTitle || title + " · AlgoWiki";
+  }
   // Vue Router resolves the first component asynchronously. It should be
   // readable as soon as it is available, even on a slow first visit.
   to.meta.animateRoute = !isInitialNavigation;

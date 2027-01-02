@@ -10,6 +10,7 @@
     </details>
     <div v-if="focusedPracticeId" class="practice-actions">
       <RouterLink class="back-link" :to="{ name: 'competitions', query: { tab: route.query.tab } }">‹ 全部往届赛事</RouterLink>
+      <CopyPublicLink v-if="!loadingRows && rows.length === 1" :path="contestPath('practice', rows[0])" label="复制链接，赛事资料" />
     </div>
     <section v-else class="practice-toolbar" aria-label="查找赛事资料">
       <nav class="queues" aria-label="按收藏筛选赛事">
@@ -119,6 +120,7 @@
               <div class="editor-actions">
                 <a v-if="row.otherSource" :href="row.otherSource" target="_blank" rel="noopener noreferrer">原始链接 ↗</a>
                 <RouterLink v-if="!focusedPracticeId" :to="{ name: 'competitions', query: { tab: route.query.tab, ...contestReference(row) } }">单场链接</RouterLink>
+                <CopyPublicLink v-if="!focusedPracticeId" :path="contestPath('practice', row)" :label="'复制链接，' + row.displayName" />
                 <button v-if="auth.isAuthenticated" type="button" class="text-btn" :disabled="proposalEditor?.saving" @click="proposalEditor.open(row)">提交修改</button>
                 <button v-if="auth.isManager" type="button" class="text-btn remove" :disabled="removingRowId === row.id || proposalEditor?.saving" @click="removePracticeRow(row)">
                   {{ removingRowId === row.id ? "删除中…" : "删除" }}
@@ -188,6 +190,8 @@ import { RouterLink, useRoute, useRouter } from "vue-router";
 
 import ContributorsPanel from "./ContributorsPanel.vue";
 import ContestProposalEditor from "./ContestProposalEditor.vue";
+import CopyPublicLink from "./CopyPublicLink.vue";
+import { contestPath } from "../utils/publicLinks";
 import EmptyErrorState from "./EmptyErrorState.vue";
 import SkeletonBlock from "./SkeletonBlock.vue";
 import { useRequestControllers } from "../composables/useRequestControllers";
@@ -239,6 +243,12 @@ const foldedRows = computed(() => {
 });
 const foldedCount = computed(() => rows.value.length - foldedRows.value.length);
 const visibleRows = computed(() => showCopies.value ? rows.value : foldedRows.value);
+watch([rows, () => route.fullPath], () => {
+  if (route.name !== "competitions") return;
+  const row = rows.value.find(item => String(item.id) === String(focusedPracticeId.value));
+  const name = row ? [row.year, row.series?.toUpperCase(), row.displayName].join(" ") + " · " : "";
+  document.title = name + "历年赛事 · AlgoWiki";
+}, { immediate: true, flush: "post" });
 const tabs = computed(() => [
   { key: "all", name: "全部赛事", count: null },
   { key: "saved", name: "我的收藏", count: items.value.length },
@@ -292,6 +302,7 @@ function labelOf(options, key) {
 }
 
 function formatSource(row) {
+  if (row.source_file === "user_proposal" && row.source_section === "user_submission") return "社区投稿";
   return [row.source_file, row.source_section].filter(Boolean).join(" / ");
 }
 

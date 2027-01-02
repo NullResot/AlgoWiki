@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { JSDOM } from "jsdom";
-import { indexGlossary, lookupTerms } from "../src/utils/glossary.js";
+import { indexGlossary, lookupTerms, sharedTerm } from "../src/utils/glossary.js";
 
 const examples = `
   <h2 id="user-content-heading-common">常见术语</h2>
@@ -54,6 +54,11 @@ test("lookups prefer acronyms over substrings and preserve punctuation and full-
   assert.deepEqual(terms(".*"), []);
   assert.deepEqual(terms(" "), []);
   assert.deepEqual(terms("不存在"), []);
+  assert.equal(sharedTerm(entries, " ＶＰ "), "vp");
+  assert.equal(sharedTerm(entries, "RP++"), "rp++");
+  assert.equal(sharedTerm(entries, "关于VP"), "");
+  assert.equal(sharedTerm(entries, ["vp"]), "");
+  assert.equal(sharedTerm(entries, "模拟"), "");
 });
 
 test("other tables, merged cells, nested data and unrelated titles are left alone", () => {

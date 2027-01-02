@@ -20,7 +20,11 @@
     <ul v-if="matches.length">
       <li v-for="entry in matches.slice(0, limit)" :key="entry.index">
         <strong>{{ entry.term }}</strong>
-        <button type="button" :aria-label="'定位原文，' + entry.term" @click="goTo(entry)">定位原文 ↓</button>
+        <div class="term-links">
+          <CopyPublicLink v-if="publicId && entry.term.length <= 80" :path="articlePath(publicId, entry.term)" text="复制词条链接"
+            :label="'复制词条链接，' + entry.term" />
+          <button type="button" :aria-label="'定位原文，' + entry.term" @click="goTo(entry)">定位原文 ↓</button>
+        </div>
         <p>{{ entry.description }}</p>
       </li>
     </ul>
@@ -29,11 +33,14 @@
 
 <script setup>
 import { computed, ref, watch } from "vue";
-import { lookupTerms } from "../utils/glossary";
+import CopyPublicLink from "./CopyPublicLink.vue";
+import { articlePath } from "../utils/publicLinks";
+import { lookupTerms, sharedTerm } from "../utils/glossary";
 import { safeScrollIntoView } from "../utils/motion";
 
 const props = defineProps({
   entries: { type: Array, required: true },
+  publicId: { type: Number, default: null },
   initialTerm: { type: String, default: "" },
 });
 const limit = 5;
@@ -42,7 +49,7 @@ const query = ref("");
 const matches = computed(() => lookupTerms(props.entries, query.value));
 watch([() => props.entries, () => props.initialTerm], () => {
   // A shared link can prefill a published term, never arbitrary search history.
-  query.value = props.entries.find(item => item.term === props.initialTerm)?.term || "";
+  query.value = sharedTerm(props.entries, props.initialTerm);
 }, { immediate: true });
 
 function clear() {
@@ -72,6 +79,7 @@ ul { margin: 8px 0 0; padding: 0 14px; list-style: none; border-left: 3px solid 
 li { display: flex; align-items: center; justify-content: space-between; gap: 2px 12px; flex-wrap: wrap; padding: 8px 0 14px; color: var(--text-strong); overflow-wrap: anywhere; }
 li + li { border-top: 1px solid var(--hairline-strong); }
 strong { font-size: 18px; }
+.term-links { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 li p { flex-basis: 100%; margin: 0; font-size: 15px; line-height: 1.75; }
 @media (max-width: 360px) {
   form { gap: 6px; padding-inline: 9px; }
