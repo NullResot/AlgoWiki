@@ -33,16 +33,41 @@ export function validProgress(rows) {
   });
 }
 
-export function updateGuestProgress(rows, entry, status) {
+export function updateGuestProgress(rows, entry, status, savedAt) {
   const others = rows.filter((item) => bookmarkKey(item) !== bookmarkKey(entry));
   if (!status) return others;
   const { id, year, short_name, source_key } = entry;
-  return validProgress([{ id, year, short_name, source_key, status }, ...others]);
+  const row = { id, year, short_name, source_key, status };
+  if (Number.isSafeInteger(savedAt)) row.saved_at = savedAt;
+  return validProgress([row, ...others]);
+}
+
+export function localContestKey(row) {
+  return JSON.stringify([bookmarkKey(row), row.status, row.saved_at || 0]);
+}
+
+export function localContestOptions(rows) {
+  return rows.map(item => ({
+    key: localContestKey(item), label: item.year + " " + item.short_name, item, disabled: !item.source_key,
+  }));
+}
+
+export function remainingGuestContests(rows, pending, confirmed) {
+  const accepted = new Set(confirmed.map(bookmarkKey));
+  const copied = new Set(pending.filter(row => accepted.has(bookmarkKey(row))).map(localContestKey));
+  return rows.filter(item => !copied.has(localContestKey(item)));
+}
+
+export function localContests(storage = localStorage) {
+  const source = storage.getItem(guestProgressKey);
+  const records = source ? JSON.parse(source) : [];
+  if (!Array.isArray(records)) throw new Error("Invalid contest bookmarks");
+  return validProgress(records).slice(0, 100);
 }
 
 export function readGuestProgress() {
   try {
-    return validProgress(JSON.parse(localStorage.getItem(guestProgressKey))).slice(0, 100);
+    return localContests();
   } catch {
     return [];
   }

@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import api from "../src/services/api.js";
+import { setArticleStar, waitForArticleStars } from "../src/services/articleStars.js";
 import {
   articleBookmarksKey, articleIdentity, localArticles, removeLocalCopies, toggleLocalArticle,
 } from "../src/utils/articleBookmarks.js";
@@ -16,6 +18,35 @@ function browser() {
 function post(id) {
   return { id, created_at: "2027-01-02T10:15:16.233441+08:00", title: "章节 " + id, status: "published", can_share: true };
 }
+
+test("only reads of the same account and article wait for a submitted change", async t => {
+  let done;
+  const response = new Promise(resolve => { done = resolve; });
+  const post = t.mock.method(api, "post", () => response);
+  const saving = setArticleStar(11, 42, true);
+  const account = waitForArticleStars(11);
+  const same = waitForArticleStars(11, 42);
+  assert.deepEqual(await waitForArticleStars(12, 42), []);
+  assert.deepEqual(await waitForArticleStars(11, 43), []);
+  assert.deepEqual(post.mock.calls[0].arguments, ["/articles/42/star/", { account: 11 }]);
+  done({ data: { starred: true } });
+  await saving;
+  assert.equal((await same).length, 1);
+  assert.equal((await account).length, 1);
+  assert.deepEqual(await waitForArticleStars(11), []);
+});
+
+test("a failed or inconsistent save releases subsequent reads", async t => {
+  t.mock.method(api, "post", async () => { throw new Error("offline"); });
+  const saving = setArticleStar(9, 5, false);
+  const reading = waitForArticleStars(9);
+  await assert.rejects(saving, /offline/);
+  assert.equal((await reading)[0].status, "rejected");
+  assert.deepEqual(await waitForArticleStars(9), []);
+  api.post.mock.mockImplementation(async () => ({ data: { starred: true } }));
+  await assert.rejects(setArticleStar(9, 5, false), /未能确认/);
+  assert.deepEqual(await waitForArticleStars(9), []);
+});
 
 test("guest article saves contain only public titles and identifiers, with a local save time", () => {
   const storage = browser();

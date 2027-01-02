@@ -44,7 +44,11 @@ class StudyGuideTests(TestCase):
             ("新人刚进集训队，先做什么合适？", "/wiki?level=start"),
             ("我刚学完语法，从哪练起", "/wiki?level=basics"),
             ("学校填错了，在哪编辑？", "/profile"),
-            ("哪找我的收藏夹", "/profile/stars"),
+            ("哪找我的收藏夹", "/bookmarks"),
+            ("上次收藏的文章去哪了？", "/bookmarks"),
+            ("怎么导入本机收藏？", "/bookmarks"),
+            ("没登录能收藏吗？", "/bookmarks"),
+            ("我的比赛收藏夹在哪儿", "/profile/stars"),
             ("上一学期收藏的帖子去哪看", "/moments?feed=favorites"),
             ("我想看点过赞的动态", "/moments"),
             ("账号邮箱在哪验证邮箱？", "/profile/security?focus=email"),
@@ -71,6 +75,8 @@ class StudyGuideTests(TestCase):
             "二分图最大匹配，给一个提示",
             "每日挑战出了什么问题，怎么排查",
             "CF 密码忘了",
+            "洛谷的收藏夹在哪里？",
+            "浏览器收藏夹在哪儿",
         ):
             with self.subTest(query=query):
                 self.assertIsNone(build_training_digest(query))

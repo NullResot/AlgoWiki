@@ -348,42 +348,17 @@
           </div>
         </section>
 
-        <ContestBookmarks v-if="activeTab === 'stars'" class="section-block" />
-        <section v-show="activeTab === 'stars'" class="section-block" id="profile-stars">
-          <div class="section-head">
-            <h3>收藏的 Wiki 文章</h3>
-            <RouterLink class="btn btn-mini" :to="{ name: 'moments', query: { feed: 'favorites' } }">查看收藏的动态</RouterLink>
-          </div>
-          <div class="event-filters">
-            <input
-              class="input"
-              v-model="starFilters.search"
-              placeholder="搜索收藏内容"
-              @keyup.enter="loadStarredArticles()"
-            />
-            <button class="btn btn-mini" @click="loadStarredArticles">筛选</button>
-          </div>
-          <p class="meta tabular-nums">共 {{ starredMeta.count }} 条</p>
-          <article class="star-row" v-for="item in starredArticles" :key="item.id">
-            <RouterLink class="star-link" :to="{ name: 'article', params: { id: item.id } }">
-              {{ item.title }}
+        <template v-if="activeTab === 'stars'">
+          <nav class="bookmark-nav" aria-label="按收藏类型查看">
+            <a href="#saved-article-title" @click.prevent="jumpToBookmarks('saved-article-title')">Wiki 文章</a>
+            <a href="#saved-contest-title" @click.prevent="jumpToBookmarks('saved-contest-title')">赛事资料</a>
+            <RouterLink :to="{ name: 'moments', query: { feed: 'favorites' } }">
+              社区动态 <span aria-hidden="true">→</span>
             </RouterLink>
-            <button
-              class="btn btn-mini"
-              :disabled="unstarLoadingId === item.id"
-              @click="unstarFromProfile(item)"
-            >
-              {{ unstarLoadingId === item.id ? "处理中..." : "取消收藏" }}
-            </button>
-          </article>
-          <button v-if="starredMeta.next" class="btn" @click="loadMoreStarredArticles">
-            {{ starredMeta.loadingMore ? "加载中..." : "加载更多" }}
-          </button>
-          <p v-if="!starredArticles.length" class="meta">
-            {{ starFilters.search ? "没有匹配的收藏。" : "阅读文章时点「收藏」，就可以在这里找到它。" }}
-            <RouterLink class="star-link" to="/wiki">浏览竞赛 Wiki</RouterLink>
-          </p>
-        </section>
+          </nav>
+          <AccountArticleList class="section-block" />
+          <ContestBookmarks class="section-block" />
+        </template>
 
         <section v-show="activeTab === 'security'" class="section-block" ref="emailSection">
           <h3>邮箱验证与修改</h3>
@@ -1176,11 +1151,12 @@ import AvatarImage from "../components/AvatarImage.vue";
 import { extractApiError as getErrorText } from "../utils/format";
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from "vue";
 import { RouterLink, useRoute, useRouter } from "vue-router";
+import AccountArticleList from "../components/AccountArticleList.vue";
 import ContestBookmarks from "../components/ContestBookmarks.vue";
 
 import { getCaptchaProof, captchaErrorMessage } from "../composables/useCaptcha";
 import { useOverlayA11y } from "../composables/useOverlayA11y";
-import { safeScrollIntoView, safeScrollTo } from "../utils/motion";
+import { goToReadingTarget, safeScrollIntoView, safeScrollTo } from "../utils/motion";
 import { contestReference } from "../utils/training";
 import api from "../services/api";
 import {
@@ -1284,7 +1260,6 @@ const myEvents = ref([]);
 const myInvitation = ref(null);
 const mySecurityEvents = ref([]);
 const mySecuritySummary = ref(null);
-const starredArticles = ref([]);
 const myTricks = ref([]);
 const myTrickTerms = ref([]);
 const myPracticeProposals = ref([]);
@@ -1314,7 +1289,6 @@ const sendingPasswordCode = ref(false);
 const sendingEmailCode = ref(false);
 const changingEmail = ref(false);
 const securitySummaryLoading = ref(false);
-const unstarLoadingId = ref(null);
 const deletingMyCommentId = ref(null);
 const deletingMyMomentId = ref(null);
 const deletingMyMomentCommentId = ref(null);
@@ -1394,12 +1368,6 @@ const mySecurityEventsMeta = reactive({
   loadingMore: false,
 });
 
-const starredMeta = reactive({
-  count: 0,
-  next: "",
-  loadingMore: false,
-});
-
 const myTricksMeta = reactive({
   count: 0,
 });
@@ -1461,10 +1429,6 @@ const myTrickEditForm = reactive({
   keywords_text: "",
   content_md: "",
   term_ids: [],
-});
-
-const starFilters = reactive({
-  search: "",
 });
 
 const momentPostFilters = reactive({
@@ -1573,8 +1537,6 @@ async function ensureProfileSectionLoaded(sectionKey) {
       await pulse.initialize(auth.token || "anonymous").catch(() => null);
     } else if (key === "invitation") {
       await loadMyInvitation();
-    } else if (key === "stars") {
-      await loadStarredArticles();
     } else if (key === "security-log") {
       await Promise.all([loadMySecurityEvents(), loadMySecuritySummary()]);
     } else if (key === "interaction") {
@@ -2292,14 +2254,8 @@ async function loadMySecuritySummary() {
   }
 }
 
-async function loadStarredArticles(page = 1, append = false) {
-  const params = { page };
-  if (starFilters.search.trim()) params.search = starFilters.search.trim();
-  const { data } = await api.get("/articles/starred/", { params: { ...params, view: "outline" } });
-  const parsed = unpackListPayload(data, starredArticles.value.length);
-  starredArticles.value = append ? [...starredArticles.value, ...parsed.results] : parsed.results;
-  starredMeta.count = parsed.count;
-  starredMeta.next = parsed.next;
+function jumpToBookmarks(id) {
+  goToReadingTarget(document.getElementById(id));
 }
 
 async function loadMyTricks() {
@@ -2407,16 +2363,6 @@ async function loadMoreMyRevisions() {
     await loadMyRevisions(nextPageFromUrl(myRevisionsMeta.next), true);
   } finally {
     myRevisionsMeta.loadingMore = false;
-  }
-}
-
-async function loadMoreStarredArticles() {
-  if (!starredMeta.next || starredMeta.loadingMore) return;
-  starredMeta.loadingMore = true;
-  try {
-    await loadStarredArticles(nextPageFromUrl(starredMeta.next), true);
-  } finally {
-    starredMeta.loadingMore = false;
   }
 }
 
@@ -2792,35 +2738,6 @@ async function deleteMyMomentComment(item) {
     ui.error(getErrorText(error, "删除动态评论失败"));
   } finally {
     deletingMyMomentCommentId.value = null;
-  }
-}
-
-async function unstarFromProfile(item) {
-  if (!item?.id || unstarLoadingId.value) return;
-  unstarLoadingId.value = item.id;
-  try {
-    await api.post(`/articles/${item.id}/unstar/`);
-    starredArticles.value = starredArticles.value.filter((row) => row.id !== item.id);
-    starredMeta.count = Math.max(0, Number(starredMeta.count || 0) - 1);
-    ui.success(`已取消收藏“${item.title || `#${item.id}`}”`, "操作完成", 5000, {
-      action: {
-        label: "撤销",
-        onClick: async () => {
-          try {
-            await api.post(`/articles/${item.id}/star/`);
-            await Promise.all([loadProfile(), loadStarredArticles()]);
-            ui.success("已恢复收藏");
-          } catch (undoError) {
-            ui.error(getErrorText(undoError, "恢复收藏失败"));
-          }
-        },
-      },
-    });
-    await loadProfile();
-  } catch (error) {
-    ui.error(getErrorText(error, "取消收藏失败"));
-  } finally {
-    unstarLoadingId.value = null;
   }
 }
 
@@ -3438,6 +3355,27 @@ onBeforeUnmount(() => {
 .summary-mini-item strong {
   color: var(--text-strong);
   font-size: 18px;
+}
+
+.bookmark-nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 22px;
+  border-bottom: 1px solid var(--hairline-strong);
+}
+.bookmark-nav a {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding-block: 9px;
+  font-weight: 650;
+  font-size: .93rem;
+  color: var(--link);
+}
+.bookmark-nav a:hover { text-decoration: underline; }
+@media (max-width: 390px) {
+  .bookmark-nav { gap: 4px 12px; justify-content: space-between; }
+  .bookmark-nav a { font-size: 14px; }
 }
 
 .section-block {

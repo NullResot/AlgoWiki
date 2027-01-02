@@ -115,6 +115,7 @@ from .permissions import (
     AdminOrSuperAdmin,
     SuperAdminOnly,
     can_moderate_category,
+    check_bookmark_account,
 )
 from .security import (
     record_password_history,
@@ -6544,6 +6545,7 @@ class ArticleViewSet(ActionThrottleMixin, viewsets.ModelViewSet):
     pagination_class = CatalogPagination
     queryset = Article.objects.select_related("category", "author", "last_editor").all()
     throttle_action_classes = {
+        "import_stars": [CommunityReactionRateThrottle],
         "create": [ContentCreateRateThrottle],
         "update": [ContentUpdateRateThrottle],
         "partial_update": [ContentUpdateRateThrottle],
@@ -7609,6 +7611,7 @@ class ArticleViewSet(ActionThrottleMixin, viewsets.ModelViewSet):
         detail=True, methods=["post"], permission_classes=[AuthenticatedAndNotBanned]
     )
     def star(self, request, pk=None):
+        check_bookmark_account(request)
         article = self.get_object()
         star, created = ArticleStar.objects.get_or_create(
             user=request.user, article=article
@@ -7621,6 +7624,7 @@ class ArticleViewSet(ActionThrottleMixin, viewsets.ModelViewSet):
         detail=True, methods=["post"], permission_classes=[AuthenticatedAndNotBanned]
     )
     def unstar(self, request, pk=None):
+        check_bookmark_account(request)
         article = self.get_object()
         ArticleStar.objects.filter(user=request.user, article=article).delete()
         return Response({"starred": False})
@@ -7644,8 +7648,7 @@ class ArticleViewSet(ActionThrottleMixin, viewsets.ModelViewSet):
     def import_stars(self, request):
         serializer = ArticleStarImportSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
-        if serializer.validated_data["account"] != request.user.pk:
-            return Response({"detail": "当前账号已变化，请重新确认导入。"}, status=409)
+        check_bookmark_account(request, required=True)
         entries = serializer.validated_data["entries"]
         try:
             with transaction.atomic():

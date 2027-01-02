@@ -240,7 +240,8 @@ const directLabel = computed(() => {
     "/school-surveys": "查找我的学校",
     "/pulse": "打开今日话题",
     "/profile/learning": "查看我的投稿",
-    "/profile/stars": "查看我的收藏",
+    "/profile/stars": auth.isAuthenticated ? "查看我的收藏" : "查看本机收藏",
+    "/bookmarks": auth.isAuthenticated ? "查看我的收藏" : "查看本机收藏",
     "/": "浏览知识库首页",
   }[direct.value?.url] || "查看详情";
 });
@@ -301,7 +302,7 @@ const suggestions = computed(() => {
     { label: "每日讨论", match: /讨论|话题|每日一问/, to: { name: "pulse-discussions" } },
     { label: "今日话题", match: /每日挑战|投票|签到|脉冲/, to: { name: "pulse" } },
     { label: "问题反馈", match: /反馈|工单|建议|报错|bug/i, to: { name: "profile-section", params: { section: "feedback" } }, },
-    { label: "我的收藏", match: /收藏|书签/, to: { name: "profile-section", params: { section: "stars" } } },
+    { label: auth.isAuthenticated ? "我的收藏" : "本机收藏", match: /收藏|书签/, to: { name: "bookmarks" } },
     { label: "赛事投稿", match: /投稿|修正赛事|审核进度/, to: { name: "profile-section", params: { section: "learning" } } },
   ].filter((item) => item.to);
   if (!query.value) return entries.slice(0, 5);

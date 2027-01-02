@@ -85,6 +85,17 @@ class ArticleBookmarkImportTests(APITestCase):
         self.assertIn(self.submit([first]).status_code, (401, 403))
         self.assertFalse(ArticleStar.objects.exists())
 
+    def test_toggling_or_undoing_from_another_account_is_rejected(self):
+        url = f"/api/articles/{self.first.pk}/"
+        stale = {"account": self.manager.pk}
+        self.assertEqual(self.client.post(url + "star/", stale, format="json").status_code, 409)
+        self.assertFalse(ArticleStar.objects.exists())
+        self.assertEqual(self.client.post(url + "star/", {"account": self.reader.pk}, format="json").status_code, 200)
+        self.assertEqual(self.client.post(url + "unstar/", stale, format="json").status_code, 409)
+        self.assertTrue(ArticleStar.objects.filter(user=self.reader, article=self.first).exists())
+        self.assertEqual(self.client.post(url + "unstar/").status_code, 200)
+        self.assertFalse(ArticleStar.objects.exists())
+
     def test_import_rolls_back_as_one_unit_on_a_conflict(self):
         with patch.object(ContributionEvent.objects, "bulk_create", side_effect=IntegrityError):
             result = self.submit([self.ref(self.first), self.ref(self.second)])

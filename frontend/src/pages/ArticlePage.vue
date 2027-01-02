@@ -105,26 +105,31 @@
                 <h1 :data-public-id="publicArticleId || undefined">{{ article.title }}</h1>
                 <CopyPublicLink v-if="publicArticleId" :path="articlePath(publicArticleId)" label="复制文章链接" text="复制文章链接" />
               </div>
-              <div v-if="(articleCategoryLabel && articleCategoryLabel !== article.title) || isDemoArticle || auth.isAuthenticated"
+              <div v-if="publicArticleId || (articleCategoryLabel && articleCategoryLabel !== article.title) || isDemoArticle || auth.isAuthenticated"
                 class="article-actions">
                 <span v-if="articleCategoryLabel && articleCategoryLabel !== article.title" class="pill">{{ articleCategoryLabel }}</span>
                 <span v-if="isDemoArticle" class="pill article-demo-pill">开发环境示例</span>
                 <button
-                  v-if="auth.isAuthenticated && !isDemoArticle"
+                  v-if="!isDemoArticle && (publicArticleId || auth.isAuthenticated)"
                   type="button"
-                  class="btn"
-                  :class="{ 'is-starred-btn': article.is_starred }"
+                  class="btn save-article"
+                  :class="{ 'save-local': !auth.isAuthenticated, 'is-starred-btn': bookmarked }"
+                  :title="bookmarkTitle"
                   :disabled="starring"
-                  :aria-pressed="Boolean(article.is_starred)"
-                  @click="toggleStar"
+                  :aria-pressed="bookmarked"
+                  @click="auth.isAuthenticated ? toggleStar() : toggleLocalBookmark()"
                 >
-                  <Transition name="aw-icon" mode="out-in">
-                    <span :key="article.is_starred ? 'starred' : 'unstarred'">
-                      {{ article.is_starred ? "★ 已收藏" : "☆ 收藏" }}
-                    </span>
-                  </Transition>
-                  <span class="tabular-nums">({{ article.star_count }})</span>
+                  <svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true" stroke="currentColor"
+                    :fill="bookmarked ? 'currentColor' : 'none'" stroke-width="1.8" stroke-linejoin="round">
+                    <path d="M6 3h12a1 1 0 0 1 1 1v17l-7-4-7 4V4a1 1 0 0 1 1-1Z"/>
+                  </svg>
+                  {{ auth.isAuthenticated ? "收藏" : "本机收藏" }}
+                  <span v-if="auth.isAuthenticated" class="tabular-nums">({{ article.star_count }})</span>
                 </button>
+                <RouterLink v-if="!isDemoArticle && bookmarked && !starring"
+                  class="open-saves" :to="auth.isAuthenticated ? '/profile/stars' : '/bookmarks'">
+                  {{ auth.isAuthenticated ? "已收藏" : "已存本机" }} · 查看
+                </RouterLink>
                 <button v-if="auth.isAuthenticated && !isDemoArticle" type="button" class="btn" @click="openEditor">
                   {{ canModerateArticle ? "编辑条目" : "修改条目" }}
                 </button>
@@ -266,8 +271,11 @@ import { articlePath } from "../utils/publicLinks";
 import SkeletonBlock from "../components/SkeletonBlock.vue";
 import { useMarkdownCodeCopy } from "../composables/useMarkdownCodeCopy";
 import { useRequestControllers } from "../composables/useRequestControllers";
+import { notifyLocalArticleChange, useLocalArticles } from "../composables/useLocalArticles";
+import { articleIdentity, toggleLocalArticle } from "../utils/articleBookmarks";
 import { useUnsavedGuard } from "../composables/useUnsavedGuard";
 import api, { isRequestCanceled } from "../services/api";
+import { setArticleStar, waitForArticleStars } from "../services/articleStars";
 import { useMarkdownPreview } from "../composables/useMarkdownPreview";
 import { ARTICLE_HEADING_ID_PREFIX, sanitizeArticleHtml } from "../services/markdownCore";
 import { readerFor } from "../services/markdownReader";
@@ -330,7 +338,9 @@ const tocExpandedIds = ref(new Set());
 const showEditor = ref(false);
 const savingEdit = ref(false);
 const deletingArticle = ref(false);
-const starring = ref(false);
+const pendingStars = reactive(new Set());
+const starring = computed(() => pendingStars.has(auth.user?.id + ":" + article.value?.id));
+const { entries: localArticles } = useLocalArticles();
 const publishingArticle = ref(false);
 const submittingComment = ref(false);
 const deletingCommentId = ref(null);
@@ -393,6 +403,14 @@ const isDemoArticle = computed(() => Boolean(article.value?.__demo));
 const publicArticleId = computed(() =>
   !isDemoArticle.value && article.value?.status === "published" && article.value.can_share ? article.value.id : null,
 );
+const savedLocally = computed(() => Boolean(
+  publicArticleId.value && localArticles.value.some(item => articleIdentity(item) === articleIdentity(article.value)),
+));
+const bookmarked = computed(() => auth.isAuthenticated ? Boolean(article.value?.is_starred) : savedLocally.value);
+const bookmarkTitle = computed(() => {
+  if (auth.isAuthenticated) return bookmarked.value ? "取消收藏这篇文章" : "收藏到当前账号";
+  return bookmarked.value ? "取消本机收藏" : "只在此浏览器保存，登录后可选择导入";
+});
 const articleCategoryLabel = computed(() =>
   String(article.value?.category_name || "")
     .replace(/^\s*\d+(?:\.\d+)*\s*[.．、]\s*/u, "")
@@ -703,6 +721,8 @@ async function loadArticle() {
   const controller = requests.replace("article");
   loadingArticle.value = true;
   try {
+    if (auth.user?.id) await waitForArticleStars(auth.user.id, Number(id));
+    if (controller.signal.aborted) return;
     const { data } = await api.get(`/articles/${id}/`, {
       signal: controller.signal,
     });
@@ -815,28 +835,46 @@ function handleCommentKeydown(event) {
   }
 }
 
-async function toggleStar() {
-  if (!article.value || isDemoArticle.value || starring.value) return;
-  starring.value = true;
-  const previousStarred = Boolean(article.value.is_starred);
-  const previousCount = Number(article.value.star_count || 0);
-  article.value.is_starred = !previousStarred;
-  article.value.star_count = previousStarred ? Math.max(0, previousCount - 1) : previousCount + 1;
-
+function toggleLocalBookmark() {
+  if (!publicArticleId.value || auth.isAuthenticated) return;
   try {
-    if (previousStarred) {
-      await api.post(`/articles/${article.value.id}/unstar/`);
-      ui.success("已取消收藏");
-    } else {
-      await api.post(`/articles/${article.value.id}/star/`);
-      ui.success("已收藏");
+    const result = toggleLocalArticle(article.value);
+    if (result === "unavailable") {
+      ui.info("这篇文章暂时无法收藏。");
+      return;
     }
+    if (result === "changed" || result === "full") {
+      ui.info(result === "full"
+        ? "本机已保存 100 篇文章，请先整理收藏。"
+        : "本机有另一篇文章使用这个编号，请核对后再收藏。", "本机收藏", 5000,
+        { action: { label: "查看收藏", onClick: () => router.push("/bookmarks") } });
+      return;
+    }
+    notifyLocalArticleChange();
+  } catch {
+    ui.error("无法保存，请检查浏览器的存储权限或登录后重试。");
+  }
+}
+
+async function toggleStar() {
+  const entry = article.value;
+  const owner = auth.user?.id;
+  if (!entry || !owner || isDemoArticle.value || starring.value) return;
+  const key = owner + ":" + entry.id;
+  pendingStars.add(key);
+  const previousStarred = Boolean(entry.is_starred);
+  const previousCount = Number(entry.star_count || 0);
+  entry.is_starred = !previousStarred;
+  entry.star_count = previousStarred ? Math.max(0, previousCount - 1) : previousCount + 1;
+  try {
+    await setArticleStar(owner, entry.id, !previousStarred);
   } catch (error) {
-    article.value.is_starred = previousStarred;
-    article.value.star_count = previousCount;
-    ui.error(extractApiError(error, "收藏操作失败"));
+    if (auth.user?.id !== owner) return;
+    entry.is_starred = previousStarred;
+    entry.star_count = previousCount;
+    ui.error(extractApiError(error, "收藏操作失败"), "「" + entry.title + "」未能更新收藏");
   } finally {
-    starring.value = false;
+    pendingStars.delete(key);
   }
 }
 
@@ -1320,8 +1358,18 @@ watch(
   align-items: center;
   flex-wrap: wrap;
   gap: 8px;
+  scroll-margin-block: 100px 30px;
+}
+@media (min-width: 961px) {
+  .article-header { flex-wrap: wrap; }
+  .reader-heading { flex: 1 1 400px; }
 }
 .article-header .article-actions { flex-shrink: 0; max-width: 100%; }
+.save-article { display: inline-flex; align-items: center; gap: 5px; min-height: 36px; padding: 6px 10px; }
+.save-article[aria-pressed="true"] { color: var(--text-strong); border-color: var(--link); }
+.save-article[aria-pressed="true"] svg { color: var(--link); }
+.open-saves { font-size: 14px; color: var(--link); padding: 8px 3px; font-weight: 600; }
+.open-saves:hover { text-decoration: underline; }
 
 .article-meta-stack {
   display: grid;

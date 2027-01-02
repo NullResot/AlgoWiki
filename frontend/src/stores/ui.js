@@ -85,6 +85,13 @@ export const useUiStore = defineStore("ui", {
       clearToastTimer(id);
       this.toasts = this.toasts.filter((toast) => toast.id !== id);
     },
+    dismissAccountMessages() {
+      // Confirmations and undo callbacks may carry a previous reader's name
+      // or refer to an action that is no longer valid in this session.
+      for (const toast of this.toasts) clearToastTimer(toast.id);
+      this.toasts = [];
+      this.resolveConfirmDialog(this.confirmDialog?.mode === "prompt" ? null : false);
+    },
     success(message, title = "成功", duration = 2400, extra = {}) {
       return this.pushToast({ type: "success", message, title, duration, ...extra });
     },

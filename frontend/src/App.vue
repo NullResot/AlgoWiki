@@ -90,6 +90,9 @@ const router = useRouter();
 const auth = useAuthStore();
 const theme = useThemeStore();
 const ui = useUiStore();
+watch(() => auth.user?.id, (current, previous) => {
+  if (previous && previous !== current) ui.dismissAccountMessages();
+}, { flush: "sync" });
 const isHomeLayout = computed(() => route.name === "home");
 const isPulseLayout = computed(() => route.name === "pulse");
 const { showAnnouncement, activeAnnouncement, inlineAnnouncement, banner, checkingAnnouncement, dismissAnnouncement } = useAnnouncementPopup(auth);
