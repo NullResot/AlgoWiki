@@ -8407,6 +8407,53 @@ class CompetitionCalendarApiTests(APITestCase):
             duration_seconds=7200,
         )
 
+    def test_agenda_omits_expired_rows_but_keeps_all_visible_platform_counts(self):
+        path = "/api/competition-calendar/"
+        original = self.client.get(path).data
+        taxonomy = self.client.get(path + "taxonomy/").data
+        agenda = self.client.get(path, {"view": "agenda", "page_size": 100}).data
+        self.assertEqual(agenda["calendar"], taxonomy)
+        self.assertEqual(taxonomy["count"], 3)
+        self.assertEqual(agenda["count"], 2)
+        self.assertEqual([row["id"] for row in agenda["results"]], [self.ongoing.pk, self.upcoming.pk])
+        complete = self.client.get(path, {"view": "reader"}).data
+        self.assertEqual(complete["calendar"], taxonomy)
+        fields = {
+            "id", "source_site", "source_site_label", "source_id", "url", "title",
+            "organizer", "start_time", "end_time", "duration_seconds",
+        }
+        self.assertEqual(complete["results"], [
+            {key: row[key] for key in fields} for row in original["results"]
+        ])
+        self.assertNotIn(self.old_finished.pk, [event["id"] for event in complete["results"]])
+        self.assertNotIn("calendar", original)
+        self.assertIn("time_range_label", original["results"][0])
+        detail = self.client.get(f"{path}{self.finished.pk}/", {"view": "agenda"}).data
+        self.assertEqual(detail["status"], "finished")
+
+    def test_agenda_with_only_finished_results_and_empty_site(self):
+        path = "/api/competition-calendar/"
+        for site, count in (("luogu", 1), ("nowcoder", 0)):
+            with self.subTest(site=site):
+                page = self.client.get(path, {"view": "agenda", "site": site}).data
+                self.assertFalse(page["results"])
+                self.assertEqual(page["calendar"]["count"], count)
+                self.assertEqual(bool(page["calendar"]["latest_sync_at"]), bool(count))
+
+    def test_agenda_paginates_and_excludes_the_exact_end_boundary(self):
+        path = "/api/competition-calendar/"
+        params = {"view": "agenda", "page_size": 1}
+        page = self.client.get(path, params).data
+        self.assertIn("view=agenda", page["next"])
+        self.assertEqual(page["calendar"]["count"], 3)
+        page2 = self.client.get(path, {**params, "page": 2}).data
+        self.assertNotIn("calendar", page2)
+        self.assertNotEqual(page2["results"][0]["id"], page["results"][0]["id"])
+        with patch("wiki.views.timezone.now", return_value=self.ongoing.end_time):
+            current = self.client.get(path, params).data
+        self.assertEqual(current["count"], 1)
+        self.assertEqual(current["results"][0]["id"], self.upcoming.pk)
+
     def test_public_calendar_list_supports_site_filter(self):
         response = self.client.get(
             "/api/competition-calendar/", {"sites": "codeforces,luogu"}
