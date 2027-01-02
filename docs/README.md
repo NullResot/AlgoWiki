@@ -24,6 +24,7 @@
 14. [开源产品对照](./research/acm-product-benchmarks.md)汇总 13 个项目的一手资料和取舍
 15. [学生使用路径与验收](./research/student-journeys.md)记录浏览器实测、性能对照和上线边界
 16. [助手问答验收记录](./research/student-assistant.md)记录口语问题、赛程日期与公开来源的验证
+17. [历史赛事出处与日期核对](./research/contest-references.md)列出公开来源、日期差异和待核对记录
 
 ## 文档规范
 

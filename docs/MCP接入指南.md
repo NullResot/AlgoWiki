@@ -24,13 +24,15 @@ AlgoWiki 提供内置的**无状态 Streamable HTTP MCP 服务端点**，面向�
 | `list_trick_terms` | 获取 Trick 标准算法词条标签与已通过条数 | `search` |
 | `list_tricks` | 筛选已通过审核的竞赛技巧 | `term`（ID/slug/中文名）, `search`, `author`, `order`, `include_content`, `limit`, `offset` |
 | `get_random_tricks` | 随机抽取 1~10 条已通过的 Trick（支持先筛选、排除已读） | `count`, `term`, `search`, `author`, `exclude_ids` |
-| `list_practice_links` | 筛选历年 ICPC / CCPC 赛事资料 | `year`, `series`, `stage`, `search`, `has_links_only`, `order`, `limit`, `offset` |
+| `list_practice_links` | 筛选历年 ICPC / CCPC 赛事资料 | `year`, `series`, `stage`, `search`, `reference`, `has_links_only`, `order`, `limit`, `offset` |
 | `list_upcoming_competition_schedules` | 获取**未结束**的线下赛程（进行中 + 即将开始） | `year`, `series`, `competition_type`, `location`, `search`, `within_days`, `limit`, `offset` |
 | `list_competition_notices` | 筛选公开赛事公告列表（ICPC / CCPC / 蓝桥杯 / 天梯赛） | `series`, `year`, `stage`, `search`, `order`, `limit`, `offset` |
 | `get_competition_notice` | 获取单篇公开赛事公告完整 Markdown 正文与关联时刻表 | `notice_id` |
 | `search_algowiki` | 检索 Wiki、竞赛技巧、赛事公告、线下赛程和往届资料 | `query`, `scopes`, `unfinished_schedules_only`, `limit_per_scope` |
 
 在 `list_practice_links` 中使用 `search`，或在 `search_algowiki` 中使用 `query` 并指定范围 `practice_links`，均可查找「2025 沈阳」等场次。`short_name` 保留原简称，`display_name` 适合显示。外部资料地址在 `practice_links` 中，有 `supplement_source` 时可据此核对来源。题库可能要求登录或加入团队。工具只读，不能代表使用者报名或加入团队。
+
+`reference` 取值为 `standings`、`report`、`review`。返回的同名对象分别表示榜单、报道或待核对依据。榜单也可能包含 `report` 附加出处。这些内容与原有的 `practice_links` 分开，待核对记录不能用来证明某场比赛确实举办。
 
 ## 3. 客户端配置示例
 

@@ -110,7 +110,7 @@ AlgoWiki 提供内置的**无状态 Streamable HTTP MCP** 公开只读接口（\
 | \`list_trick_terms\` | 列出 Trick 标准算法词条（数学、动态规划、图论等） | \`search\` |
 | \`list_tricks\` | 筛选已通过审核的竞赛技巧 | \`term\`（ID/slug/中文名）、\`search\`、\`author\`、\`order\`、\`include_content\`、\`limit\`、\`offset\` |
 | \`get_random_tricks\` | 随机抽取 1~10 条已通过的 Trick（支持先筛选与去重） | \`count\`、\`term\`、\`search\`、\`author\`、\`exclude_ids\` |
-| \`list_practice_links\` | 筛选历年 ICPC / CCPC 赛事资料 | \`year\`、\`series\`、\`stage\`、\`search\`、\`has_links_only\`、\`order\`、\`limit\`、\`offset\` |
+| \`list_practice_links\` | 筛选历年 ICPC / CCPC 赛事资料 | \`year\`、\`series\`、\`stage\`、\`search\`、\`reference\`、\`has_links_only\`、\`order\`、\`limit\`、\`offset\` |
 | \`list_upcoming_competition_schedules\` | 获取**未结束**的线下赛程（进行中 + 即将开始） | \`year\`、\`series\`、\`competition_type\`、\`location\`、\`search\`、\`within_days\`、\`limit\`、\`offset\` |
 | \`list_competition_notices\` | 筛选公开赛事公告（ICPC / CCPC / 蓝桥杯 / 天梯赛） | \`series\`、\`year\`、\`stage\`、\`search\`、\`order\`、\`limit\`、\`offset\` |
 | \`get_competition_notice\` | 获取单篇赛事公告完整 Markdown 正文与关联线下时刻表 | \`notice_id\` |
