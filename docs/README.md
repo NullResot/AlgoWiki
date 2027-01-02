@@ -2,6 +2,8 @@
 
 当前产品定位与操作变更见[知识库首页、赛事收藏和今日话题](research/wiki-portal.md)。
 
+[从校队群打开同一份资料](research/public-sharing.md)说明文章、术语、公告、技巧和具体赛事的分享方式，以及公开预览与站点地图的收录范围。
+
 [比赛时间与资料助手](research/calendar-answers.md)记录口语查找、场次与平台编号、北京时间、日历导出及助手来源定位。
 
 [赛事投稿、审核和校园网体验](research/reader-and-campus.md)记录阅读接口对照、审核差异、通知定位和等待提示。[历年赛事出处](research/contest-references.md)记录 94 个公开榜单、校方报道与日期核对。

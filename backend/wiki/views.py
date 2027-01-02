@@ -155,6 +155,7 @@ from .serializers import (
     ArticleSerializer,
     CategorySerializer,
     CompetitionCalendarEventSerializer,
+    CompetitionNoticeOutlineSerializer,
     CompetitionNoticeSerializer,
     CompetitionPracticeLinkProposalSerializer,
     CompetitionPracticeLinkSerializer,
@@ -13363,6 +13364,7 @@ class FriendlyLinkViewSet(viewsets.ModelViewSet):
 
 class CompetitionNoticeViewSet(ReviewNoteActionMixin, viewsets.ModelViewSet):
     serializer_class = CompetitionNoticeSerializer
+    pagination_class = CatalogPagination
     queryset = CompetitionNotice.objects.select_related(
         "created_by", "updated_by", "reviewer", "revision_of"
     ).all()
@@ -13387,8 +13389,15 @@ class CompetitionNoticeViewSet(ReviewNoteActionMixin, viewsets.ModelViewSet):
             )
         return None
 
+    def get_serializer_class(self):
+        if self.action == "list" and self.request.query_params.get("view") == "outline":
+            return CompetitionNoticeOutlineSerializer
+        return super().get_serializer_class()
+
     def get_queryset(self):
         queryset = super().get_queryset()
+        if self.get_serializer_class() is CompetitionNoticeOutlineSerializer:
+            queryset = queryset.select_related(None).select_related("created_by").defer("content_md", "review_note")
         user = self.request.user
         include_hidden = self.request.query_params.get("include_hidden") == "1"
         include_revisions = (

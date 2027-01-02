@@ -324,6 +324,7 @@
                 'is-blocked': Boolean(getTrickLikeBlockedReason(item)),
               }"
               :title="getTrickLikeBlockedReason(item) || (item.is_liked ? '取消点赞' : '点赞')"
+              :aria-label="(item.is_liked ? '取消点赞' : '点赞') + '，' + item.title + '，已有 ' + (item.like_count || 0) + ' 个赞'"
               :disabled="isTrickLikeBusy(item.id)"
               @click.stop="toggleTrickLike(item)"
             >
@@ -558,6 +559,7 @@
                 ></h3>
 
                 <div class="trick-modal-meta">
+                  <CopyPublicLink v-if="selectedTrick.status === 'approved'" :path="contestPath('tricks', selectedTrick)" label="复制链接，竞赛技巧" />
                   <span>发布者：{{ selectedTrick.author?.username || "-" }}</span>
                   <span>发布时间：{{ formatTime(selectedTrick.created_at) }}</span>
                   <span>点赞：{{ selectedTrick.like_count || 0 }}</span>
@@ -759,7 +761,7 @@
                 v-else
                 ref="detailMarkdownRef"
                 class="markdown trick-detail-markdown"
-                v-html="renderMarkdown(selectedTrick.content_md || '')"
+                v-html="renderMarkdown(publicBody(selectedTrick))"
               ></section>
             </div>
 
@@ -787,7 +789,12 @@
                 <span aria-hidden="true">✓</span>
                 <span>{{ selectedTrick.is_mastered ? "撤销掌握" : "标为掌握" }}</span>
               </button>
+              <RouterLink v-if="!auth.isAuthenticated && selectedTrick.status === 'approved'" class="trick-sign-in"
+                :to="{ name: 'auth', query: { redirect: contestPath('tricks', selectedTrick) } }">
+                登录后标记掌握
+              </RouterLink>
               <button
+                v-if="auth.isAuthenticated"
                 type="button"
                 class="trick-like-pill"
                 :class="{
@@ -808,6 +815,7 @@
                 >
               </button>
               <button
+                v-if="auth.isAuthenticated"
                 type="button"
                 class="trick-like-pill trick-like-pill--downvote"
                 :class="{
@@ -1031,6 +1039,8 @@ import {
 import { RouterLink, useRoute, useRouter } from "vue-router";
 
 import ContributorsPanel from "../components/ContributorsPanel.vue";
+import CopyPublicLink from "../components/CopyPublicLink.vue";
+import { contestPath, publicBody } from "../utils/publicLinks";
 import EmptyErrorState from "../components/EmptyErrorState.vue";
 import McpDocsPanel from "../components/McpDocsPanel.vue";
 import PendingReviewNotePanel from "../components/review/PendingReviewNotePanel.vue";
@@ -1364,6 +1374,11 @@ const selectedTrick = computed(
     tricks.value.find((item) => Number(item?.id) === Number(selectedTrickId.value)) ||
     null,
 );
+watch([selectedTrick, () => route.fullPath], ([item]) => {
+  if (route.name === "competitions" && isTricksPanel.value) {
+    document.title = (item?.title ? item.title + " · " : "") + "竞赛技巧 · AlgoWiki";
+  }
+}, { flush: "post" });
 
 function sortTermItems(items) {
   return sortFixedTrickTerms(items);
@@ -3200,8 +3215,7 @@ onMounted(async () => {
 }
 
 .trick-card-like.is-blocked {
-  opacity: 0.48;
-  cursor: not-allowed;
+  color: var(--text-soft);
 }
 
 .trick-card-like:disabled {
@@ -3495,11 +3509,6 @@ onMounted(async () => {
   transform: scale(0.96);
 }
 
-.trick-like-pill.is-blocked {
-  opacity: 0.52;
-  cursor: not-allowed;
-}
-
 .trick-like-pill--downvote {
   background: color-mix(in srgb, var(--danger, #dc2626) 12%, var(--surface-strong));
   border-color: color-mix(in srgb, var(--danger, #dc2626) 30%, var(--hairline));
@@ -3520,6 +3529,25 @@ onMounted(async () => {
 .trick-like-pill:disabled {
   opacity: 0.65;
   cursor: wait;
+}
+
+.trick-like-pill.is-blocked {
+  color: var(--text-soft);
+  border-color: var(--hairline);
+  background: var(--surface-soft);
+}
+.trick-sign-in {
+  color: var(--link);
+  font-size: 14px;
+  font-weight: 600;
+  min-height: 42px;
+  display: inline-flex;
+  align-items: center;
+}
+.trick-sign-in:hover { text-decoration: underline; }
+@media (max-width: 420px) {
+  .trick-like-pill { padding: 10px 9px; font-size: 14px; gap: 5px; }
+  .trick-modal-foot { gap: 6px 10px; }
 }
 
 .trick-submit {

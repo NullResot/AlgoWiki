@@ -63,6 +63,7 @@
               <a v-if="event.link" :href="event.link" class="table-link" target="_blank" rel="noopener noreferrer"
                 :aria-label="'赛事官网，' + event.title + '（在新标签页打开）'">赛事官网 <span aria-hidden="true">↗</span></a>
               <span v-else class="unavailable">暂无官网</span>
+              <CopyPublicLink :path="contestPath('calendar', event)" :label="'复制链接，' + event.title" />
               <CalendarDownload v-if="group.id !== 'past'" :event="event" />
             </div>
           </li>
@@ -85,6 +86,8 @@ import { extractApiError, formatDurationZh } from "../utils/format";
 import { calendarInstant, calendarPeriod, contestUrl } from "../utils/contestCalendar";
 import { safeScrollIntoView } from "../utils/motion";
 import CalendarDownload from "../components/training/CalendarDownload.vue";
+import CopyPublicLink from "../components/CopyPublicLink.vue";
+import { contestPath } from "../utils/publicLinks";
 
 const ui = useUiStore();
 const route = useRoute();
@@ -109,6 +112,9 @@ const taxonomy = ref({
 });
 const rows = ref([]);
 const requestedEvent = computed(() => requestedId.value ? rows.value.find(item => item.id === requestedId.value) : null);
+watch([requestedEvent, () => route.fullPath], ([event]) => {
+  if (route.name === "competitions") document.title = (event?.title || "线上赛历") + " · AlgoWiki";
+}, { immediate: true, flush: "post" });
 const loadingRows = ref(true);
 const loadingTaxonomy = ref(false);
 const loadError = ref("");
@@ -416,7 +422,7 @@ h2 i { width: 9px; height: 9px; border-radius: 50%; background: var(--accent); }
 h3 { font-size: 17px; color: var(--text-strong); font-weight: 650; line-height: 1.45; }
 .event-meta { flex-wrap: wrap; color: var(--muted); font-size: 13px; gap: 5px 12px; }
 .site-badge { padding: 3px 8px; border-radius: 5px; color: var(--accent); font-weight: 650; background: var(--accent-soft); }
-.contest-actions { gap: 16px; }
+.contest-actions { gap: 8px 14px; flex-wrap: wrap; }
 .table-link { display: inline-flex; gap: 5px; min-height: 40px; align-items: center; }
 @media (max-width: 840px) {
   .calendar-page { gap: 16px; }
@@ -430,10 +436,12 @@ h3 { font-size: 17px; color: var(--text-strong); font-weight: 650; line-height: 
   .when { display: flex; gap: 4px 12px; align-items: baseline; flex-wrap: wrap; }
   .when time { color: var(--accent); font-size: 15px; }
   h3 { font-size: 16px; }
-  .contest-actions { justify-content: space-between; }
+  .contest-actions { justify-content: space-between; gap: 4px 8px; }
   .contest-actions :deep(.calendar-save), .table-link { min-height: 42px; }
 }
 @media (max-width: 375px) {
+  .contest-actions :deep(.copy-public-link svg) { display: none; }
+  .contest-actions .table-link { font-size: 14px; }
   .site-chip { padding-inline: 8px; }
   .contest-row { padding-inline: 12px; }
 }

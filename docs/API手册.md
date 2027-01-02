@@ -115,7 +115,7 @@ POST /api/auth/login/
 
 ## 2. 赛事专区 API
 
-赛事专区是当前最适合对外读取的接口组，包含赛事公告、锦标赛日程、补题链接、日历事件和专区菜单。
+赛事资料包括赛事公告、线下赛程、历年赛事、线上赛历和栏目菜单。
 
 ### 2.1 赛事公告列表
 
@@ -123,9 +123,9 @@ POST /api/auth/login/
 GET /api/competition-notices/
 ```
 
-权限：公开读取。创建、修改、删除需要登录且具备赛事内容编辑权限；审核需要管理员。
+游客可以阅读已公开的公告。普通账号登录后可以投稿或建议修订，由管理员审核。高校和管理账号可直接维护赛事内容。
 
-用途：获取 ICPC、CCPC、蓝桥杯、天梯赛等赛事公告。
+列表提供 ICPC、CCPC、蓝桥杯、天梯赛等赛事公告。目录模式只传输公告编号、标题、赛事分类、年份、发布时间、状态和录入者。需要阅读或修改时，先取对应编号的完整详情。省略 `view` 仍返回原有完整数据。
 
 请求参数：
 
@@ -135,6 +135,8 @@ GET /api/competition-notices/
 | `year` | integer | 否 | 年份 |
 | `stage` | string | 否 | 阶段，例如 `regional`、`invitational`、`provincial`、`network`、`national`、`popular`、`standard`、`general` |
 | `search` | string | 否 | 按标题和正文搜索 |
+| `view` | string | 否 | `outline` 仅在列表请求生效，省略正文、审核批注和贡献明细 |
+| `page_size` | integer | 否 | 每页条数，最多 100 |
 | `order` | string | 否 | `oldest` 表示从旧到新，默认从新到旧 |
 | `page` | integer | 否 | 页码 |
 
@@ -440,7 +442,9 @@ GET /api/articles/
 GET /api/articles/{id}/
 ```
 
-权限：公开读取已发布文章。创建和编辑需要登录，发布和批量审核需要相应权限。
+已发布文章支持公开阅读。创建和编辑需要登录，发布和批量审核需要相应权限。
+
+文章详情中的 `can_share` 表示文章已发布且所在分类可见。客户端据此显示复制按钮。链接预览会按匿名访问条件重新核对。术语链接只携带文章编号和来自公开原文的词条。参见[分享与公开收录](research/public-sharing.md)。
 
 常用参数：
 
