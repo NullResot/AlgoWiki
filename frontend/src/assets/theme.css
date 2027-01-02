@@ -137,6 +137,7 @@ html[data-theme="midnight"] {
   --accent-shadow: 0 0 0 1px rgba(200, 167, 92, 0.2), 0 12px 30px rgba(0, 0, 0, 0.18);
 
   --danger: #ef8f8f;
+  --danger-contrast: #280808;
   --success: #6dcdb0;
 
   --surface-page: #03070b;
@@ -614,15 +615,16 @@ select {
   border-color: transparent;
 }
 
-.btn-danger {
+.btn-danger,
+.btn-danger:focus-visible {
   border-color: transparent;
   background: var(--danger);
-  color: #fff;
+  color: var(--danger-contrast, #fff);
 }
 
 .btn-danger:hover:not(:disabled) {
   background: color-mix(in srgb, var(--danger) 88%, #000);
-  color: #fff;
+  color: var(--danger-contrast, #fff);
   border-color: transparent;
 }
 
@@ -1013,6 +1015,21 @@ select {
 .markdown .katex-display > .katex {
   display: inline-block;
   min-width: max-content;
+}
+
+.markdown .katex-display[tabindex="0"]::after {
+  content: "↔  横向滑动查看完整公式";
+  display: block;
+  position: sticky;
+  left: 0;
+  padding-top: 0.45rem;
+  color: var(--text-soft);
+  font: 0.75rem/1.5 var(--font-body);
+  text-align: center;
+}
+
+.markdown .katex-display[tabindex="0"]:focus-visible::after {
+  content: "用 ← → 键查看完整公式";
 }
 
 .markdown .katex-display::-webkit-scrollbar {

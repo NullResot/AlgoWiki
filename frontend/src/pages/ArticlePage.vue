@@ -276,7 +276,7 @@ import { useUiStore } from "../stores/ui";
 import { extractApiError, formatDate } from "../utils/format";
 import { indexGlossary, sharedTerm } from "../utils/glossary";
 import { rememberArticle } from "../utils/training";
-import { safeScrollIntoView } from "../utils/motion";
+import { fragmentId, goToReadingTarget, safeScrollIntoView } from "../utils/motion";
 
 const route = useRoute();
 const props = defineProps({
@@ -531,20 +531,19 @@ function resolveArticleAnchorElement(anchorId) {
 
 async function scrollToRouteHash() {
   if (embeddedMode.value || !route.hash) return;
-  const hash = route.hash;
+  const path = route.fullPath;
+  const anchorId = fragmentId(route.hash);
   await nextTick();
   window.setTimeout(() => {
-    if (route.hash !== hash || !articleMarkdownRef.value) return;
-    let anchorId = hash.slice(1);
-    try { anchorId = decodeURIComponent(anchorId); } catch { /* Use the original fragment. */ }
-    if (!anchorId) return;
-    safeScrollIntoView(resolveArticleAnchorElement(anchorId), { behavior: "smooth", block: "start" });
+    if (route.fullPath !== path || !articleMarkdownRef.value) return;
+    if (document.activeElement?.matches("input, textarea, select, [contenteditable=true]")) return;
+    scrollToArticleAnchor(anchorId);
   }, 80);
 }
 
 function scrollToArticleAnchor(anchorId) {
   if (!anchorId) return;
-  safeScrollIntoView(resolveArticleAnchorElement(anchorId), { behavior: "smooth", block: "start" });
+  goToReadingTarget(resolveArticleAnchorElement(anchorId));
 }
 
 function buildTocTree(items) {

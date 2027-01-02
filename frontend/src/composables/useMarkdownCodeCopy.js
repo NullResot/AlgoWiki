@@ -1,7 +1,8 @@
 import { nextTick, onBeforeUnmount, onMounted, watch } from "vue";
 import { useRouter } from "vue-router";
 
-import { safeScrollIntoView } from "../utils/motion";
+import { fragmentId, goToReadingTarget } from "../utils/motion";
+import { observeMarkdownOverflow } from "../utils/markdownOverflow";
 
 async function writeClipboardText(text) {
   if (typeof navigator !== "undefined" && navigator.clipboard?.writeText) {
@@ -81,12 +82,11 @@ export function useMarkdownCodeCopy(containerRef, watchSource) {
 
     if (rawHref.startsWith("#")) {
       event.preventDefault();
-      const anchorId = decodeURIComponent(rawHref.slice(1));
+      const anchorId = fragmentId(rawHref);
       if (!anchorId) return;
-      const anchorEl = document.getElementById(anchorId);
-      if (anchorEl) {
-        safeScrollIntoView(anchorEl, { behavior: "smooth", block: "start" });
-      }
+      const anchorEl = document.getElementById(anchorId) ||
+        document.getElementById("user-content-heading-" + anchorId);
+      goToReadingTarget(anchorEl);
       return;
     }
 
@@ -96,10 +96,14 @@ export function useMarkdownCodeCopy(containerRef, watchSource) {
     }
   }
 
+  let stopObserving;
   function syncBindings() {
+    stopObserving?.();
+    stopObserving = undefined;
     const root = containerRef?.value;
     if (!root) return;
     attachCopyButtons();
+    stopObserving = observeMarkdownOverflow(root);
   }
 
   let boundEl = null;
@@ -142,6 +146,7 @@ export function useMarkdownCodeCopy(containerRef, watchSource) {
   );
 
   onBeforeUnmount(() => {
+    stopObserving?.();
     if (boundEl) {
       boundEl.removeEventListener("click", handleContainerClick);
       boundEl = null;
