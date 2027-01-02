@@ -112,8 +112,18 @@ class InfraSecurityBaselineTests(unittest.TestCase):
         compose = (REPO_ROOT / "docker-compose.server.yml").read_text(encoding="utf-8")
 
         self.assertIn("useradd --uid 10001 --gid 10001", dockerfile)
-        self.assertIn("chown -R algowiki:algowiki /app/storage /app/backend/media /app/backend/staticfiles", dockerfile)
+        self.assertIn("chown -R algowiki:algowiki /app/storage /app/backend/media", dockerfile)
+        self.assertIn(
+            "COPY --link --from=django-static --chown=10001:10001 /app/backend/staticfiles/ /app/backend/staticfiles/",
+            dockerfile,
+        )
         self.assertIn("\nUSER algowiki\n", dockerfile)
+        runtime_checks = dockerfile.split("\nUSER algowiki\n", 1)[1]
+        for directory in ("/app/storage/logs", "/app/backend/media", "/app/backend/staticfiles"):
+            self.assertIn(f"test -w {directory}", runtime_checks)
+        for filename in ("/app/backend/manage.py", "/app/frontend/dist/index.html"):
+            self.assertIn(f"test ! -w {filename}", runtime_checks)
+        self.assertIn("test -x /app/deploy/docker-entrypoint.sh", runtime_checks)
 
         self.assertIn("--requirepass", compose)
         self.assertIn("REDISCLI_AUTH:", compose)
