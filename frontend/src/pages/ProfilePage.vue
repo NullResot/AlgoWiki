@@ -844,18 +844,30 @@
           {{ historyError }} <button type="button" class="btn" @click="loadCompetitionHistory">重试</button>
         </div>
         <p v-else-if="historyLoading" role="status">正在加载赛事投稿…</p>
-        <section v-else class="section-block">
-          <h3>我提交的赛事资料</h3>
+        <section v-else ref="submissionList" class="section-block">
+          <div class="history-row-head">
+            <h3>我提交的赛事资料</h3>
+            <RouterLink class="star-link" :to="{ name: 'competitions', query: { tab: 'practice' } }">历年赛事</RouterLink>
+          </div>
           <p class="meta tabular-nums">共 {{ myPracticeMeta.count }} 条</p>
-          <article class="history-row" v-for="item in myPracticeProposals" :key="item.id">
+          <p v-if="historyReady && proposalFocus && !myPracticeProposals.some(row => row.id === proposalFocus)" role="status">
+            当前账号的记录里找不到这条投稿。可以在下方查看自己的其他记录。
+          </p>
+          <article v-for="item in myPracticeProposals" :key="item.id"
+            class="history-row submission" :id="'contest-submission-' + item.id"
+            :class="{ 'submission-focus': proposalFocus === item.id }" tabindex="-1">
             <strong>{{ item.proposed_short_name || item.proposed_official_name }}</strong>
             <div class="meta">
-              {{ formatModerationStatus(item.status) }} | {{ item.proposed_year || "-" }} |
+              {{ formatModerationStatus(item.status) }} · {{ item.proposed_year || "-" }} ·
               {{ seriesNames[item.proposed_series] || item.proposed_series || "-" }} ·
               {{ stageNames[item.proposed_stage] || item.proposed_stage || "-" }}
             </div>
-            <p class="meta" v-if="item.review_note">审核批注：{{ item.review_note }}</p>
-            <p class="meta" v-else-if="item.reason">提交说明：{{ item.reason }}</p>
+            <p v-if="item.review_note"><strong>审核意见</strong>　{{ item.review_note }}</p>
+            <p class="meta" v-if="item.reason">提交说明　{{ item.reason }}</p>
+            <RouterLink v-if="item.published_entry" class="star-link"
+              :to="{ name: 'competitions', query: { tab: 'practice', ...contestReference(item.published_entry) } }">
+              查看已发布资料
+            </RouterLink>
           </article>
           <p v-if="!myPracticeProposals.length" class="meta">暂无赛事资料提交记录。</p>
         </section>
@@ -1168,7 +1180,8 @@ import ContestBookmarks from "../components/ContestBookmarks.vue";
 
 import { getCaptchaProof, captchaErrorMessage } from "../composables/useCaptcha";
 import { useOverlayA11y } from "../composables/useOverlayA11y";
-import { safeScrollTo } from "../utils/motion";
+import { safeScrollIntoView, safeScrollTo } from "../utils/motion";
+import { contestReference } from "../utils/training";
 import api from "../services/api";
 import {
   beginPhoneVerificationCheck,
@@ -1279,6 +1292,12 @@ const myCompetitionNotices = ref([]);
 const mySchedules = ref([]);
 const historyError = ref("");
 const historyLoading = ref(false);
+const historyReady = ref(false);
+const submissionList = ref(null);
+const proposalFocus = computed(() => {
+  const id = route.query.proposal;
+  return typeof id === "string" && /^[1-9]\d*$/.test(id) && Number.isSafeInteger(Number(id)) ? Number(id) : null;
+});
 const seriesNames = { icpc: "ICPC", ccpc: "CCPC", lanqiao: "蓝桥杯", tianti: "天梯赛" };
 const stageNames = {
   general: "通用", regional: "区域赛", invitational: "邀请赛", provincial: "省赛",
@@ -1509,6 +1528,19 @@ const accountCancellationForm = reactive({
 
 const pendingRevisionCount = computed(() => pendingRevisionTotal.value);
 const activeTab = ref(normalizeProfileSection(route.params.section));
+// A notification can intentionally revisit the exact same submission URL.
+watch(() => route.query, () => {
+  if (route.path === "/profile/learning" && loadedProfileSections.has("learning")) loadCompetitionHistory();
+});
+// Profile and history load in parallel. The history can arrive before the page exists.
+watch([submissionList, activeTab, proposalFocus, historyReady], async ([list, tab, id, ready]) => {
+  if (!list || tab !== "learning" || !id || !ready) return;
+  await nextTick();
+  if (!list.isConnected || activeTab.value !== tab || proposalFocus.value !== id || historyLoading.value) return;
+  const row = list.querySelector("#contest-submission-" + id);
+  row?.focus({ preventScroll: true });
+  safeScrollIntoView(row, { block: "center", behavior: "instant" });
+}, { flush: "post" });
 const emailSection = ref(null);
 watch([emailSection, activeTab, () => route.query.focus], async ([section, tab, focus]) => {
   if (!section || tab !== "security" || focus !== "email") return;
@@ -2286,20 +2318,25 @@ async function loadMyTrickTerms() {
   myTrickTerms.value = parsed.results;
 }
 
+let historyRequest = 0;
 async function loadCompetitionHistory() {
+  const requestId = ++historyRequest;
   historyLoading.value = true;
   historyError.value = "";
   try {
     const { data } = await api.get("/me/competition-history/");
+    if (historyRequest !== requestId) return;
     myPracticeProposals.value = data.practice;
     myPracticeMeta.count = data.practice.length;
     myCompetitionNotices.value = data.notices;
     myNoticeMeta.count = data.notices.length;
     mySchedules.value = data.schedules;
+    historyReady.value = true;
   } catch (err) {
+    if (historyRequest !== requestId) return;
     historyError.value = getErrorText(err, "读取个人赛事投稿失败。");
   } finally {
-    historyLoading.value = false;
+    if (historyRequest === requestId) historyLoading.value = false;
   }
 }
 
@@ -3622,6 +3659,10 @@ onBeforeUnmount(() => {
   background: var(--surface-strong);
   border: 1px solid var(--hairline);
 }
+
+.submission { overflow-wrap: anywhere; scroll-margin-top: 88px; }
+.submission p { white-space: pre-wrap; margin: 8px 0; }
+.submission-focus { border-color: var(--accent); box-shadow: inset 3px 0 var(--accent); }
 
 .history-row-head {
   display: flex;

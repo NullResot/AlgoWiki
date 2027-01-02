@@ -212,7 +212,7 @@
                       class="btn btn-accent btn-mini"
                       @click="navigateFromNotificationDetail"
                     >
-                      前往相关页面
+                      {{ isSubmissionNotice ? "查看我的投稿" : "前往相关页面" }}
                     </button>
                   </footer>
                 </article>
@@ -437,6 +437,9 @@ const authRouteTarget = computed(() => {
 const notificationDetailLink = computed(() => {
   return sanitizeInternalPath(selectedNotification.value?.link);
 });
+const isSubmissionNotice = computed(() =>
+  notificationDetailLink.value === "/competition" || notificationDetailLink.value?.startsWith("/profile/learning?proposal=")
+);
 
 useOverlayA11y(() => Boolean(selectedNotification.value), closeNotificationDetail);
 useOverlayA11y({ isOpen: showMobileMenu, onClose: closeMobileMenu, containerRef: mobilePanelRef });
@@ -890,8 +893,12 @@ function closeNotificationDetail() {
 
 async function navigateFromNotificationDetail() {
   const link = notificationDetailLink.value;
+  const refresh = isSubmissionNotice.value && route.fullPath === link;
   closeNotificationDetail();
-  if (link) {
+  if (refresh) {
+    // The reviewer can finish while the author is reading the pending entry.
+    await router.replace({ path: route.path, query: { ...route.query }, force: true });
+  } else if (link) {
     await router.push(link);
   }
 }

@@ -32,10 +32,3 @@ export function withoutDefinition(group, answer) {
   const removed = group.results.length - results.length;
   return removed ? { ...group, results, count: Math.max(0, Number(group.count) - removed) } : group;
 }
-
-export function retrySeconds(value, now = Date.now()) {
-  const raw = String(value ?? "").trim();
-  if (!raw) return 0;
-  const seconds = /^\d+$/.test(raw) ? Number(raw) : (Date.parse(raw) - now) / 1000;
-  return Number.isFinite(seconds) && seconds > 0 ? Math.min(Math.ceil(seconds), 3600) : 0;
-}

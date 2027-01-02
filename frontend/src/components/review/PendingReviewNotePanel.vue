@@ -7,6 +7,8 @@
     <textarea
       :value="modelValue"
       class="textarea pending-review-note-input"
+      :aria-label="label || title"
+      :disabled="disabled"
       :placeholder="placeholder"
       @input="emit('update:modelValue', $event.target.value)"
     ></textarea>
@@ -15,6 +17,8 @@
 
 <script setup>
 defineProps({
+  label: String,
+  disabled: Boolean,
   modelValue: {
     type: String,
     default: "",

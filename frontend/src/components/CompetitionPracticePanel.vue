@@ -61,63 +61,17 @@
       </div>
       <div class="editor-actions">
         <button type="button" class="text-btn" :disabled="loadingRows" @click="reload">刷新</button>
-        <button v-if="auth.isAuthenticated" type="button" class="text-btn" @click="toggleNewProposal">
-          {{ showProposalForm && !proposalForm.target_entry ? "收起新增表单" : "提交新场次" }}
-        </button>
+        <template v-if="auth.isAuthenticated">
+          <button v-if="proposalEditor?.dirty && !proposalEditor?.visible" type="button" class="text-btn"
+            @click="proposalEditor.resume()">继续填写</button>
+          <button v-if="!proposalEditor?.isEditing(null) || (!proposalEditor.visible && !proposalEditor.dirty)"
+            type="button" class="text-btn" :disabled="proposalEditor?.saving" @click="proposalEditor.open()">提交新场次</button>
+          <RouterLink class="text-btn" to="/profile/learning">我的投稿</RouterLink>
+          <RouterLink v-if="auth.isManager" class="text-btn" :to="{ name: 'review-practice' }">审核赛事资料</RouterLink>
+        </template>
       </div>
     </div>
-    <Transition name="aw-collapse">
-      <form v-if="auth.isAuthenticated && showProposalForm" ref="proposalEditorRef" class="card practice-editor" @submit.prevent="submitProposal">
-        <header class="practice-editor-head">
-          <div>
-            <h3>{{ proposalForm.target_entry ? "提交修改申请" : "提交新增申请" }}</h3>
-            <p class="meta">
-              {{ proposalForm.target_entry ? "当前申请将修改指定表格项。" : "当前申请将新增一条资料链接记录。" }}
-            </p>
-          </div>
-          <div class="editor-actions">
-            <button type="button" class="btn btn-mini" :disabled="savingProposal" @click="confirmResetProposalForm">清空表单</button>
-            <button type="button" class="btn btn-mini" :disabled="savingProposal" @click="closeProposalForm">收起</button>
-          </div>
-        </header>
-
-        <div class="practice-editor-grid">
-          <input v-model.number="proposalForm.proposed_year" class="input" type="number" min="2000" max="2099" placeholder="年份" required />
-          <select v-model="proposalForm.proposed_series" class="select">
-            <option v-for="item in seriesOptions.slice(1)" :key="`proposal-series-${item.key}`" :value="item.key">
-              {{ item.name }}
-            </option>
-          </select>
-          <select v-model="proposalForm.proposed_stage" class="select">
-            <option v-for="item in stageOptions.slice(1)" :key="`proposal-stage-${item.key}`" :value="item.key">
-              {{ item.name }}
-            </option>
-          </select>
-          <input v-model.trim="proposalForm.proposed_short_name" class="input" placeholder="简称 *" required />
-          <input v-model.trim="proposalForm.proposed_official_name" class="input proposal-span-2" placeholder="官方名称 *" required />
-          <input v-model.trim="proposalForm.proposed_official_url" class="input" placeholder="官方链接（可选）" />
-          <input v-model="proposalForm.proposed_event_date" class="input" type="date" aria-label="举办日期" title="举办日期" />
-          <input v-model.trim="proposalForm.proposed_event_date_text" class="input" placeholder="显示日期（可选）" />
-          <input v-model.trim="proposalForm.proposed_organizer" class="input proposal-span-2" placeholder="承办/备注（可选）" />
-        </div>
-
-        <textarea
-          v-model="proposalForm.proposed_practice_links_text"
-          class="textarea practice-textarea"
-          placeholder="资料链接，每行一条；例如：QOJ https://qoj.ac/contest/1234"
-        ></textarea>
-        <textarea v-model="proposalForm.reason" class="textarea" placeholder="修改说明（可选）"></textarea>
-
-        <div class="editor-actions">
-          <button type="submit" class="btn btn-accent" :disabled="savingProposal">
-            {{ savingProposal ? "提交中..." : "提交申请" }}
-          </button>
-          <button v-if="proposalForm.target_entry" type="button" class="btn" :disabled="savingProposal" @click="openNewProposal">
-            改为新增条目
-          </button>
-        </div>
-      </form>
-    </Transition>
+    <ContestProposalEditor v-if="auth.isAuthenticated" :key="auth.user?.id" ref="proposalEditor" :defaults="proposalDefaults" />
     <section ref="resultArea" id="practice-results" class="practice-results" aria-label="赛事资料" :aria-busy="loadingRows">
       <SkeletonBlock v-if="loadingRows" :lines="5" :line-height="35" label="正在查找赛事资料" />
       <EmptyErrorState
@@ -165,8 +119,8 @@
               <div class="editor-actions">
                 <a v-if="row.otherSource" :href="row.otherSource" target="_blank" rel="noopener noreferrer">原始链接 ↗</a>
                 <RouterLink v-if="!focusedPracticeId" :to="{ name: 'competitions', query: { tab: route.query.tab, ...contestReference(row) } }">单场链接</RouterLink>
-                <button v-if="auth.isAuthenticated" type="button" class="text-btn" @click="startProposal(row)">提交修改</button>
-                <button v-if="auth.isManager" type="button" class="text-btn remove" :disabled="removingRowId === row.id" @click="removePracticeRow(row)">
+                <button v-if="auth.isAuthenticated" type="button" class="text-btn" :disabled="proposalEditor?.saving" @click="proposalEditor.open(row)">提交修改</button>
+                <button v-if="auth.isManager" type="button" class="text-btn remove" :disabled="removingRowId === row.id || proposalEditor?.saving" @click="removePracticeRow(row)">
                   {{ removingRowId === row.id ? "删除中…" : "删除" }}
                 </button>
               </div>
@@ -216,36 +170,6 @@
       <span>第 {{ filters.page }} 页</span>
       <button type="button" class="btn" :disabled="loadingRows || !hasNext" @click="turnPage(1)">下一页</button>
     </nav>
-    <section v-if="auth.isManager" class="card practice-review">
-      <header class="review-head">
-        <div>
-          <h3>待审核申请</h3>
-          <p class="meta">当前还有 {{ proposals.length }} 条资料链接申请等待处理。</p>
-        </div>
-        <button type="button" class="btn" :disabled="loadingProposals" @click="loadProposals">
-          {{ loadingProposals ? "刷新中..." : "刷新" }}
-        </button>
-      </header>
-      <p v-if="loadingProposals" class="meta state-line">审核列表加载中...</p>
-      <p v-else-if="proposals.length === 0" class="meta state-line">当前没有待审核的资料链接申请。</p>
-      <div v-else class="review-list">
-        <article v-for="item in proposals" :key="`proposal-${item.id}`" class="review-row">
-          <strong>{{ item.proposed_short_name }}</strong>
-          <p class="meta">{{ item.proposer?.username || "-" }} · {{ item.proposed_year }} · {{ labelOf(seriesOptions, item.proposed_series) }} · {{ labelOf(stageOptions, item.proposed_stage) }}</p>
-          <p class="meta" v-if="item.target_entry_summary">目标条目：{{ item.target_entry_summary }}</p>
-          <pre class="proposal-preview">{{ item.practice_links_text || "-" }}</pre>
-          <p class="meta">说明：{{ item.reason || "-" }}</p>
-          <textarea v-model="reviewNotes[item.id]" class="textarea" placeholder="审核备注（可选）"></textarea>
-          <div class="editor-actions">
-            <button type="button" class="btn btn-accent" :disabled="reviewingProposalId === item.id" @click="reviewProposal(item, 'approve')">
-              {{ reviewingProposalId === item.id ? "处理中..." : "通过" }}
-            </button>
-            <button type="button" class="btn" :disabled="reviewingProposalId === item.id" @click="reviewProposal(item, 'reject')">驳回</button>
-          </div>
-        </article>
-      </div>
-    </section>
-
     <div v-if="!loadingRows" class="practice-source">
       <p>外部资料由各平台提供，内容、题序和访问权限以原站为准。</p>
       <p>资料来自 <a :href="practiceSourceUrl" target="_blank" rel="noopener noreferrer">hh2048 / 历年 XCPC 赛事补题链接整理 ↗</a> 和社区补充。</p>
@@ -263,6 +187,7 @@ import { computed, nextTick, onMounted, reactive, ref, watch } from "vue";
 import { RouterLink, useRoute, useRouter } from "vue-router";
 
 import ContributorsPanel from "./ContributorsPanel.vue";
+import ContestProposalEditor from "./ContestProposalEditor.vue";
 import EmptyErrorState from "./EmptyErrorState.vue";
 import SkeletonBlock from "./SkeletonBlock.vue";
 import { useRequestControllers } from "../composables/useRequestControllers";
@@ -352,30 +277,15 @@ async function importGuestProgress() {
   if (filters.value.progress !== "all") await loadRows();
 }
 
-const proposals = ref([]);
 const loadingRows = ref(false);
 const rowsError = ref("");
-const loadingProposals = ref(false);
-const savingProposal = ref(false);
-const showProposalForm = ref(false);
-const reviewingProposalId = ref(null);
 const removingRowId = ref(null);
-const proposalEditorRef = ref(null);
-const reviewNotes = reactive({});
-const proposalForm = reactive({
-  target_entry: "",
-  proposed_year: new Date().getFullYear(),
-  proposed_series: "icpc",
-  proposed_stage: "regional",
-  proposed_short_name: "",
-  proposed_official_name: "",
-  proposed_official_url: "",
-  proposed_event_date: "",
-  proposed_event_date_text: "",
-  proposed_organizer: "",
-  proposed_practice_links_text: "",
-  reason: "",
-});
+const proposalEditor = ref(null);
+const proposalDefaults = computed(() => ({
+  year: Number(filters.value.year) || taxonomy.years[0] || new Date().getFullYear(),
+  series: filters.value.series !== "all" ? filters.value.series : "icpc",
+  stage: filters.value.stage !== "all" ? filters.value.stage : "regional",
+}));
 
 function labelOf(options, key) {
   return options.find((item) => item.key === key)?.name || key || "-";
@@ -383,32 +293,6 @@ function labelOf(options, key) {
 
 function formatSource(row) {
   return [row.source_file, row.source_section].filter(Boolean).join(" / ");
-}
-
-function nextPageFromUrl(value) {
-  if (!value) return null;
-  try {
-    const parsed = new URL(value, window.location.origin);
-    const page = Number(parsed.searchParams.get("page"));
-    return Number.isFinite(page) && page > 0 ? page : null;
-  } catch {
-    return null;
-  }
-}
-
-async function fetchAll(path, params = {}, signal) {
-  const result = [];
-  let page = 1;
-  while (page) {
-    const { data } = await api.get(path, { params: { ...params, page }, signal });
-    if (Array.isArray(data)) {
-      result.push(...data);
-      break;
-    }
-    result.push(...(Array.isArray(data?.results) ? data.results : []));
-    page = nextPageFromUrl(data?.next);
-  }
-  return result;
 }
 
 const listParams = computed(() => {
@@ -445,7 +329,10 @@ async function loadRows() {
     const params = listParams.value;
     const { data } = params.ids === ""
       ? { data: [] }
-      : await api.get("/competition-practice-links/", { params, signal: controller.signal });
+      : await api.get("/competition-practice-links/", {
+        params: { ...params, view: "reader" },
+        signal: controller.signal,
+      });
     if (!requests.isCurrent("rows", controller)) return;
     const results = Array.isArray(data) ? data : data?.results || [];
     const matching = params.ids != null
@@ -512,156 +399,14 @@ async function reload() {
   await Promise.allSettled([loadRows(), loadTaxonomy(), refreshProgress(), ...(credits.value ? [showCredits()] : [])]);
 }
 
-function resetProposalForm() {
-  proposalForm.target_entry = "";
-  proposalForm.proposed_year = Number(filters.value.year) || taxonomy.years[0] || new Date().getFullYear();
-  proposalForm.proposed_series = filters.value.series !== "all" ? filters.value.series : "icpc";
-  proposalForm.proposed_stage = filters.value.stage !== "all" ? filters.value.stage : "regional";
-  proposalForm.proposed_short_name = "";
-  proposalForm.proposed_official_name = "";
-  proposalForm.proposed_official_url = "";
-  proposalForm.proposed_event_date = "";
-  proposalForm.proposed_event_date_text = "";
-  proposalForm.proposed_organizer = "";
-  proposalForm.proposed_practice_links_text = "";
-  proposalForm.reason = "";
-}
-
-function hasProposalDraft() {
-  return Boolean(
-    String(proposalForm.proposed_short_name || "").trim() ||
-      String(proposalForm.proposed_official_name || "").trim() ||
-      String(proposalForm.proposed_practice_links_text || "").trim() ||
-      String(proposalForm.reason || "").trim(),
-  );
-}
-
-async function confirmResetProposalForm() {
-  if (hasProposalDraft()) {
-    const confirmed = await ui.confirm({
-      title: "清空赛事资料申请表单",
-      message: "确认清空当前填写的赛事资料申请内容吗？",
-      confirmText: "清空",
-      cancelText: "继续填写",
-      tone: "danger",
-    });
-    if (!confirmed) return;
-  }
-  resetProposalForm();
-}
-
-function toggleNewProposal() {
-  if (showProposalForm.value && !proposalForm.target_entry) {
-    showProposalForm.value = false;
-    return;
-  }
-  openNewProposal();
-}
-
-function closeProposalForm() {
-  showProposalForm.value = false;
-}
-
-function openNewProposal() {
-  resetProposalForm();
-  showProposalForm.value = true;
-  nextTick(() => safeScrollIntoView(proposalEditorRef.value, { behavior: "smooth", block: "start" }));
-}
-
-function startProposal(row) {
-  proposalForm.target_entry = row.id;
-  proposalForm.proposed_year = row.year || taxonomy.years[0] || new Date().getFullYear();
-  proposalForm.proposed_series = row.series || "icpc";
-  proposalForm.proposed_stage = row.stage || "regional";
-  proposalForm.proposed_short_name = row.short_name || "";
-  proposalForm.proposed_official_name = row.official_name || "";
-  proposalForm.proposed_official_url = row.official_url || "";
-  proposalForm.proposed_event_date = row.event_date || "";
-  proposalForm.proposed_event_date_text = row.event_date_text || "";
-  proposalForm.proposed_organizer = row.organizer || "";
-  proposalForm.proposed_practice_links_text = row.practice_links_text || "";
-  proposalForm.reason = "";
-  showProposalForm.value = true;
-  nextTick(() => safeScrollIntoView(proposalEditorRef.value, { behavior: "smooth", block: "start" }));
-}
-
-async function submitProposal() {
-  if (!proposalForm.proposed_short_name.trim() || !proposalForm.proposed_official_name.trim()) {
-    ui.info("请填写简称和官方名称。");
-    return;
-  }
-  savingProposal.value = true;
-  try {
-    await api.post("/competition-practice-proposals/", {
-      ...proposalForm,
-      target_entry: proposalForm.target_entry ? Number(proposalForm.target_entry) : null,
-      proposed_year: Number(proposalForm.proposed_year),
-      proposed_short_name: proposalForm.proposed_short_name.trim(),
-      proposed_official_name: proposalForm.proposed_official_name.trim(),
-      proposed_official_url: proposalForm.proposed_official_url.trim(),
-      proposed_event_date: proposalForm.proposed_event_date || null,
-      proposed_event_date_text: proposalForm.proposed_event_date_text.trim(),
-      proposed_organizer: proposalForm.proposed_organizer.trim(),
-      reason: proposalForm.reason.trim(),
-    });
-    ui.success("资料链接申请已提交，等待管理员审核。");
-    resetProposalForm();
-    showProposalForm.value = false;
-    if (auth.isManager) await loadProposals();
-  } catch (error) {
-    ui.error(extractApiError(error, "资料链接申请提交失败"));
-  } finally {
-    savingProposal.value = false;
-  }
-}
-
-async function loadProposals() {
-  if (!auth.isManager) return;
-  const controller = requests.replace("proposals");
-  loadingProposals.value = true;
-  try {
-    const nextRows = await fetchAll("/competition-practice-proposals/", { status: "pending" }, controller.signal);
-    if (!requests.isCurrent("proposals", controller)) return;
-    proposals.value = nextRows;
-  } catch (error) {
-    if (isRequestCanceled(error) || !requests.isCurrent("proposals", controller)) return;
-    proposals.value = [];
-    ui.error(extractApiError(error, "审核列表加载失败"));
-  } finally {
-    if (requests.release("proposals", controller)) {
-      loadingProposals.value = false;
-    }
-  }
-}
-
-async function reviewProposal(item, action) {
-  if (!item?.id || reviewingProposalId.value) return;
-  reviewingProposalId.value = item.id;
-  try {
-    await api.post(`/competition-practice-proposals/${item.id}/${action}/`, {
-      review_note: reviewNotes[item.id] || "",
-    });
-    ui.success(action === "approve" ? "申请已通过" : "申请已驳回");
-    delete reviewNotes[item.id];
-    await Promise.all([
-      loadTaxonomy(),
-      loadRows(),
-      ...(credits.value ? [showCredits()] : []),
-      loadProposals(),
-    ]);
-  } catch (error) {
-    ui.error(extractApiError(error, "审核失败"));
-  } finally {
-    reviewingProposalId.value = null;
-  }
-}
-
 async function removePracticeRow(row) {
   if (!auth.isManager || !row?.id || removingRowId.value) return;
   const label = row.short_name || row.official_name || `#${row.id}`;
   const confirmed = await ui.confirm({
     title: "删除赛事资料",
-    message: `确认删除赛事资料“${label}”吗？此操作不可撤销。`,
+    message: proposalEditor.value?.isEditing(row.id) && proposalEditor.value.dirty
+      ? `删除“${label}”也会放弃你尚未提交的修改。此操作不可撤销。`
+      : `确认删除赛事资料“${label}”吗？此操作不可撤销。`,
     confirmText: "确认删除",
     cancelText: "保留",
     tone: "danger",
@@ -673,15 +418,12 @@ async function removePracticeRow(row) {
     await api.delete(`/competition-practice-links/${row.id}/remove/`);
     rows.value = rows.value.filter((item) => item.id !== row.id);
     await refreshProgress();
-    if (String(proposalForm.target_entry || "") === String(row.id)) {
-      resetProposalForm();
-    }
+    if (proposalEditor.value?.isEditing(row.id)) proposalEditor.value.clear();
     ui.success("赛事资料已删除");
     await Promise.all([
       loadTaxonomy(),
       loadRows(),
       ...(credits.value ? [showCredits()] : []),
-      auth.isManager ? loadProposals() : Promise.resolve(),
     ]);
   } catch (error) {
     ui.error(extractApiError(error, "删除赛事资料失败"));
@@ -707,14 +449,11 @@ onMounted(async () => {
   } catch (error) {
     ui.error(extractApiError(error, "年份筛选加载失败，请点击刷新"));
   }
-  if (!showProposalForm.value) resetProposalForm();
-  if (auth.isManager) await loadProposals();
 });
 </script>
 
 <style scoped>
-.practice-page, .practice-editor, .practice-review { display: grid; gap: 14px; min-width: 0; }
-.practice-editor, .practice-review { padding: 16px; scroll-margin-top: 90px; }
+.practice-page { display: grid; gap: 14px; min-width: 0; }
 .local-records { font-size: 14px; color: var(--text-soft); }
 .local-records summary { cursor: pointer; width: fit-content; color: var(--accent); }
 .local-records > div { display: flex; align-items: center; justify-content: space-between; padding: 6px 0; gap: 10px; border-bottom: 1px solid var(--hairline); }
@@ -819,79 +558,11 @@ onMounted(async () => {
   .round-info { flex-wrap: wrap; gap: 2px 8px; }
   .round-links a { min-height: 40px; }
 }
-.practice-editor-head,
-.review-head {
-  display: flex;
-  justify-content: space-between;
-  gap: 10px;
-  align-items: flex-start;
-}
-
-.practice-editor-grid {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 10px;
-}
-
-.proposal-span-2 {
-  grid-column: span 2;
-}
-
-.practice-textarea {
-  min-height: 150px;
-}
-
-.review-list {
-  display: grid;
-  gap: 6px;
-}
-
-.review-row {
-  border: 1px solid var(--panel-border);
-  border-radius: 12px;
-  background: var(--surface);
-  padding: 12px;
-  display: grid;
-  gap: 8px;
-}
-
-.proposal-preview {
-  margin: 0;
-  padding: 10px;
-  border-radius: 10px;
-  border: 1px solid var(--content-code-border);
-  background: linear-gradient(180deg, var(--content-code-bg-top), var(--content-code-bg));
-  color: var(--content-code-text);
-  font-family: var(--font-mono);
-  box-shadow: var(--content-code-shadow);
-  white-space: pre-wrap;
-  line-height: 1.6;
-}
-
-@media (max-width: 1100px) {
-  .practice-editor-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-}
-
 @media (max-width: 640px) {
   .practice-toolbar { padding: 0; }
 
   .practice-actions {
     width: 100%;
-  }
-
-  .practice-editor-grid {
-    grid-template-columns: 1fr;
-  }
-
-  .proposal-span-2 {
-    grid-column: auto;
-  }
-
-  .practice-editor-head,
-  .review-head {
-    flex-direction: column;
   }
 
 }
