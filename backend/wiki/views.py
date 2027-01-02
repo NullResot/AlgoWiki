@@ -12,7 +12,7 @@ import zipfile
 from uuid import uuid4
 from datetime import date, datetime, time, timedelta
 from pathlib import Path, PurePosixPath
-from urllib.parse import unquote, urlparse
+from urllib.parse import unquote, urlencode, urlparse
 
 from django.conf import settings
 from django.contrib.auth import logout as django_logout
@@ -236,7 +236,10 @@ from .visibility import (
     public_competition_schedules,
 )
 from .practice_display import with_practice_links
+from .assistant_guides import site_direction
+from .glossary import lookup_definition
 from .practice_search import practice_query, practice_title, split_season
+from .search_window import SOURCES as SEARCH_SOURCES, SearchWindow
 from .assistant import (
     AssistantProviderError,
     build_training_digest,
@@ -1076,7 +1079,7 @@ def _build_deleted_content_title(instance):
         return _compact_archive_text(instance.competition_type, 120)
     if isinstance(instance, CompetitionPracticeLink):
         return _compact_archive_text(
-            instance.short_name or instance.official_name or f"补题链接 #{instance.pk}",
+            instance.short_name or instance.official_name or f"赛事资料 #{instance.pk}",
             120,
         )
     for field_name in ("title", "short_name", "official_name", "competition_type", "name"):
@@ -2249,14 +2252,14 @@ def build_global_search_query(value, fields, *, id_field="pk"):
     # this helper is reused without the API-level validation below.
     terms = [term[:40] for term in split_global_search_terms(value)[:3]]
     if not terms:
-        return Q()
+        return Q(pk__in=[]) if str(value or "").strip() else Q()
 
     query = Q()
     for term in terms:
         term_query = Q()
         for field in fields:
             term_query |= Q(**{f"{field}__icontains": term})
-        if id_field and term.isdigit():
+        if id_field and term.isdecimal() and len(term) <= 18:
             term_query |= Q(**{id_field: int(term)})
         query &= term_query
     return query
@@ -2274,6 +2277,25 @@ def plain_text_excerpt(value, *, limit=140):
     if len(text) <= limit:
         return text
     return f"{text[:limit].rstrip()}..."
+
+
+def search_excerpt(summary, body, query):
+    """Show the matching passage, not the beginning of a Markdown table."""
+    terms = split_global_search_terms(query)[:3]
+    short = plain_text_excerpt(summary)
+    if short and all(term.casefold() in short.casefold() for term in terms):
+        return short
+    body = str(body or "")
+    for term in sorted(terms, key=len, reverse=True):
+        match = re.search(re.escape(term), body, re.IGNORECASE)
+        if not match:
+            continue
+        start = max(body.rfind("\n", 0, match.start()) + 1, match.start() - 44)
+        fragment = body[start:match.end() + 180].split("\n", 1)[0]
+        excerpt = plain_text_excerpt(" · ".join(part.strip() for part in fragment.split("|") if part.strip()))
+        if excerpt:
+            return excerpt
+    return short or plain_text_excerpt(body)
 
 
 def public_author_payload(user):
@@ -2483,8 +2505,8 @@ def build_profile_summaries(user):
             "key": "competition",
             "label": "赛事协作",
             "items": [
-                build_count_summary_item(key="practice_pending", label="待审补题申请", count=pending_practice, url="/profile/learning"),
-                build_count_summary_item(key="practice_approved", label="已通过补题申请", count=practice_counts.get(CompetitionPracticeLinkProposal.Status.APPROVED, 0), url="/profile/learning"),
+                build_count_summary_item(key="practice_pending", label="待审赛事资料申请", count=pending_practice, url="/profile/learning"),
+                build_count_summary_item(key="practice_approved", label="已通过赛事资料申请", count=practice_counts.get(CompetitionPracticeLinkProposal.Status.APPROVED, 0), url="/profile/learning"),
                 build_count_summary_item(key="schedules_pending", label="待审赛程", count=schedule_counts.get("pending", 0), url="/profile/learning"),
                 build_count_summary_item(key="schedules_approved", label="已通过赛程", count=schedule_counts.get("approved", 0), url="/profile/learning"),
                 build_count_summary_item(key="notices_pending", label="待审公告", count=pending_notices, url="/profile/learning"),
@@ -2523,7 +2545,7 @@ def build_admin_pending_summary():
     ).count()
     items = [
         build_count_summary_item("revisions", "Wiki 修订", RevisionProposal.objects.filter(status=RevisionProposal.Status.PENDING).count(), "/review", "warning"),
-        build_count_summary_item("practice", "补题申请", CompetitionPracticeLinkProposal.objects.filter(status=CompetitionPracticeLinkProposal.Status.PENDING).count(), "/review/practice"),
+        build_count_summary_item("practice", "赛事资料申请", CompetitionPracticeLinkProposal.objects.filter(status=CompetitionPracticeLinkProposal.Status.PENDING).count(), "/review/practice"),
         build_count_summary_item("notices", "赛事公告", CompetitionNotice.objects.filter(status=CompetitionNotice.Status.PENDING).count(), "/review/notices"),
         build_count_summary_item("schedules", "锦标赛", CompetitionScheduleEntry.objects.filter(status=CompetitionScheduleEntry.Status.PENDING).count(), "/review/schedules"),
         build_count_summary_item("tickets", "工单", IssueTicket.objects.filter(status=IssueTicket.Status.PENDING).count(), "/review/tickets"),
@@ -2545,6 +2567,12 @@ def build_admin_pending_summary():
     }
 
 
+# Search summaries need public display fields, not full joined account records.
+_SEARCH_BASE = ("id", "created_at", "updated_at")
+_SEARCH_AUTHOR = ("author__username", "author__role")
+_SEARCH_CREATOR = ("created_by__username", "created_by__role")
+
+
 class GlobalSearchView(APIView):
     permission_classes = [AllowAny]
 
@@ -2554,31 +2582,34 @@ class GlobalSearchView(APIView):
         return [GlobalSearchAnonRateThrottle()]
 
     def _build_group(self, *, key, label, queryset, mapper, limit):
-        items = list(queryset[: limit + 1])
-        results = [mapper(item) for item in items]
-        return self._bounded_group_payload(
-            key=key,
-            label=label,
-            results=results,
-            limit=limit,
-        )
+        source, = SEARCH_SOURCES[key]
+        results = [mapper(item) for item in queryset[self.window.take(source, limit)]]
+        return self.window.payload(key, label, results, limit)
 
-    def _bounded_group_payload(self, *, key, label, results, limit):
-        has_more = len(results) > limit
-        return {
-            "key": key,
-            "label": label,
-            # This is exact for small result sets and a lower bound otherwise;
-            # it intentionally avoids unbounded COUNT(*) scans.
-            "count": limit + 1 if has_more else len(results),
-            "count_is_lower_bound": has_more,
-            "results": results[:limit],
-        }
+    @staticmethod
+    def _quick_answer(query):
+        action = site_direction(query)
+        if action:
+            return {"kind": "navigation", "title": action.title, "text": action.answer, "url": action.url}
+        definition = lookup_definition(query)
+        if definition:
+            return {
+                "kind": "glossary",
+                "title": definition.term,
+                "text": definition.description,
+                "source": definition.title,
+                "url": f"/wiki/{definition.article_id}?" + urlencode({"term": definition.term}),
+            }
+        return None
 
     def _wiki_group(self, query, limit):
         queryset = (
             Article.objects.select_related("category", "author")
-            .filter(status=Article.Status.PUBLISHED)
+            .only(
+                "title", "summary", "content_md", "status", "view_count", "category__name", *_SEARCH_AUTHOR,
+                *_SEARCH_BASE,
+            )
+            .filter(status=Article.Status.PUBLISHED, category__is_visible=True)
             .filter(build_global_search_query(query, ["title", "summary", "content_md"]))
             .order_by("display_order", "id")
         )
@@ -2592,7 +2623,7 @@ class GlobalSearchView(APIView):
                 item_type_label="文章",
                 item_id=item.id,
                 title=item.title,
-                summary=item.summary or item.content_md,
+                summary=search_excerpt(item.summary, item.content_md, query),
                 url=f"/wiki/{item.id}",
                 status_value=item.status,
                 status_label="已发布",
@@ -2612,20 +2643,22 @@ class GlobalSearchView(APIView):
         answer_query = build_global_search_query(query, ["content_md"])
         public_question_statuses = [Question.Status.OPEN, Question.Status.CLOSED]
         questions = (
-            Question.objects.select_related("author", "category")
+            Question.objects.select_related("author")
+            .only("title", "content_md", "status", *_SEARCH_AUTHOR, *_SEARCH_BASE)
             .annotate(answers_count=Count("answers"))
             .filter(status__in=public_question_statuses)
             .filter(question_query)
-            .order_by("-updated_at", "-id")[: limit + 1]
+            .order_by("-updated_at", "-id")[self.window.take("question", limit)]
         )
         answers = (
             Answer.objects.select_related("author", "question")
+            .only("question__title", "content_md", "status", *_SEARCH_AUTHOR, *_SEARCH_BASE)
             .filter(
                 status=Answer.Status.VISIBLE,
                 question__status__in=public_question_statuses,
             )
             .filter(answer_query)
-            .order_by("-created_at", "-id")[: limit + 1]
+            .order_by("-updated_at", "-id")[self.window.take("answer", limit)]
         )
         results = []
         for item in questions:
@@ -2668,7 +2701,7 @@ class GlobalSearchView(APIView):
             key=lambda item: item.get("updated_at") or item.get("created_at") or "",
             reverse=True,
         )
-        return self._bounded_group_payload(
+        return self.window.payload(
             key="qa",
             label="问答",
             results=results,
@@ -2678,6 +2711,7 @@ class GlobalSearchView(APIView):
     def _tricks_group(self, query, limit):
         queryset = (
             TrickEntry.objects.select_related("author")
+            .only("title", "content_md", "status", "keywords_text", *_SEARCH_AUTHOR, *_SEARCH_BASE)
             .prefetch_related("terms")
             .filter(status=TrickEntry.Status.APPROVED)
             .filter(build_global_search_query(query, ["title", "content_md", "keywords_text"]))
@@ -2685,22 +2719,22 @@ class GlobalSearchView(APIView):
         )
         return self._build_group(
             key="tricks",
-            label="Trick 技巧",
+            label="竞赛技巧",
             queryset=queryset,
             limit=limit,
             mapper=lambda item: build_global_search_item(
                 item_type="trick",
-                item_type_label="Trick",
+                item_type_label="技巧",
                 item_id=item.id,
                 title=item.title,
-                summary=item.content_md,
+                summary=search_excerpt("", item.content_md, query),
                 url=f"/competitions?tab=tricks&trick={item.id}",
                 status_value=item.status,
                 status_label="已通过",
                 author=item.author,
                 created_at=item.created_at,
                 updated_at=item.updated_at,
-                location_label="赛事专区 / Trick 技巧",
+                location_label="赛事资料 / 竞赛技巧",
                 meta={
                     "keywords": item.keywords_text,
                     "terms": [term.name for term in item.terms.all()[:4]],
@@ -2728,13 +2762,14 @@ class GlobalSearchView(APIView):
 
         notices = (
             CompetitionNotice.objects.select_related("created_by")
+            .only("title", "content_md", "status", "series", "stage", "year", *_SEARCH_CREATOR, *_SEARCH_BASE)
             .filter(
                 is_visible=True,
                 status=CompetitionNotice.Status.APPROVED,
                 revision_of__isnull=True,
             )
             .filter(notice_query)
-            .order_by("-published_at", "-id")[: limit + 1]
+            .order_by("-updated_at", "-id")[self.window.take("competition_notice", limit)]
         )
         for item in notices:
             results.append(
@@ -2750,13 +2785,17 @@ class GlobalSearchView(APIView):
                     author=item.created_by,
                     created_at=item.created_at,
                     updated_at=item.updated_at,
-                    location_label="赛事专区 / 赛事公告",
+                    location_label="赛事资料 / 赛事公告",
                     meta={"series": item.series, "year": item.year, "stage": item.stage},
                 )
             )
 
         schedules = (
-            CompetitionScheduleEntry.objects.select_related("announcement", "created_by")
+            CompetitionScheduleEntry.objects.select_related("created_by")
+            .only(
+                "competition_type", "competition_time_range", "location", "status", "event_date", *_SEARCH_CREATOR,
+                *_SEARCH_BASE,
+            )
             .filter(status=CompetitionScheduleEntry.Status.APPROVED)
             .filter(
                 Q(announcement__isnull=True)
@@ -2766,7 +2805,7 @@ class GlobalSearchView(APIView):
                 )
             )
             .filter(schedule_query)
-            .order_by("-event_date", "-id")[: limit + 1]
+            .order_by("-updated_at", "-id")[self.window.take("competition_schedule", limit)]
         )
         for item in schedules:
             results.append(
@@ -2782,15 +2821,19 @@ class GlobalSearchView(APIView):
                     author=item.created_by,
                     created_at=item.created_at,
                     updated_at=item.updated_at,
-                    location_label="赛事专区 / 锦标赛",
+                    location_label="赛事资料 / 线下赛程",
                     meta={"event_date": item.event_date.isoformat() if item.event_date else ""},
                 )
             )
 
         practices = (
             CompetitionPracticeLink.objects.select_related("created_by")
+            .only(
+                "short_name", "official_name", "practice_links_note", "series", "year", "stage", *_SEARCH_CREATOR,
+                *_SEARCH_BASE,
+            )
             .filter(practice_filter)
-            .order_by("-year", "display_order", "id")[: limit + 1]
+            .order_by("-updated_at", "-id")[self.window.take("practice_link", limit)]
         )
         for item in practices:
             results.append(
@@ -2806,21 +2849,22 @@ class GlobalSearchView(APIView):
                     author=item.created_by,
                     created_at=item.created_at,
                     updated_at=item.updated_at,
-                    location_label="赛事专区 / 历年赛事",
+                    location_label="赛事资料 / 历年赛事",
                     meta={"year": item.year, "series": item.series, "stage": item.stage},
                 )
             )
 
         calendar_events = (
             filter_visible_competition_calendar_events(CompetitionCalendarEvent.objects.all())
+            .only("title", "organizer", "source_site", "start_time", *_SEARCH_BASE)
             .filter(calendar_query)
-            .order_by("start_time", "source_site", "source_id")[: limit + 1]
+            .order_by("-updated_at", "-id")[self.window.take("competition_calendar", limit)]
         )
         for item in calendar_events:
             results.append(
                 build_global_search_item(
                     item_type="competition_calendar",
-                    item_type_label="比赛日历",
+                    item_type_label="线上赛历",
                     item_id=item.id,
                     title=item.title,
                     summary=item.organizer,
@@ -2829,7 +2873,7 @@ class GlobalSearchView(APIView):
                     status_label="可见",
                     created_at=item.created_at,
                     updated_at=item.updated_at,
-                    location_label="赛事专区 / 比赛日历",
+                    location_label="赛事资料 / 线上赛历",
                     meta={
                         "source": item.get_source_site_display(),
                         "start_time": item.start_time.isoformat() if item.start_time else "",
@@ -2841,9 +2885,9 @@ class GlobalSearchView(APIView):
             key=lambda item: item.get("updated_at") or item.get("created_at") or "",
             reverse=True,
         )
-        return self._bounded_group_payload(
+        return self.window.payload(
             key="competitions",
-            label="赛事专区",
+            label="赛事资料",
             results=results,
             limit=limit,
         )
@@ -2854,12 +2898,12 @@ class GlobalSearchView(APIView):
         announcement_query = build_global_search_query(query, ["title", "content_md"])
         link_query = build_global_search_query(query, ["name", "description", "url"])
         pages = (
-            ExtensionPage.objects.filter(
+            ExtensionPage.objects.only("title", "description", "content_md", "slug", *_SEARCH_BASE).filter(
                 is_enabled=True,
                 access_level=ExtensionPage.AccessLevel.PUBLIC,
             )
             .filter(page_query)
-            .order_by("title", "id")[: limit + 1]
+            .order_by("-updated_at", "-id")[self.window.take("page", limit)]
         )
         for item in pages:
             results.append(
@@ -2882,9 +2926,10 @@ class GlobalSearchView(APIView):
         announcements = (
             Announcement.objects.active()
             .select_related("created_by")
+            .only("title", "content_md", "priority", *_SEARCH_CREATOR, *_SEARCH_BASE)
             .filter(target_audience=Announcement.TargetAudience.ALL)
             .filter(announcement_query)
-            .order_by("-priority", "-created_at", "-id")[: limit + 1]
+            .order_by("-updated_at", "-id")[self.window.take("announcement", limit)]
         )
         for item in announcements:
             results.append(
@@ -2907,9 +2952,10 @@ class GlobalSearchView(APIView):
 
         friendly_links = (
             FriendlyLink.objects.select_related("created_by")
+            .only("name", "description", "url", *_SEARCH_CREATOR, *_SEARCH_BASE)
             .filter(is_enabled=True)
             .filter(link_query)
-            .order_by("order", "id")[: limit + 1]
+            .order_by("-updated_at", "-id")[self.window.take("friendly_link", limit)]
         )
         for item in friendly_links:
             results.append(
@@ -2934,7 +2980,7 @@ class GlobalSearchView(APIView):
             key=lambda item: item.get("updated_at") or item.get("created_at") or "",
             reverse=True,
         )
-        return self._bounded_group_payload(
+        return self.window.payload(
             key="docs",
             label="文档与公告",
             results=results,
@@ -2944,6 +2990,10 @@ class GlobalSearchView(APIView):
     def _moments_group(self, query, limit):
         queryset = (
             Moment.objects.select_related("author")
+            .only(
+                "content", "status", "like_count", "comment_count", "is_featured", *_SEARCH_AUTHOR,
+                *_SEARCH_BASE,
+            )
             .filter(status=Moment.Status.PUBLISHED)
             .filter(build_global_search_query(query, ["content", "author__username"]))
             .order_by("-published_at", "-created_at", "-id")
@@ -3009,9 +3059,13 @@ class GlobalSearchView(APIView):
 
         users = (
             User.objects.select_related("phone_verification")
+            .only(
+                "id", "username", "email", "role", "school_name", "date_joined",
+                "last_login", "is_active", "is_banned", "phone_verification__phone_masked",
+            )
             .exclude(username=DELETED_USER_PLACEHOLDER_USERNAME)
             .filter(user_query)
-            .order_by("-date_joined", "-id")[: limit + 1]
+            .order_by(Coalesce("last_login", "date_joined").desc(), "-id")[self.window.take("user", limit)]
         )
         for item in users:
             phone = getattr(getattr(item, "phone_verification", None), "phone_masked", "") or ""
@@ -3045,11 +3099,13 @@ class GlobalSearchView(APIView):
             )
 
         reports = (
-            MomentReport.objects.select_related(
-                "reporter", "target_author", "moment", "comment"
+            MomentReport.objects.select_related("reporter", "moment", "comment")
+            .only(
+                "reason", "description", "status", "target_type", "reporter__username", "reporter__role",
+                "moment__content", "comment__content", *_SEARCH_BASE,
             )
             .filter(report_query)
-            .order_by("-created_at", "-id")[: limit + 1]
+            .order_by("-updated_at", "-id")[self.window.take("moment_report", limit)]
         )
         for item in reports:
             target_id = item.moment_id or item.comment_id or item.id
@@ -3074,9 +3130,14 @@ class GlobalSearchView(APIView):
             )
 
         archives = (
-            DeletedContentArchive.objects.select_related("original_author", "deleted_by")
+            DeletedContentArchive.objects.select_related("original_author")
+            .only(
+                "title", "summary", "content_md", "target_type", "target_id", "delete_action",
+                "deleted_by_name", "original_author__username", "original_author__role",
+                *_SEARCH_BASE,
+            )
             .filter(archive_query)
-            .order_by("-created_at", "-id")[: limit + 1]
+            .order_by("-updated_at", "-id")[self.window.take("deleted_archive", limit)]
         )
         for item in archives:
             results.append(
@@ -3105,7 +3166,7 @@ class GlobalSearchView(APIView):
             key=lambda item: item.get("updated_at") or item.get("created_at") or "",
             reverse=True,
         )
-        return self._bounded_group_payload(
+        return self.window.payload(
             key="admin",
             label="管理内容",
             results=results,
@@ -3132,8 +3193,12 @@ class GlobalSearchView(APIView):
         scope = normalize_global_search_scope(request.query_params.get("scope"))
         limit = normalize_global_search_limit(request.query_params.get("limit"))
 
+        self.window = SearchWindow(scope, request.query_params.get("cursor", ""))
         groups = []
-        if query:
+        quick_answer = None
+        if query and query_terms:
+            if scope in ("all", "wiki") and not self.window.offsets:
+                quick_answer = self._quick_answer(query)
             public_scopes = ["wiki", "tricks", "competitions", "docs"]
             if is_qa_module_enabled():
                 public_scopes.insert(1, "qa")
@@ -3178,6 +3243,7 @@ class GlobalSearchView(APIView):
                 "limit": limit,
                 "is_manager": is_manager(request.user),
                 "groups": groups,
+                "quick_answer": quick_answer,
                 "total": sum(group.get("count", 0) for group in groups),
                 "total_is_lower_bound": any(
                     group.get("count_is_lower_bound", False) for group in groups
@@ -11373,6 +11439,7 @@ class AnnouncementViewSet(viewsets.ModelViewSet):
             "published_history",
             "banner",
             "popup_candidate",
+            "reader",
         }:
             return [AllowAny()]
         if self.action in {"acknowledge", "unread"}:
@@ -11527,28 +11594,42 @@ class AnnouncementViewSet(viewsets.ModelViewSet):
         serializer = self.get_serializer(queryset, many=True)
         return Response(serializer.data)
 
-    @action(detail=False, methods=["get"], permission_classes=[AllowAny], url_path="popup-candidate")
-    def popup_candidate(self, request):
-        queryset = (
-            self._filter_for_audience(Announcement.objects.active(), request.user)
-            .filter(show_as_popup=True)
-            .order_by("-priority", "-created_at")
+    def _active_for_reader(self, request):
+        return self._filter_for_audience(Announcement.objects.active(), request.user).order_by(
+            "-priority", "-created_at", "-id"
         )
+
+    def _popup_queryset(self, request, announcements):
+        queryset = announcements.filter(show_as_popup=True)
         if request.user and request.user.is_authenticated:
             queryset = queryset.exclude(read_by_users__user=request.user)
-        announcement = queryset.first()
+        return queryset
+
+    @action(detail=False, methods=["get"], permission_classes=[AllowAny])
+    def reader(self, request):
+        """Only fields rendered by the header, popup and optional homepage feed."""
+        active = self._active_for_reader(request)
+        fields = ("id", "title", "summary", "level")
+        candidate = self._popup_queryset(request, active).values(*fields, "content_md", "requires_ack").first()
+        banner = active.filter(show_as_banner=True).values(*fields).first()
+        data = {"candidate": candidate, "banner": banner}
+        if request.query_params.get("home") == "1":
+            data["news"] = list(
+                active.filter(show_on_home=True).values("id", "title", "level", "created_at")[:3]
+            )
+        # The highest unread notice can differ by person, even on the same device.
+        return Response(data, headers={"Cache-Control": "private, no-store"})
+
+    @action(detail=False, methods=["get"], permission_classes=[AllowAny], url_path="popup-candidate")
+    def popup_candidate(self, request):
+        announcement = self._popup_queryset(request, self._active_for_reader(request)).first()
         if not announcement:
             return Response(None)
         return Response(self.get_serializer(announcement).data)
 
     @action(detail=False, methods=["get"], permission_classes=[AllowAny])
     def banner(self, request):
-        announcement = (
-            self._filter_for_audience(Announcement.objects.active(), request.user)
-            .filter(show_as_banner=True)
-            .order_by("-priority", "-created_at")
-            .first()
-        )
+        announcement = self._active_for_reader(request).filter(show_as_banner=True).first()
         if not announcement:
             return Response(None)
         return Response(self.get_serializer(announcement).data)
@@ -11566,12 +11647,7 @@ class AnnouncementViewSet(viewsets.ModelViewSet):
             limit = 30
         limit = min(max(limit, 1), 100)
 
-        queryset = (
-            self._filter_for_audience(
-                Announcement.objects.active().filter(show_on_home=True), request.user
-            )
-            .order_by("-priority", "-created_at")[:limit]
-        )
+        queryset = self._active_for_reader(request).filter(show_on_home=True)[:limit]
         serializer = self.get_serializer(queryset, many=True)
         return Response(serializer.data)
 
@@ -14596,12 +14672,12 @@ class CompetitionPracticeLinkProposalViewSet(
                 user=proposal.proposer,
                 actor=reviewer,
                 target=proposal,
-                title=f"补题链接申请已{ '通过' if action == 'approve' else '驳回' }：{proposal.proposed_short_name}",
+                title=f"赛事资料申请已{ '通过' if action == 'approve' else '驳回' }：{proposal.proposed_short_name}",
                 content=build_review_notification_content(
                     action=action,
                     review_note=review_note,
-                    approved_fallback="管理员已处理你的补题链接申请。",
-                    rejected_fallback="管理员驳回了你的补题链接申请。",
+                    approved_fallback="管理员已处理你的赛事资料申请。",
+                    rejected_fallback="管理员驳回了你的赛事资料申请。",
                 ),
                 link="/competition",
                 level=(

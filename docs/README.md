@@ -2,6 +2,8 @@
 
 当前产品定位与操作变更见[知识库首页、赛事收藏和今日话题](research/wiki-portal.md)。
 
+[搜索、赛程与社区体验复核](research/student-navigation-2027-01-02.md)记录新一轮改动、测量方法和复测任务。前一轮记录见[优化待办与发布交接](research/optimization-backlog-2027-01-01.md)。
+
 本目录按“先理解项目，再部署，再运维”的顺序组织。
 
 ## 阅读顺序

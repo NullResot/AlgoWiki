@@ -1,12 +1,40 @@
 import { sanitizeHref } from "./url.js";
 
-export function contestTime(value, today) {
-  const instant = Date.parse(value);
-  if (!Number.isFinite(instant)) return { day: "—", clock: "—" };
-  const local = new Date(instant + 8 * 3600 * 1000).toISOString();
+function shanghaiParts(value) {
+  if (value == null || value === "") return null;
+  const shifted = new Date(new Date(value).getTime() + 8 * 3600 * 1000);
+  if (!Number.isFinite(shifted.getTime())) return null;
+  const iso = shifted.toISOString();
+  return { date: iso.slice(0, 10), clock: iso.slice(11, 16), weekday: "日一二三四五六"[shifted.getUTCDay()] };
+}
+
+export function calendarInstant(value) {
+  const parts = shanghaiParts(value);
+  return parts ? `${parts.date} ${parts.clock}` : "时间待确认";
+}
+
+export function calendarPeriod(event, now = Date.now()) {
+  const start = shanghaiParts(event.start_time);
+  const end = shanghaiParts(event.end_time);
+  if (!start || !end) return { day: "时间待确认", hours: "" };
+  const today = shanghaiParts(now);
+  const tomorrow = shanghaiParts(new Date(now).getTime() + 86400000);
+  const dayName = start.date === today?.date ? "今天"
+    : start.date === tomorrow?.date ? "明天" : "周" + start.weekday;
+  const shortDate = (part, reference) => part.date.slice(part.date.slice(0, 4) === reference?.date.slice(0, 4) ? 5 : 0).replace(/-/g, "/");
+  const endDay = start.date === end.date ? "" : shortDate(end, start) + " ";
   return {
-    day: local.slice(0, 10) === today ? "今天" : local.slice(5, 10).replace("-", "/"),
-    clock: local.slice(11, 16),
+    day: shortDate(start, today) + " " + dayName,
+    hours: start.clock + " – " + endDay + end.clock,
+  };
+}
+
+export function contestTime(value, today) {
+  const local = shanghaiParts(value);
+  if (!local) return { day: "—", clock: "—" };
+  return {
+    day: local.date === today ? "今天" : local.date.slice(5).replace("-", "/"),
+    clock: local.clock,
   };
 }
 

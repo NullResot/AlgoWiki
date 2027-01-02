@@ -32,12 +32,18 @@ import { computed, ref, watch } from "vue";
 import { lookupTerms } from "../utils/glossary";
 import { safeScrollIntoView } from "../utils/motion";
 
-const props = defineProps({ entries: { type: Array, required: true } });
+const props = defineProps({
+  entries: { type: Array, required: true },
+  initialTerm: { type: String, default: "" },
+});
 const limit = 5;
 const input = ref(null);
 const query = ref("");
 const matches = computed(() => lookupTerms(props.entries, query.value));
-watch(() => props.entries, () => { query.value = ""; });
+watch([() => props.entries, () => props.initialTerm], () => {
+  // A shared link can prefill a published term, never arbitrary search history.
+  query.value = props.entries.find(item => item.term === props.initialTerm)?.term || "";
+}, { immediate: true });
 
 function clear() {
   query.value = "";

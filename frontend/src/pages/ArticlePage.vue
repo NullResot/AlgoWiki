@@ -162,7 +162,10 @@
             <SkeletonBlock v-if="rendering" :lines="6" :line-height="20" label="正在排版正文" />
             <pre v-else-if="displayFailed" class="unformatted">{{ article.content_md }}</pre>
             <template v-else>
-              <GlossaryLookup v-if="glossary.length" :entries="glossary" />
+              <GlossaryLookup
+                v-if="glossary.length" :entries="glossary"
+                :initial-term="typeof route.query.term === 'string' ? route.query.term : ''"
+              />
               <section ref="articleMarkdownRef" class="markdown article-markdown" v-html="renderedHtml"></section>
             </template>
           </article>
@@ -325,7 +328,7 @@ const publishingArticle = ref(false);
 const submittingComment = ref(false);
 const deletingCommentId = ref(null);
 const replyingToCommentId = ref(null);
-const leftCollapsed = ref(false);
+const leftCollapsed = ref(typeof window !== "undefined" && window.matchMedia?.("(max-width: 760px)")?.matches === true);
 const rightCollapsed = ref(true);
 const editReason = ref("");
 const articleMarkdownRef = ref(null);

@@ -44,10 +44,10 @@ SERVER_INFO = {
 }
 
 SERVER_INSTRUCTIONS = (
-    "AlgoWiki MCP Server 提供只读公开的算法竞赛知识与赛事信息查询能力：\n"
+    "AlgoWiki MCP Server 可查询公开的竞赛知识和赛事资料。所有工具均为只读。\n"
     "1. Wiki 文章：先用 list_wiki_categories / list_articles 筛选定位，再调用 get_article 按需获取完整 Markdown 正文。\n"
-    "2. Trick 技巧：可先用 list_trick_terms 查标准算法词条，再用 list_tricks 筛选或用 get_random_tricks 随机抽题。\n"
-    "3. 补题链接：使用 list_practice_links 按年份、ICPC/CCPC 系列、赛段或关键词筛选。\n"
+    "2. 竞赛技巧：可先用 list_trick_terms 查标准算法词条，再用 list_tricks 筛选或用 get_random_tricks 随机浏览技巧。\n"
+    "3. 历年赛事资料可使用 list_practice_links 按年份、ICPC/CCPC 系列、赛段或关键词筛选。\n"
     "4. 线下赛事时刻表与公告：使用 list_upcoming_competition_schedules 获取未结束的线下锦标赛；"
     "使用 list_competition_notices / get_competition_notice 查赛事公告全文。\n"
     "5. 全站检索：不确定内容位置时，优先调用 search_algowiki 一次性跨板块检索。"

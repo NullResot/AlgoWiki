@@ -11,7 +11,7 @@
           <SkeletonBlock v-if="loading" :lines="2" :line-height="18" label="正在加载公告" />
           <EmptyErrorState
             v-else-if="failure" tone="error" title="暂时无法获取公告"
-            action-label="重新加载" @action="loadNews"
+            action-label="重新加载" @action="retryNews"
           />
           <ul v-else-if="news.length">
             <li v-for="row in news" :key="row.id">
@@ -52,14 +52,15 @@
 </template>
 
 <script setup lang="ts">
-import { defineAsyncComponent, onMounted, ref, shallowRef } from "vue";
+import { defineAsyncComponent, inject, onMounted, ref, shallowRef } from "vue";
 import { RouterLink } from "vue-router";
 import EmptyErrorState from "../components/EmptyErrorState.vue";
 import SkeletonBlock from "../components/SkeletonBlock.vue";
 import KnowledgeDesk from "../components/KnowledgeDesk.vue";
 import { formatDate } from "../utils/format";
 import { useAuthStore } from "../stores/auth";
-import api from "../services/api";
+import { readAnnouncements } from "../services/announcementReader";
+import { retryNoticesKey } from "../composables/useAnnouncementPopup";
 
 const SiteTeam = defineAsyncComponent(() => import("../components/SiteTeam.vue"));
 const auth = useAuthStore();
@@ -67,13 +68,19 @@ const showTeam = ref(false);
 const news = shallowRef<Array<{ id: number; title: string; created_at: string; level: string }>>([]);
 const loading = ref(true);
 const failure = ref(false);
+const retryNotices = inject<() => Promise<void>>(retryNoticesKey);
+
+function retryNews() {
+  void retryNotices?.();
+  void loadNews();
+}
 
 async function loadNews() {
   failure.value = false;
   loading.value = true;
   try {
-    const { data } = await api.get("/announcements/published-history/", { params: { limit: 3 } });
-    news.value = Array.isArray(data) ? data.slice(0, 3) : [];
+    const { news: items } = await readAnnouncements(auth, true);
+    news.value = Array.isArray(items) ? items.slice(0, 3) : [];
   } catch {
     failure.value = true;
   } finally {

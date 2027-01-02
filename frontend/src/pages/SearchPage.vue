@@ -3,7 +3,7 @@
     <header class="search-head">
       <div>
         <h1>全站搜索</h1>
-        <p class="search-subtitle">
+        <p v-if="!query" class="search-subtitle">
           查文章、竞赛技巧、赛事、文档和动态<span v-if="auth.isManager">，也可以检索管理内容</span>。
         </p>
       </div>
@@ -11,9 +11,11 @@
         <div class="search-input-wrap">
           <input
             ref="searchInputRef"
+            id="site-query"
             v-model="searchInput"
             class="input search-input"
             type="text"
+            maxlength="120"
             enterkeyhint="search"
             autocomplete="off"
             placeholder="输入关键词、标题或内容 ID"
@@ -32,48 +34,56 @@
         <button
           class="btn btn-accent"
           type="submit"
-          :disabled="loading || !normalizeQuery(searchInput)"
+          :disabled="loading || retryIn > 0 || !normalizeQuery(searchInput)"
         >
-          {{ loading ? "搜索中..." : "搜索" }}
+          {{ loading ? "搜索中…" : retryIn ? retryIn + " 秒" : "搜索" }}
         </button>
       </form>
     </header>
 
-    <nav v-if="suggestions.length" class="search-intents" aria-label="直接打开常用功能">
+    <section v-if="direct" class="direct-answer" aria-labelledby="direct-title">
+      <div>
+        <span class="direct-kind">{{ direct.kind === "glossary" ? "竞赛术语" : "站内指引" }}</span>
+        <h2 id="direct-title">{{ directTitle }}</h2>
+      </div>
+      <p>{{ direct.text }}</p>
+      <RouterLink :to="direct.url">
+        {{ directLabel }}
+        <span aria-hidden="true">→</span>
+      </RouterLink>
+    </section>
+    <nav v-else-if="suggestions.length" class="search-intents" aria-label="直接打开常用功能">
       <span>{{ query ? "你可能想去" : "常用功能" }}</span>
       <RouterLink v-for="entry in suggestions" :key="entry.label" :to="entry.to">{{ entry.label }}</RouterLink>
     </nav>
-    <section v-if="query" class="search-state" aria-live="polite">
+    <section v-if="query && !errorMessage && (!direct || groupsWithHits.length)" class="search-state" aria-live="polite">
       <span v-if="loading && !groupsWithHits.length">正在搜索“{{ query }}”...</span>
       <span v-else-if="loading">正在更新“{{ query }}”的搜索结果...</span>
-      <span v-else-if="errorMessage">{{ errorMessage }}</span>
       <span v-else>{{ resultSummary }}</span>
     </section>
 
     <nav
       v-if="scopeTabs.length > 1"
       class="scope-tabs"
-      role="tablist"
       aria-label="搜索结果分类"
     >
       <button
         v-for="tab in scopeTabs"
         :key="tab.key"
         type="button"
-        role="tab"
         class="scope-tab"
         :class="{ 'scope-tab--active': activeScope === tab.key }"
-        :aria-selected="activeScope === tab.key"
+        :aria-pressed="activeScope === tab.key"
         @click="selectScope(tab.key)"
       >
         <span>{{ tab.label }}</span>
-        <strong class="tabular-nums">{{ tab.count }}</strong>
+        <strong class="tabular-nums">{{ tab.count }}{{ tab.more ? "+" : "" }}</strong>
       </button>
     </nav>
 
     <section v-if="!query" class="empty-panel">
       <h2>输入关键词后开始搜索</h2>
-      <p>可以输入文章标题、动态 ID、赛事名称或 Trick 关键词。</p>
+      <p>试试「VP 是什么意思」「2025 沈阳」或「怎么加入校队」。</p>
     </section>
 
     <SkeletonBlock
@@ -86,21 +96,21 @@
     <EmptyErrorState
       v-else-if="errorMessage && !loading"
       tone="error"
-      title="搜索服务暂时不可用"
+      title="搜索未完成"
       :description="errorMessage"
-      action-label="重新搜索"
+      :action-label="retryIn ? '' : '重新搜索'"
       :busy="loading"
       @action="loadSearch"
     />
 
     <EmptyErrorState
-      v-else-if="!loading && !errorMessage && !groupsWithHits.length"
+      v-else-if="!loading && !errorMessage && !direct && !groupsWithHits.length"
       title="试试只搜索关键词"
-      description="例如把「今年西安赛站的报名通知」改为「西安」，或直接搜题号和算法名。"
+      description="例如把「今年西安赛站的报名通知」改成「西安」，也可以搜术语、学校或算法名。"
       action-label="清空关键词" @action="clearSearchInput"
     />
 
-    <section v-else class="search-results" :class="{ 'is-loading': loading }">
+    <section v-else-if="visibleGroups.length" class="search-results" :class="{ 'is-loading': loading }">
       <article v-for="group in visibleGroups" :key="group.key" class="result-group">
         <header class="result-group-head">
           <div>
@@ -159,14 +169,15 @@
           <span class="result-arrow" aria-hidden="true">›</span>
         </RouterLink>
 
-        <div v-if="hasMoreInGroup(group)" class="result-group-more">
+        <div v-if="group.next_cursor" class="result-group-more">
+          <span v-if="moreErrors[group.key]" role="alert">{{ moreErrors[group.key] }}</span>
           <button
             type="button"
             class="btn btn-sm"
-            :disabled="Boolean(loadingMoreGroup)"
+            :disabled="Boolean(loadingMoreGroup) || retryIn > 0"
             @click="loadMoreForGroup(group)"
           >
-            {{ loadingMoreGroup === group.key ? "正在加载更多..." : "查看更多结果" }}
+            {{ loadingMoreGroup === group.key ? "正在加载…" : moreErrors[group.key] ? "重试" : "查看更多结果" }}
           </button>
         </div>
       </article>
@@ -175,12 +186,14 @@
 </template>
 
 <script setup>
-import { computed, nextTick, onMounted, reactive, ref, watch } from "vue";
+import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from "vue";
 import { RouterLink, useRoute, useRouter } from "vue-router";
 
 import EmptyErrorState from "../components/EmptyErrorState.vue";
 import SkeletonBlock from "../components/SkeletonBlock.vue";
 import { useRequestControllers } from "../composables/useRequestControllers";
+import { appendSearchPage, retrySeconds, searchProblem, withoutDefinition } from "../utils/searchResults";
+import { sanitizeInternalPath } from "../utils/url";
 import api, { isRequestCanceled } from "../services/api";
 import { useAuthStore } from "../stores/auth";
 import { formatDate } from "../utils/format";
@@ -202,11 +215,47 @@ const loading = ref(false);
 const errorMessage = ref("");
 const activeScope = ref("all");
 const loadingMoreGroup = ref("");
-const currentLimit = ref(8);
-const exhaustedGroups = reactive({});
+const pageSize = 8;
+const moreErrors = reactive({});
+const quickAnswer = ref(null);
+const direct = computed(() => (["all", "wiki"].includes(activeScope.value) ? quickAnswer.value : null));
+const directTitle = computed(() => {
+  const title = direct.value?.title || "";
+  return /^[a-z]{2,5}$/i.test(title) ? title.toUpperCase() : title;
+});
+const directLabel = computed(() => {
+  if (direct.value?.kind === "glossary") return "在「" + direct.value.source + "」中查看原文";
+  return {
+    "/#support-project": "查看首页 GitHub 支持区",
+    "/school-surveys": "查找我的学校",
+    "/pulse": "打开今日话题",
+  }[direct.value?.url] || "查看详情";
+});
+const retryIn = ref(0);
+let retryTimer;
+
+function explainSearchFailure(error) {
+  const status = error.response?.status;
+  const wait = status === 429
+    ? retrySeconds(error.response.data?.retry_after_seconds ?? error.response.headers?.["retry-after"])
+    : 0;
+  if (wait) {
+    window.clearInterval(retryTimer);
+    const deadline = Date.now() + wait * 1000;
+    retryIn.value = wait;
+    retryTimer = window.setInterval(() => {
+      retryIn.value = Math.max(0, Math.ceil((deadline - Date.now()) / 1000));
+      if (!retryIn.value) window.clearInterval(retryTimer);
+    }, 1000);
+  }
+  return searchProblem(status);
+}
+
+onBeforeUnmount(() => window.clearInterval(retryTimer));
 
 const groupsWithHits = computed(() =>
-  groups.value.filter((group) => Number(group.count || 0) > 0 || group.results?.length),
+  groups.value.map(group => withoutDefinition(group, quickAnswer.value))
+    .filter(group => Number(group.count) > 0 || group.results?.length),
 );
 
 const visibleGroups = computed(() => {
@@ -223,11 +272,13 @@ const scopeTabs = computed(() => {
       key: "all",
       label: "全部",
       count: groupsWithHits.value.reduce((sum, group) => sum + Number(group.count || 0), 0),
+      more: groupsWithHits.value.some(group => group.count_is_lower_bound),
     },
     ...groupsWithHits.value.map((group) => ({
       key: group.key,
       label: group.label,
       count: Number(group.count || 0),
+      more: group.count_is_lower_bound,
     })),
   ];
 });
@@ -260,9 +311,11 @@ const suggestions = computed(() => {
 });
 
 const resultSummary = computed(() => {
-  const total = scopeTabs.value.find((item) => item.key === "all")?.count || 0;
+  const scope = scopeTabs.value.find(item => item.key === activeScope.value);
+  const total = scope?.count || 0;
   if (!total) return `没有找到“${query.value}”的匹配结果。`;
-  return `找到 ${total} 条与“${query.value}”相关的结果。`;
+  if (direct.value) return `另有${scope.more ? "至少" : ""} ${total} 条相关结果`;
+  return `${scope.more ? "至少" : ""}找到 ${total} 条与“${query.value}”相关的结果。`;
 });
 
 function normalizeQuery(value) {
@@ -301,7 +354,8 @@ async function clearSearchInput() {
 
 async function submitSearch() {
   const nextQuery = normalizeQuery(searchInput.value);
-  if (!nextQuery) return;
+  if (!nextQuery || retryIn.value) return;
+  if (nextQuery === query.value && errorMessage.value) return loadSearch();
   await router.push({ name: "search", query: { q: nextQuery } });
 }
 
@@ -318,36 +372,22 @@ async function selectScope(key) {
   });
 }
 
-function hasMoreInGroup(group) {
-  if (!group || exhaustedGroups[group.key]) return false;
-  const shown = Array.isArray(group.results) ? group.results.length : 0;
-  const total = Number(group.count || 0);
-  if (group.count_is_lower_bound) return shown >= currentLimit.value;
-  return total > shown;
-}
-
 async function loadMoreForGroup(group) {
-  if (!group || !query.value || loadingMoreGroup.value) return;
-  const prevLen = group.results?.length || 0;
-  const nextLimit = Math.min(50, Math.max(prevLen + 10, currentLimit.value + 10));
+  if (!group?.next_cursor || !query.value || loadingMoreGroup.value) return;
+  delete moreErrors[group.key];
   loadingMoreGroup.value = group.key;
   const controller = requests.replace("search-more");
   try {
     const { data } = await api.get("/search/", {
-      params: { q: query.value, limit: nextLimit },
+      params: { q: query.value, scope: group.key, limit: pageSize, cursor: group.next_cursor },
       signal: controller.signal,
     });
     if (!requests.isCurrent("search-more", controller)) return;
-    currentLimit.value = nextLimit;
-    const nextGroups = Array.isArray(data?.groups) ? data.groups : [];
-    const updatedGroup = nextGroups.find((item) => item.key === group.key);
-    if (!updatedGroup || (updatedGroup.results?.length || 0) <= prevLen) {
-      exhaustedGroups[group.key] = true;
-    }
-    groups.value = nextGroups;
+    const updated = appendSearchPage(groups.value.find(item => item.key === group.key), data?.groups?.[0]);
+    groups.value = groups.value.map(item => item.key === group.key ? updated : item);
   } catch (error) {
-    if (!isRequestCanceled(error)) {
-      exhaustedGroups[group.key] = true;
+    if (!isRequestCanceled(error) && requests.isCurrent("search-more", controller)) {
+      moreErrors[group.key] = explainSearchFailure(error);
     }
   } finally {
     if (requests.release("search-more", controller)) {
@@ -364,8 +404,8 @@ async function loadSearch() {
   query.value = nextQuery;
   searchInput.value = nextQuery;
   errorMessage.value = "";
-  currentLimit.value = 8;
-  Object.keys(exhaustedGroups).forEach((key) => delete exhaustedGroups[key]);
+  quickAnswer.value = null;
+  Object.keys(moreErrors).forEach((key) => delete moreErrors[key]);
 
   if (!nextQuery) {
     requests.cancel("search");
@@ -379,18 +419,21 @@ async function loadSearch() {
   loading.value = true;
   try {
     const { data } = await api.get("/search/", {
-      params: { q: nextQuery, limit: 8 },
+      params: { q: nextQuery, limit: pageSize },
       signal: controller.signal,
     });
     if (!requests.isCurrent("search", controller)) return;
     groups.value = Array.isArray(data?.groups) ? data.groups : [];
+    const answer = data?.quick_answer;
+    const url = sanitizeInternalPath(answer?.url);
+    if (url && answer?.title && answer.text) quickAnswer.value = { ...answer, url };
     const routeScope = typeof route.query.scope === "string" ? route.query.scope : "all";
-    const matched = groups.value.some((g) => g.key === routeScope && (Number(g.count || 0) > 0 || g.results?.length));
+    const matched = groupsWithHits.value.some(group => group.key === routeScope);
     activeScope.value = matched ? routeScope : "all";
   } catch (error) {
     if (isRequestCanceled(error) || !requests.isCurrent("search", controller)) return;
     groups.value = [];
-    errorMessage.value = "搜索暂时不可用，请稍后重试。";
+    errorMessage.value = explainSearchFailure(error);
   } finally {
     if (requests.release("search", controller)) {
       loading.value = false;
@@ -488,6 +531,22 @@ watch(
   display: grid;
   gap: 22px;
 }
+
+.direct-answer {
+  display: grid;
+  gap: 10px;
+  padding: 20px 24px;
+  border: 1px solid var(--hairline);
+  border-left: 4px solid var(--accent);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  overflow-wrap: anywhere;
+}
+.direct-answer > div { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+.direct-answer h2 { margin: 0; font-size: clamp(21px, 2.6vw, 28px); color: var(--text-strong); }
+.direct-kind { background: var(--accent-soft); color: var(--accent); border-radius: 5px; padding: 4px 8px; font-size: 13px; font-weight: 650; }
+.direct-answer p { margin: 0; font-size: 16px; line-height: 1.75; color: var(--text); }
+.direct-answer a { display: inline-flex; align-items: center; gap: 6px; min-height: 36px; justify-self: start; color: var(--accent); font-weight: 650; font-size: 14px; text-decoration: underline; text-underline-offset: 3px; }
 
 .search-head {
   display: grid;
@@ -662,6 +721,9 @@ watch(
 .result-group-more {
   display: flex;
   justify-content: flex-start;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
   padding-top: 4px;
 }
 
@@ -784,17 +846,22 @@ watch(
 @media (max-width: 860px) {
   .search-page {
     width: min(100%, calc(100vw - 24px));
-    padding-top: 24px;
+    padding-top: 14px;
+    gap: 16px;
   }
 
   .search-head {
     grid-template-columns: 1fr;
     align-items: start;
+    gap: 15px;
   }
 
-  .search-form {
-    grid-template-columns: 1fr;
-  }
+  .search-head h1 { font-size: 25px; }
+  .search-form { gap: 8px; }
+  .search-form .input { min-width: 0; font-size: 16px; }
+  .search-form .input, .search-form button[type="submit"] { min-height: 44px; }
+  .direct-answer { padding: 15px 14px 10px; gap: 7px; }
+  .direct-answer a { min-height: 42px; }
 
   .result-row {
     grid-template-columns: 1fr;

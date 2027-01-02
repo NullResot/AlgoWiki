@@ -1,41 +1,45 @@
-import { computed, ref, watch } from "vue";
+import { computed, provide, ref, watch } from "vue";
 import { useRoute } from "vue-router";
 
 import api from "../services/api";
+import { readAnnouncements, readerMode } from "../services/announcementReader";
+
+export const retryNoticesKey = Symbol("retryNotices");
 
 export function useAnnouncementPopup(auth) {
   const route = useRoute();
   const showAnnouncement = ref(false);
+  const checkingAnnouncement = ref(false);
   const activeAnnouncement = ref(null);
-  const loadedForAuthState = ref("");
+  const banner = ref(null);
+  let loadedForAuthState = "";
   const inlineAnnouncement = computed(() =>
     ["important", "emergency"].includes(activeAnnouncement.value?.level)
       ? null : activeAnnouncement.value
   );
   let generation = 0;
 
-  function currentModeKey() {
-    return auth?.isAuthenticated ? `auth:${auth.user?.id || "unknown"}` : "anon";
-  }
-
-  async function fetchCandidateAnnouncement() {
-    try {
-      const { data } = await api.get("/announcements/popup-candidate/");
-      return data?.id ? data : null;
-    } catch {
-      return null;
-    }
-  }
-
   async function tryOpenAnnouncement() {
     if (!route.name || route.name === "auth" || route.name === "pulse") return;
-    const mode = currentModeKey();
-    if (loadedForAuthState.value === mode) return;
-    loadedForAuthState.value = mode;
+    const mode = readerMode(auth);
+    if (loadedForAuthState === mode) return;
+    loadedForAuthState = mode;
 
     const requestGeneration = ++generation;
-    const candidate = await fetchCandidateAnnouncement();
-    if (!candidate || requestGeneration !== generation || mode !== currentModeKey()) return;
+    checkingAnnouncement.value = true;
+    let data;
+    try {
+      data = await readAnnouncements(auth, route.name === "home");
+    } catch {
+      if (requestGeneration === generation) loadedForAuthState = "";
+      return;
+    } finally {
+      if (requestGeneration === generation) checkingAnnouncement.value = false;
+    }
+    if (requestGeneration !== generation || mode !== readerMode(auth)) return;
+    banner.value = data?.banner?.id ? data.banner : null;
+    const candidate = data?.candidate;
+    if (!candidate?.id) return;
 
     if (!auth?.isAuthenticated) {
       const key = `anon_seen_announcement_${candidate.id}`;
@@ -71,14 +75,20 @@ export function useAnnouncementPopup(auth) {
     }
   }
 
+  // If the shared request failed, retrying the feed should also restore an
+  // important popup. A successful popup is never re-opened by this retry.
+  provide(retryNoticesKey, tryOpenAnnouncement);
+
   watch(
-    () => [currentModeKey(), route.name],
+    () => [readerMode(auth), route.name],
     ([mode, name], previous) => {
       if (mode !== previous?.[0] || name === "auth" || name === "pulse") {
         generation++;
+        checkingAnnouncement.value = false;
+        banner.value = null;
         activeAnnouncement.value = null;
         showAnnouncement.value = false;
-        loadedForAuthState.value = "";
+        loadedForAuthState = "";
       }
       tryOpenAnnouncement();
     },
@@ -87,6 +97,8 @@ export function useAnnouncementPopup(auth) {
 
   return {
     inlineAnnouncement,
+    banner,
+    checkingAnnouncement,
     showAnnouncement,
     activeAnnouncement,
     dismissAnnouncement,

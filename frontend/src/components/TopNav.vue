@@ -88,7 +88,7 @@
 
       <div class="actions">
         <PulseHeaderEntry />
-        <form v-if="route.name !== 'home'" class="top-search" role="search" @submit.prevent="submitTopSearch">
+        <form v-if="route.name !== 'home' && route.name !== 'search'" class="top-search" role="search" @submit.prevent="submitTopSearch">
           <span class="top-search-icon" aria-hidden="true"></span>
           <input
             ref="topSearchInputRef"
@@ -117,7 +117,7 @@
           <Transition name="aw-popover">
             <div v-if="showThemePanel" class="theme-panel">
               <p v-if="theme.isTemporary" class="theme-panel-note">
-                脉冲剧场临时主题，离开后恢复
+                今日话题使用夜间主题，离开后恢复
               </p>
               <button
                 v-for="item in themeOptions"
@@ -359,7 +359,7 @@
         <div class="mobile-theme-group">
           <span class="mobile-theme-label">切换主题</span>
           <span v-if="theme.isTemporary" class="mobile-theme-note">
-            当前仅作用于脉冲剧场，离开后恢复
+            今日话题使用夜间主题，离开后恢复
           </span>
           <div class="mobile-theme-options">
             <button
@@ -1059,10 +1059,11 @@ function handleGlobalShortcut(event) {
   if (!isCmdK && !isSlash) return;
 
   event.preventDefault();
-  const homeField = route.name === "home" && !showMobileMenu.value && document.getElementById("wiki-query");
-  if (homeField) {
-    homeField.focus();
-    homeField.select();
+  const fieldId = route.name === "home" ? "wiki-query" : route.name === "search" ? "site-query" : "";
+  const pageField = fieldId && !showMobileMenu.value && document.getElementById(fieldId);
+  if (pageField) {
+    pageField.focus();
+    pageField.select();
   } else if (topSearchInputRef.value && topSearchInputRef.value.offsetParent !== null) {
     topSearchInputRef.value.focus();
     topSearchInputRef.value.select?.();

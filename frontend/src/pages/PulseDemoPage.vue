@@ -3,7 +3,7 @@
     <div class="pulse-noise" aria-hidden="true"></div>
     <header class="pulse-masthead">
       <h1 class="sr-only">社区今日话题</h1>
-      <nav class="pulse-tabs" aria-label="午夜脉冲视图">
+      <nav class="pulse-tabs" aria-label="今日话题与星图">
         <button v-for="item in tabs" :key="item.id" :class="{ active: activeTab === item.id }" @click="switchTab(item.id)">
           <span>{{ item.index }}</span>{{ item.label }}
         </button>
@@ -21,6 +21,28 @@
 
     <Transition name="pulse-view" mode="out-in">
       <section v-if="activeTab === 'observatory'" key="observatory" class="observatory" aria-label="今日话题">
+        <section class="star-stage" aria-label="今日参与情况" style="--signal-order: 0">
+          <header class="daily-checkin">
+            <div>
+              <strong>今日参与 {{ pulse.progressCount }} / 3</strong>
+              <p>{{ pulse.state.signed ? "签到已记入星图" : "北京时间零点更新" }}</p>
+            </div>
+            <RouterLink v-if="!pulse.isAuthenticated" class="checkin-button" :to="{ name: 'auth', query: { redirect: '/pulse' } }">登录后签到</RouterLink>
+            <button v-else type="button" class="checkin-button" :disabled="pulse.state.signed || Boolean(pulse.activeAction) || pulse.loading" @click="signInToday">
+              {{ pulse.state.signed ? "今日已签到" : pulse.activeAction === "check-in" ? "签到中…" : "今日签到" }}
+            </button>
+          </header>
+          <DailyPlanet
+            :business-date="pulse.state.edition?.date || shanghaiTodayKey"
+            :progress="pulse.progressCount"
+          />
+          <div class="star-stage__legend">
+            <span :class="{ active: pulse.state.communityCompleted }"><i class="gold"></i>讨论</span>
+            <span :class="{ active: pulse.state.signed }"><i class="cyan"></i>签到</span>
+            <span :class="{ active: pulse.state.pollCompleted }"><i class="violet"></i>投票</span>
+          </div>
+        </section>
+
         <article class="signal-card signal-card--question" :class="{ complete: pulse.state.communityCompleted }" style="--signal-order: 0">
           <div class="signal-index"><span>01</span><i></i><small>{{ pulse.state.communityCompleted ? "SIGNAL LOCKED" : "OPEN SIGNAL" }}</small></div>
           <div class="signal-heading">
@@ -61,21 +83,8 @@
           </div>
         </article>
 
-        <section class="star-stage" style="--signal-order: 1">
-          <div class="star-stage__caption star-stage__caption--top"><span>CORE STATUS</span><strong>{{ pulse.isComplete ? "STABLE" : "AWAITING SIGNAL" }}</strong></div>
-          <DailyPlanet
-            :business-date="pulse.state.edition?.date || shanghaiTodayKey"
-            :progress="pulse.progressCount"
-          />
-          <div class="star-stage__legend">
-            <span :class="{ active: pulse.state.communityCompleted }"><i class="gold"></i>今日讨论</span>
-            <span :class="{ active: pulse.state.signed }"><i class="cyan"></i>今日签到</span>
-            <span :class="{ active: pulse.state.pollCompleted }"><i class="violet"></i>今日投票</span>
-          </div>
-        </section>
-
-        <article class="signal-card signal-card--reading" :class="{ complete: pulse.state.signed }" style="--signal-order: 2">
-          <div class="signal-index"><span>02</span><i></i><small>{{ pulse.state.signed ? "CHECKED IN" : "DAILY READING" }}</small></div>
+        <article class="signal-card signal-card--reading" style="--signal-order: 2">
+          <div class="signal-index"><span>02</span><i></i><small>DAILY READING</small></div>
           <div class="signal-heading">
             <span>今日共读</span>
             <h2>{{ reading.title }}</h2>
@@ -84,13 +93,6 @@
           <div class="reading-actions">
             <RouterLink :to="reading.to">阅读 Wiki <span aria-hidden="true">→</span></RouterLink>
             <RouterLink :to="{ name: 'pulse-discussions' }">往期讨论 <span aria-hidden="true">→</span></RouterLink>
-          </div>
-          <div class="daily-checkin">
-            <p>{{ pulse.state.signed ? "今天的签到已记入星图。" : "每天可以签到一次，按北京时间换日。" }}</p>
-            <RouterLink v-if="!pulse.isAuthenticated" class="checkin-button" :to="{ name: 'auth', query: { redirect: '/pulse' } }">登录后签到</RouterLink>
-            <button v-else type="button" class="checkin-button" :disabled="pulse.state.signed || Boolean(pulse.activeAction) || pulse.loading" @click="signInToday">
-              {{ pulse.state.signed ? "今日已签到" : pulse.activeAction === "check-in" ? "签到中…" : "今日签到" }}
-            </button>
           </div>
           <details v-if="outstanding.length" class="legacy-records">
             <summary>核对之前领取的记录</summary>
@@ -481,12 +483,20 @@ async function loadRankingPage({ scope = "global", page = 1, pageSize = 20 } = {
 .answer-complete p { margin: 10px 0; color: #cbd2d8; font-size: 13px; line-height: 1.7; }
 .answer-complete small { color: #718095; font-size: var(--pulse-text-xs); }
 
-.star-stage { grid-area: star; position: relative; min-height: 510px; display: grid; place-items: center; overflow: hidden; border: 1px solid rgba(255,255,255,.06); border-radius: 20px; background: radial-gradient(circle,rgba(65,79,111,.12),transparent 60%); }
-.star-stage__caption { position:absolute; top:21px; left:22px; display:grid; gap:4px; z-index:2; }
-.star-stage__caption span { color:#647086; font-size:var(--pulse-text-xs); letter-spacing:.14em; }
-.star-stage__caption strong { color:#a8b2c1; font-size:var(--pulse-text-sm); }
-.star-stage__legend { position:absolute; bottom:18px; left:50%; transform:translateX(-50%); display:flex; gap:12px; white-space:nowrap; }
-.star-stage__legend span { display:flex; align-items:center; gap:5px; color:#647187; font-size:var(--pulse-text-xs); }
+.star-stage {
+  grid-area: star;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  place-items: center;
+  min-width: 0;
+  overflow: hidden;
+  padding: 16px 18px;
+  border: 1px solid rgba(255,255,255,.09);
+  border-radius: 20px;
+  background: radial-gradient(circle,rgba(65,79,111,.16),transparent 74%), #0c121f;
+}
+.star-stage__legend { display: flex; justify-content: center; flex-wrap: wrap; gap: 12px; }
+.star-stage__legend span { display: flex; align-items: center; gap: 5px; color: #a9b5c8; font-size: var(--pulse-text-xs); }
 .star-stage__legend span.active { color:#c9d0d9; }
 .star-stage__legend i { width:5px; height:5px; border-radius:50%; background:#455065; }
 .star-stage__legend .gold { background:#dfae54; }.star-stage__legend .cyan { background:#50c7f3; }.star-stage__legend .violet { background:#987bf3; }
@@ -494,10 +504,16 @@ async function loadRankingPage({ scope = "global", page = 1, pageSize = 20 } = {
 .reading-actions { display:grid; margin-top:18px; gap:8px; }
 .reading-actions a { color:#b9e9f6; display:flex; justify-content:space-between; padding:11px 14px; background:rgba(111,214,238,.06); border:1px solid rgba(145,203,227,.18); border-radius:9px; font-size:15px; font-weight:600; text-decoration:none; }
 .reading-actions a:hover { background:rgba(111,214,238,.14); }
-.daily-checkin { margin-top:18px; padding-top:14px; border-top:1px solid rgba(255,255,255,.1); }
-.daily-checkin p { font-size:14px; line-height:1.55; margin:0 0 10px; color:#b0c3d4; }
-.checkin-button { display:inline-flex; align-items:center; justify-content:center; min-height:42px; min-width:136px; padding:10px 16px; border:none; border-radius:9px; font-size:15px; font-weight:700; background:#95e2da; color:#0a322e; cursor:pointer; text-decoration:none; }
-.checkin-button:disabled { background:#1e4b49; color:#c2efee; cursor:default; }
+.daily-checkin { width: 100%; display: flex; justify-content: space-between; gap: 8px; align-items: center; z-index: 1; }
+.daily-checkin strong { color: #f5f1e6; font-size: 16px; font-weight: 700; }
+.daily-checkin p { font-size: 13px; line-height: 1.5; margin: 4px 0 0; color: #b0c3d4; }
+.checkin-button {
+  display: inline-flex; align-items: center; justify-content: center; min-height: 44px; padding: 10px 15px;
+  border: none; border-radius: 9px; font-size: 15px; font-weight: 700; background: #95e2da; color: #0a322e;
+  cursor: pointer; text-decoration: none; white-space: nowrap;
+}
+.checkin-button:focus-visible { outline: 3px solid #ffe3a5; outline-offset: 3px; }
+.checkin-button:disabled { background: #1e4b49; color: #c2efee; cursor: default; }
 .legacy-records { margin-top:15px; font-size:14px; color:#adcbdf; }
 .legacy-records summary { cursor:pointer; }
 .legacy-records div { display:flex; flex-wrap:wrap; gap:10px; padding:10px 0; }
@@ -572,7 +588,14 @@ async function loadRankingPage({ scope = "global", page = 1, pageSize = 20 } = {
 
 @media (max-width: 1120px) {
   .observatory { grid-template-columns: 1fr 1fr; grid-template-areas:"star star" "question reading" "poll poll" "orbit orbit"; }
-  .star-stage { min-height:430px; }.signal-card--poll { grid-template-columns:100px minmax(220px,.8fr) 1.2fr; }
+  .star-stage {
+    grid-template-columns: 96px minmax(0, 1fr); grid-template-rows: auto auto;
+    padding: 8px 18px 8px 8px; gap: 2px 16px;
+  }
+  .star-stage :deep(.daily-planet) { grid-column: 1; grid-row: 1 / 3; width: 100%; }
+  .daily-checkin { grid-column: 2; align-self: end; }
+  .star-stage__legend { grid-column: 2; justify-self: start; align-self: center; }
+  .signal-card--poll { grid-template-columns:100px minmax(220px,.8fr) 1.2fr; }
 }
 
 @media (min-width: 1121px) {
@@ -646,16 +669,7 @@ async function loadRankingPage({ scope = "global", page = 1, pageSize = 20 } = {
   }
 
   .star-stage :deep(.daily-planet) {
-    width: min(36vh, 360px);
-  }
-
-  .star-stage__caption {
-    top: 16px;
-    left: 18px;
-  }
-
-  .star-stage__legend {
-    bottom: 12px;
+    width: min(34vh, 92%, 360px);
   }
 
   .signal-card--poll {
@@ -735,24 +749,30 @@ async function loadRankingPage({ scope = "global", page = 1, pageSize = 20 } = {
     margin-block: 7px;
   }
 
-  .mode-grid {
-    gap: 6px;
-    margin-top: 8px;
-  }
 
 }
 
 @media (max-width: 760px) {
   .pulse-page { padding-inline:10px; }.pulse-tabs { overflow-x:auto; }.pulse-tabs button { flex:0 0 auto; }.pulse-tabs .pulse-reset { margin-left:0; }
-  .observatory { grid-template-columns:1fr; grid-template-areas:"star" "question" "reading" "poll" "orbit"; }
-  .signal-card--poll { grid-template-columns:1fr; }.signal-card--poll .signal-index { margin-bottom:0; }.star-stage { min-height:370px; }.star-stage__legend { bottom:10px; }
+  .observatory { grid-template-columns:minmax(0, 1fr); grid-template-areas:"star" "question" "reading" "poll" "orbit"; padding-top: 12px; }
+  .signal-card--poll { grid-template-columns:1fr; }.signal-card--poll .signal-index { margin-bottom:0; }
 }
 
 @media (max-width: 480px) {
+  .star-stage { grid-template-columns: clamp(62px, 20vw, 82px) minmax(0, 1fr); padding: 12px 14px 12px 4px; gap: 6px 8px; }
+  .daily-checkin strong { font-size: 14px; }
+  .daily-checkin p { font-size: 12px; margin-top: 2px; }
+  .checkin-button { padding-inline: 10px; font-size: 14px; }
   .pulse-tabs button { padding:10px; }.pulse-tabs button span { display:none; }.pulse-reset { font-size:0 !important; }.pulse-reset::after { content:"↺"; font-size:13px; }
-  .signal-card { padding:20px 17px; border-radius:17px; }.star-stage { min-height:330px; }.star-stage__legend { gap:7px; }.poll-copy h2 { font-size:22px; }
+  .signal-card { padding:20px 17px; border-radius:17px; }.poll-copy h2 { font-size:22px; }
 }
 
+@media (max-width: 355px) {
+  .pulse-tabs { gap: 2px; }
+  .pulse-tabs button { padding-inline: 7px; font-size: 14px; }
+  .star-stage { grid-template-columns: 58px minmax(0, 1fr); padding-right: 10px; }
+  .checkin-button { padding-inline: 7px; }
+}
 @media (prefers-reduced-motion: reduce) {
   .observatory > .signal-card,
   .observatory > .star-stage,

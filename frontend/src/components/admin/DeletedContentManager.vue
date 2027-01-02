@@ -114,7 +114,7 @@ const typeOptions = [
   { value: "TrickEntry", label: "Trick" },
   { value: "CompetitionNotice", label: "赛事公告" },
   { value: "CompetitionScheduleEntry", label: "锦标赛" },
-  { value: "CompetitionPracticeLink", label: "补题链接" },
+  { value: "CompetitionPracticeLink", label: "赛事资料" },
   { value: "Announcement", label: "站内公告" },
   { value: "IssueTicket", label: "工单" },
   { value: "Moment", label: "动态" },

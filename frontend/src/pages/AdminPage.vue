@@ -191,8 +191,8 @@ const adminSections = [
   },
   {
     key: "competition-zone",
-    label: "赛事专区页面管理",
-    description: "管理赛事专区下级菜单入口、顺序、隐藏、删除和新增。",
+    label: "赛事资料页面管理",
+    description: "管理赛事资料下级菜单入口、顺序、隐藏、删除和新增。",
     routeName: "manage-competition-zone",
   },
   {
