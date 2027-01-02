@@ -87,7 +87,7 @@ class StudyGuideTests(TestCase):
             content_md="| 缩写 | 含义 |\n|---|---|\n| **VP** | Virtual Participation | 模拟参赛 |",
         )
         result = build_training_digest("队友说的 vp 是啥？")
-        self.assertEqual(result["sources"][0]["url"], f"/wiki/{article.pk}")
+        self.assertEqual(result["sources"][0]["url"], f"/wiki/{article.pk}?term=VP")
         self.assertIn("模拟参赛", result["answer"])
         self.assertIsNone(build_training_digest("VPS 是啥？"))
         article.status = Article.Status.DRAFT

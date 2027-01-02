@@ -1,4 +1,7 @@
+from datetime import timedelta
+
 from django.db.models import Q
+from django.utils import timezone
 
 from .models import (
     Article,
@@ -7,6 +10,14 @@ from .models import (
     CompetitionScheduleEntry,
     User,
 )
+
+
+COMPETITION_CALENDAR_FINISHED_RETENTION_DAYS = 30
+
+
+def filter_visible_competition_calendar_events(queryset, *, now=None):
+    cutoff = (now or timezone.now()) - timedelta(days=COMPETITION_CALENDAR_FINISHED_RETENTION_DAYS)
+    return queryset.filter(end_time__gte=cutoff)
 
 
 def article_visibility_q(user) -> Q:

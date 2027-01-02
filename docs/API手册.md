@@ -629,6 +629,10 @@ POST /api/phone-verifications/check/
 
 `GET /api/search/?q=VP&limit=8` 返回 `groups` 和可空的 `quick_answer`。术语释义来自可见分类内已发布的文章。站内指引提供固定的站内入口。两者都含 `kind`、`title`、`text`、`url`，术语另含文章来源 `source`。受限分类只能由有相应权限的用户检索。
 
+明确询问线上比赛时间时，`quick_answer.kind` 可为 `calendar`。例如 `ABC491`、`今晚 ABC 几点开始` 和 `CF Round 1145`。答案含 `title`、`text`、`url`、`notice` 和最多三条 `events`。每场有站内编号、完整赛名、平台标识、时区明确的 `start_time` 与 `end_time`、站内定位地址 `url` 和外部来源 `official_url`。只有一个结果时，答案链接直接定位到这场比赛。未收录时以空数组和提示说明，不把相似编号当成结果。
+
+时间问句和缺失编号可只返回快捷答复和空的 `groups`。普通检索的 `competition_calendar` 项在 `meta` 中给出起止时间。页面统一显示北京时间。用户在赛历上选择参考当前比赛时，助手的 `current_path` 可以携带站内 `event` 编号。公开资料助手会重新读取可见赛程，并返回单场链接。详见[赛程问答](research/calendar-answers.md)。
+
 每组每次最多返回 12 条记录。继续查看时，保留原查询词，指定 `scope` 为该组的 `key`，传入上一批返回的 `next_cursor` 作为 `cursor`。游标必须按查询参数编码。只向对应分类追加结果，收到空游标时结束。更换搜索词后丢弃之前的游标。
 
 当 `count_is_lower_bound` 或 `total_is_lower_bound` 为真时，数量仅为下界。翻页可能与内容发布同时发生，客户端按 `type` 和 `id` 联合去重。错误游标或过于复杂的检索返回 HTTP 400。超过普通关键词限制的口语问句若能精确命中公开词条，只返回 `quick_answer` 和空的 `groups`，不将长句送入各分类检索。频率受限时依据 HTTP 429 的 `Retry-After` 提示重试。

@@ -41,7 +41,8 @@
       </form>
     </header>
 
-    <section v-if="direct" class="direct-answer" aria-labelledby="direct-title">
+    <SearchCalendarAnswer v-if="direct?.kind === 'calendar'" :answer="direct" />
+    <section v-else-if="direct" class="direct-answer" aria-labelledby="direct-title">
       <div>
         <span class="direct-kind">{{ direct.kind === "glossary" ? "竞赛术语" : "站内指引" }}</span>
         <h2 id="direct-title">{{ directTitle }}</h2>
@@ -140,9 +141,12 @@
                   <template v-else>{{ seg.text }}</template>
                 </template>
               </strong>
-              <span class="result-id tabular-nums">#{{ item.id }}</span>
+              <span v-if="item.type !== 'competition_calendar'" class="result-id tabular-nums">#{{ item.id }}</span>
             </div>
-            <p v-if="item.summary" class="result-summary">
+            <p v-if="item.type === 'competition_calendar'" class="result-calendar tabular-nums">
+              北京时间 {{ calendarRange(item.meta) }}
+            </p>
+            <p v-else-if="item.summary" class="result-summary">
               <template
                 v-for="(seg, idx) in highlightSegments(item.summary, query)"
                 :key="idx"
@@ -151,7 +155,7 @@
                 <template v-else>{{ seg.text }}</template>
               </template>
             </p>
-            <div class="result-meta-line">
+            <div v-if="item.type !== 'competition_calendar'" class="result-meta-line">
               <span v-if="item.location_label && item.type !== 'practice_link'">位置：{{ item.location_label }}</span>
               <span v-if="item.author?.username">作者：{{ item.author.username }}</span>
               <span v-if="item.status_label">{{ item.status_label }}</span>
@@ -190,7 +194,9 @@ import { computed, nextTick, onMounted, reactive, ref, watch } from "vue";
 import { RouterLink, useRoute, useRouter } from "vue-router";
 
 import EmptyErrorState from "../components/EmptyErrorState.vue";
+import SearchCalendarAnswer from "../components/SearchCalendarAnswer.vue";
 import SkeletonBlock from "../components/SkeletonBlock.vue";
+import { calendarRange } from "../utils/contestCalendar";
 import { useRequestControllers } from "../composables/useRequestControllers";
 import { useCooldown } from "../composables/useCooldown";
 import { appendSearchPage, searchProblem, withoutDefinition } from "../utils/searchResults";
@@ -219,7 +225,10 @@ const loadingMoreGroup = ref("");
 const pageSize = 8;
 const moreErrors = reactive({});
 const quickAnswer = ref(null);
-const direct = computed(() => (["all", "wiki"].includes(activeScope.value) ? quickAnswer.value : null));
+const direct = computed(() => {
+  const scope = quickAnswer.value?.kind === "calendar" ? "competitions" : "wiki";
+  return ["all", scope].includes(activeScope.value) ? quickAnswer.value : null;
+});
 const directTitle = computed(() => {
   const title = direct.value?.title || "";
   return /^[a-z]{2,5}$/i.test(title) ? title.toUpperCase() : title;
@@ -230,6 +239,9 @@ const directLabel = computed(() => {
     "/#support-project": "查看首页 GitHub 支持区",
     "/school-surveys": "查找我的学校",
     "/pulse": "打开今日话题",
+    "/profile/learning": "查看我的投稿",
+    "/profile/stars": "查看我的收藏",
+    "/": "浏览知识库首页",
   }[direct.value?.url] || "查看详情";
 });
 const searchWait = useCooldown();
@@ -279,7 +291,7 @@ const suggestions = computed(() => {
     { label: "常见术语", match: /术语|缩写|黑话|ACM|WA|TLE|VP/i, to: section("常见术语") },
     { label: "竞赛规则", match: /规则|赛制|罚时|计分|队伍|组队|封榜/, to: section("竞赛概念") },
     { label: "历年赛事", match: /补题|真题|往年|历年|题库|回放|赛站|upsolve/i, to: zoneRoute(competitionZoneNav.value, "practice") },
-    { label: "线上赛历", match: /赛历|日历|线上赛|比赛时间|codeforces|atcoder|牛客|洛谷/i, to: zoneRoute(competitionZoneNav.value, "calendar") },
+    { label: "线上赛历", match: /赛历|日历|线上赛|比赛时间|codeforces|atcoder|牛客|洛谷|(?:^|[^a-z])(?:abc|arc|agc|ahc|cf)(?![a-z])/i, to: zoneRoute(competitionZoneNav.value, "calendar") },
     { label: "竞赛技巧", match: /技巧|trick|解法|二分|图论|动态规划/i, to: zoneRoute(competitionZoneNav.value, "tricks") },
     { label: "线下赛程", match: /区域赛|邀请赛|icpc|ccpc|赛站|线下赛/i, to: zoneRoute(competitionZoneNav.value, "schedule") },
     { label: "学习路线", match: /语法|基础|学习路线|训练路线|学算法/, to: section("关于训练") },
@@ -415,6 +427,11 @@ async function loadSearch() {
     const answer = data?.quick_answer;
     const url = sanitizeInternalPath(answer?.url);
     if (url && answer?.title && answer.text) quickAnswer.value = { ...answer, url };
+    if (quickAnswer.value?.kind === "calendar") {
+      quickAnswer.value.events = (Array.isArray(answer.events) ? answer.events : [])
+        .map(event => ({ ...event, url: sanitizeInternalPath(event?.url) }))
+        .filter(event => event.url && event.title && Number.isSafeInteger(event.id));
+    }
     const routeScope = typeof route.query.scope === "string" ? route.query.scope : "all";
     const matched = groupsWithHits.value.some(group => group.key === routeScope);
     activeScope.value = matched ? routeScope : "all";
@@ -803,6 +820,7 @@ watch(
   font-size: 12px;
 }
 
+.result-calendar { margin: 4px 0 0; color: var(--accent); font-weight: 650; }
 .result-summary {
   margin: 0;
   color: var(--text-soft);
